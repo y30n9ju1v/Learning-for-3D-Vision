@@ -5,15 +5,14 @@ ifndef::xrefstyle[:xrefstyle: short]
 [[ch-00b-setup-warmup]]
 == 실습 환경 구축과 3D 수학·PyTorch 워밍업
 
-[IMPORTANT]
-.이 장의 학습 목표
-====
+.이 장에서 다루는 내용
+****
 본격적인 3D 비전 이론에 들어가기 전에, CMU 16-825 실습 과제 5개를 막힘없이 따라갈 수 있도록 **개발 환경·필수 3D 선형대수·PyTorch 텐서 감각**을 30분 안에 워밍업합니다.
 
 * Linux(CUDA GPU), macOS(Apple Silicon), Google Colab 환경에서 PyTorch와 PyTorch3D를 깔끔하게 설치하고 동작을 확인합니다.
 * 3D 비전 전체에서 수백 번 반복되는 4가지 선형대수 도구(내적, 외적, 직교 회전 행렬, 동차 좌표)의 기하학적 직관을 잡습니다.
 * 3D 딥러닝 코드에서 가장 잦은 버그 원인인 텐서 차원(``[B, N, 3]``), 브로드캐스팅, ``torch.bmm``·``einsum`` 연산을 직접 실행해 검증합니다.
-====
+****
 
 === PyTorch & PyTorch3D 실습 환경 구축
 
@@ -52,11 +51,10 @@ pip install torch torchvision numpy matplotlib imageio PyMCubes
 pip install "git+https://github.com/facebookresearch/pytorch3d.git@stable"
 ----
 
-[TIP]
-.PyTorch3D 설치가 오래 걸리거나 에러가 날 때의 울트라 러닝 우회 전략
-====
+.PyTorch3D 설치 문제 시 우회 실행 방법
+****
 설치 문제로 첫날부터 의욕을 잃지 마십시오! 이 책의 이론 코드와 ``examples/assignments/verify_all_drills.py``는 **PyTorch3D 없이도 순수 PyTorch와 NumPy만으로 100% 실행**되도록 설계되어 있습니다. 로컬에서는 순수 PyTorch 드릴로 수식과 텐서를 먼저 검증하고, PyTorch3D 렌더링(실습 1·2)과 GPU 학습(실습 3·4)은 Google Colab 무료 GPU에서 바로 돌리는 조합이 입문자에게 가장 효율적입니다.
-====
+****
 
 ==== 설치 확인 및 디바이스 선택 스니펫
 
@@ -152,8 +150,8 @@ assert dist_matrix.shape == (B, 32, 48)
 print("3D 텐서 워밍업 통과!", pts_c.shape, dist_matrix.shape)
 ----
 
-[TIP]
-.워밍업 완료 체크 (1분 점검)
-====
+.워밍업 점검
+****
 위 스니펫에서 ``t.unsqueeze(1)`` 대신 ``t``를 그대로 더하면 어떤 에러가 나는지, 그리고 ``torch.bmm(pts_w, R.transpose(1, 2))`` 대신 ``torch.einsum("bij,bnj->bni", R, pts_w)``를 써도 완전히 같은 결과가 나오는지 직접 확인해 보십시오. 준비가 끝났다면 이제 <<ch-01-introduction-to-3d-vision, 1장>>으로 출발합시다!
-====
+****
+

@@ -6,9 +6,8 @@ ifndef::xrefstyle[:xrefstyle: short]
 [appendix]
 == 원전 강의 대응표 및 공통 PyTorch 3D 비전 실험 규약
 
-[IMPORTANT]
-.이 장의 학습 목표
-====
+.이 장에서 다루는 내용
+****
 * CMU 16-825 __Learning for 3D Vision__ 원전 강의 22개 슬라이드 덱(``L01_Overview.pdf``–``L23_Conclusion.pdf``, L20 미포함)과 본서 1–12장의 다대일 대응 교차표를 한눈에 조회할 수 있습니다.
 
 * 본서 전체의 통합 실습 여정(회전하는 의자 latexmath:[\cdot]머그컵 객체와 실내 장면)이 공유하는 PyTorch 텐서 차원(shape) 기호 규약(latexmath:[B, N, R, S, V, F, M])을 표준 레퍼런스로 활용할 수 있습니다.
@@ -16,7 +15,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 * OpenCV(COLMAP)와 OpenGL(NeRF/Blender) 카메라 좌표계 사이의 정확한 직교 변환 행렬 latexmath:[S = \mathrm{diag}(1, -1, -1)]을 유도하고, ``c2w``/``w2c`` 외부 파라미터 변환 공식을 오류 없이 적용할 수 있습니다.
 
 * 대용량 광선 배치 렌더링에서 GPU 메모리 초과(OOM)를 막는 청크(chunk) 단위 실행 래퍼와 난수 시드 고정, 수치 안정성(``eps``) 디버깅 습관을 실전 프로젝트에 바로 적용할 수 있습니다.
-====
+****
 
 강의 슬라이드를 복습하거나 나만의 3D 비전 프로젝트를 막 시작하려 할 때, “어느 장에서 그 수식을 배웠더라?”, “이 데이터셋의 카메라 행렬은 latexmath:[+Z]가 앞인가, latexmath:[-Z]가 앞인가?” 같은 질문에 부딪히는 순간이 반드시 찾아옵니다. 이 부록은 본서 1장부터 12장까지의 여정을 한 장의 지도처럼 펼쳐 놓고, 여러분의 책상 옆에 두고 언제든 꺼내 볼 수 있도록 정리한 실전 치트시트입니다.
 
@@ -28,19 +27,18 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 === CMU 16-825 원전 강의 덱 → 본서 장 ·절 대응표
 
-==== 핵심 직관: 22개 강의가 하나의 3D 파이프라인으로 맞물리는 구조
+==== 22개 강의가 하나의 3D 파이프라인으로 맞물리는 구조
 
 3D 비전은 얼핏 보면 복셀(Voxel), 포인트 클라우드(Point Cloud), 메쉬(Mesh), NeRF, 3DGS, 확산 모델(Diffusion), 기하 딥러닝 등 서로 다른 기술들의 백화점처럼 보입니다. 하지만 CMU 16-825 강의 전체를 관통하는 중심 질문은 크게 단순합니다. 바로 __“3차원 세계를 어떤 데이터 구조로 표현하고, 2차원 이미지와의 관계를 어떻게 미분 가능하게 연결하며, 그 위에서 어떻게 복원 latexmath:[\cdot]생성 latexmath:[\cdot]이해할 것인가?”__입니다.
 
 건축 설계에 비유해 봅시다. 1부(L01–L04)는 **설계 도면의 언어와 카메라 렌즈**(3D 표현과 투영 기하)를 배우는 기초 공사입니다. 2부(L05–L08)는 **단 한 장의 사진만 보고 건물의 입체 구조를 추론**하는 단일 시점 복원 단계입니다. 3부(L09–L16)는 **여러 각도에서 찍은 사진들로 빛 latexmath:[\cdot]재질 latexmath:[\cdot]시간까지 정밀하게 되살리는** 미분 가능 렌더링과 다중 시점 복원 단계입니다. 마지막 4부(L17–L23)는 **상상만으로 새 3D 물체를 창조하고, 완성된 3D 점과 표면 위에서 의미를 인식**하는 생성형 3D와 기하 딥러닝 단계입니다. 본서에서는 이 네 단계를 모두 동일한 __회전하는 의자 latexmath:[\cdot]머그컵과 실내 장면__ 사례 위에서 일관된 텐서 규약으로 이어 갑니다.
 
-[NOTE]
-.아키텍처 노트
-====
+.설계 노트
+****
 **원전 강의 핵심 커리큘럼 다대일 추적 교차표 안내.** CMU 16-825 원전 커리큘럼의 22개 강의 슬라이드 덱(``L01_Overview.pdf``부터 ``L23_Conclusion.pdf``까지, 원전 일정상 ``L20``은 별도 슬라이드 덱 미포함)의 모든 핵심 학습 목표와 주요 기술 주제가 본서 1장부터 12장까지 다대일(22개 덱 latexmath:[\to] 12개 장) 교차 구조로 반영되어 있습니다. 위 표를 이용하면 원전 슬라이드를 보다가 막히는 개념의 본서 해당 장과 핵심 수식 latexmath:[\cdot]구현을 즉시 찾아갈 수 있습니다.
-====
+****
 
-==== 수학적 원리: 본서 전체를 관통하는 통합 최적화 관점
+==== 본서 전체를 관통하는 통합 최적화 관점
 
 1장부터 12장까지 다루는 모든 방법론은 하나의 통일된 수학적 틀로 요약할 수 있습니다. 3D 장면 표현을 latexmath:[\Theta \in \mathcal{R}](복셀 격자, 포인트 집합, 메쉬 정점, SDF/NeRF 신경망 가중치, 또는 3D 가우시안 집합)이라 하고, 카메라 파라미터를 latexmath:[\mathbf{C}_m = (K_m, R_m, \mathbf{t}_m)](latexmath:[m = 1, \dots, M])이라 합시다. 미분 가능 렌더링 연산자 latexmath:[\Pi(\Theta, \mathbf{C}_m)]가 3D 표현을 2D 관측 이미지 latexmath:[\hat{\mathbf{I}}_m]로 사상할 때, 본서의 모든 학습 문제는 다음 목적 함수의 특수한 경우로 귀결됩니다.
 [stem]
@@ -106,7 +104,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 | L23 | ``L23_Conclusion.pdf`` (콘텐츠 58장) | 12장 (12.3) | 신경망의 이중 역할 총정리, 3D 파운데이션 모델과 향후 연구 전망
 |===
 
-==== PyTorch 구현: 통합 사례 연구용 3D 텐서 shape 검증기
+==== 통합 사례 연구용 3D 텐서 shape 검증기
 
 위 표의 모든 장을 실습할 때 가장 흔히 발생하는 버그는 ``[N, 3]``과 ``[3, N]``을 혼동하거나, 배치 차원 ``B``가 빠져 브로드캐스팅이 엉뚱하게 작동하는 경우입니다. 해당 코드 리스팅은 본서 전 장에서 공통으로 사용하는 텐서 규약을 ``dataclass``와 ``assert`` 함수로 묶어 둔 경량 유틸리티입니다.
 
@@ -114,7 +112,6 @@ ifndef::xrefstyle[:xrefstyle: short]
 ----
 from dataclasses import dataclass
 import torch
-
 
 @dataclass(frozen=True)
 class SceneTensorSpec:
@@ -126,7 +123,6 @@ class SceneTensorSpec:
     V: int = 6890   # 메쉬 정점 수 (Vertices, 예: SMPL)
     F: int = 13776  # 메쉬 삼각형 면 수 (Faces)
     M: int = 8      # 다중 시점 카메라 수 (Views / Cameras)
-
 
 def verify_3d_batch(
     pts: torch.Tensor,      # [B, N, 3]
@@ -142,7 +138,6 @@ def verify_3d_batch(
     assert c2w.shape == (spec.B, spec.M, 4, 4), f"c2w: {c2w.shape}"
     for name, t in [("pts", pts), ("rays_o", rays_o), ("c2w", c2w)]:
         assert torch.isfinite(t).all(), f"{name} contains NaN or Inf!"
-
 
 if __name__ == "__main__":
     spec = SceneTensorSpec(B=1, N=512, R=1024, S=32, M=4)
@@ -176,7 +171,7 @@ if __name__ == "__main__":
 
 === 본서 공통 PyTorch 3D 비전 텐서 규약 및 재현성 가이드
 
-==== 핵심 직관: 왜 3D 코드는 좌표계 규약 하나 때문에 화면이 뒤집힐까?
+==== 왜 3D 코드는 좌표계 규약 하나 때문에 화면이 뒤집힐까?
 
 2D 딥러닝에서는 이미지 텐서 ``[B, C, H, W]``만 맞추면 거의 모든 모델이 매끄럽게 돌아갑니다. 하지만 3D 비전에 들어오면 전혀 다른 난관이 등장합니다. 마치 한국(220V)과 미국(110V)의 전기 플러그 규격이 다르듯, **컴퓨터 비전 진영(OpenCV, COLMAP)**과 **컴퓨터 그래픽스 진영(OpenGL, Blender, NeRF)**이 서로 다른 카메라 좌표축 방향을 표준으로 사용하기 때문입니다 (Hartley and Zisserman 2004; Mildenhall et al. 2020; Schönberger and Frahm 2016).
 
@@ -189,15 +184,14 @@ if __name__ == "__main__":
 다행히 두 좌표계 모두 **오른손 좌표계(right-handed coordinate system)**입니다! OpenCV 카메라를 latexmath:[X]축을 기준으로 정확히 latexmath:[180^\circ] 회전시키면 OpenGL 카메라와 완벽하게 겹칩니다. 이 변환을 빠뜨리면 머그컵이 위아래로 뒤집히거나, 카메라 뒤쪽의 허공을 렌더링해 새까만 화면만 나오는 심각한 오류가 벌어집니다. <<fig-appendix_a_coord_pipeline>>은 두 좌표계의 축 방향 차이와 본서의 공통 3D 렌더링 파이프라인을 한눈에 보여 줍니다.
 
 [[fig-appendix_a_coord_pipeline]]
-[NOTE]
-.핵심 구조 도식 요약
-====
+.구조 도식 요약
+****
 OpenCV(COLMAP)와 OpenGL(NeRF) 카메라 좌표계 사이의 직교 변환 latexmath:[S = diag(1, -1, -1)] 및 본서 공통 청크 기반 3D 렌더링 파이프라인.
-====
+****
 
-==== 수학적 원리: 좌표계 변환 행렬, 행/열 벡터 규약, 청크 메모리 분석
+==== 좌표계 변환 행렬, 행/열 벡터 규약, 청크 메모리 분석
 
-===== OpenCV ↔ OpenGL 변환 행렬 S의 대수적 성질.
+===== OpenCV ↔ OpenGL 변환 행렬 S의 대수적 성질
 
 카메라 좌표계에서 표현된 3D 점 latexmath:[\mathbf{p}_{\mathrm{CV}} = (x, y, z)^\top \in \mathbb{R}^3]와 OpenGL 카메라 좌표계의 점 latexmath:[\mathbf{p}_{\mathrm{GL}} \in \mathbb{R}^3] 사이의 변환 행렬 latexmath:[S \in \mathbb{R}^{3 \times 3}]을 다음과 같이 정의합니다.
 [stem]
@@ -254,7 +248,7 @@ S^2 &= I_3 \implies S^{-1} = S \quad (\text{대합 행렬, 양방향 공식 동�
 
 즉, ``w2c`` 행렬을 변환할 때는 **회전 행렬과 평행이동 벡터 모두의 왼쪽에 latexmath:[S]를 곱해**(2번째와 3번째 __행__의 부호를 반전해) 주어야 합니다. 이 두 규칙(``c2w``는 오른쪽 곱, ``w2c``는 왼쪽 곱)을 혼동하는 것이 3D 비전 실전에서 가장 빈번한 버그 원인입니다.
 
-===== 구체적 수치 예제.
+===== 구체적 수치 예제
 
 머그컵의 손잡이 끝점이 OpenCV 카메라 기준으로 오른쪽 latexmath:[1\text{m}], 카메라 중심보다 위쪽 latexmath:[2\text{m}](latexmath:[y=-2]), 앞쪽 latexmath:[4\text{m}](latexmath:[z=+4])에 있다고 합시다. 즉 latexmath:[\mathbf{p}_{\mathrm{CV}} = (1, -2, 4)^\top]입니다. 위 식을 적용하면,
 [stem]
@@ -264,7 +258,7 @@ S^2 &= I_3 \implies S^{-1} = S \quad (\text{대합 행렬, 양방향 공식 동�
 
 이 됩니다. OpenGL 기준에서 오른쪽 latexmath:[1\text{m}], 위쪽 latexmath:[2\text{m}], 그리고 시선 방향(latexmath:[-Z])으로 latexmath:[4\text{m}] 앞쪽에 위치한다는 물리적 사실이 정확히 보존됩니다.
 
-===== PyTorch 행 벡터(row-vector) vs 수학 열 벡터(column-vector) 규약.
+===== PyTorch 행 벡터(row-vector) vs 수학 열 벡터(column-vector) 규약
 
 수학 교과서에서는 3D 점을 열 벡터 latexmath:[\mathbf{p} \in \mathbb{R}^{3 \times 1}]로 쓰고 latexmath:[\mathbf{p}' = R\mathbf{p} + \mathbf{t}]로 표기합니다. 반면 PyTorch에서는 latexmath:[N]개의 점을 마지막 축에 좌표를 두는 행 벡터 묶음 latexmath:[P \in \mathbb{R}^{N \times 3}]으로 저장합니다. 전치 항등식 latexmath:[(R\mathbf{p})^\top = \mathbf{p}^\top R^\top]에 의해,
 [stem]
@@ -280,7 +274,7 @@ P'_{b, n, i} = \sum_{j=1}^{3} R_{b, i, j}\, P_{b, n, j} + t_{b, i} \nonumber \\
 
 ``P @ R``이 아니라 ``P @ R.transpose(-1, -2)``를 써야 한다는 점에 항상 유의하십시오.
 
-===== 청크(Chunk) 광선 렌더링의 메모리 복잡도.
+===== 청크(Chunk) 광선 렌더링의 메모리 복잡도
 
 해상도 latexmath:[H \times W]인 이미지 한 장을 렌더링할 때 총 광선 수는 latexmath:[R = HW]입니다(예: latexmath:[800 \times 800 \Rightarrow R = 640{,}000]). 각 광선마다 latexmath:[S]개 지점을 샘플링하고 MLP 은닉층 너비가 latexmath:[C], 깊이가 latexmath:[L]이라면, 한 번의 순전파에 필요한 중간 활성화(activation) 메모리는 다음과 같습니다.
 [stem]
@@ -325,11 +319,8 @@ latexmath:[R = 640{,}000, S = 128, L = 8, C = 256]을 FP32(4바이트)로 한꺼
 | PyTorch3D (NDC/Cam) | 왼쪽 | 위 | latexmath:[+Z] | 오른손 | latexmath:[X, Y]가 OpenCV와 반대(latexmath:[\mathrm{diag}(-1,-1,1)])
 |===
 
-[TIP]
-.실무 및 구현 팁
-====
-**3D PyTorch 실전 디버깅 체크리스트.**
-
+.3D PyTorch 실전 디버깅 체크리스트
+****
 . **좌표계 부호 확인**: 첫 렌더링 결과가 새까맣다면 카메라가 물체 반대편(latexmath:[+Z] vs latexmath:[-Z])을 보고 있을 확률이 가장 높습니다. 카메라 원점에서 물체 중심을 향하는 벡터와 카메라 latexmath:[+Z]/latexmath:[-Z] 축의 내적 부호를 먼저 출력해 보십시오.
 
 . **행렬 전치 점검**: 회전 행렬을 점 구름 ``P [B, N, 3]``에 곱할 때 ``P @ R.transpose(-1, -2)``를 썼는지, 혹은 ``einsum``으로 인덱스를 명시했는지 확인하십시오.
@@ -337,9 +328,9 @@ latexmath:[R = 640{,}000, S = 128, L = 8, C = 256]을 FP32(4바이트)로 한꺼
 . **0 나눗셈 및 ``NaN`` 방지**: 광선 정규화 ``d / (d.norm(dim=-1, keepdim=True) + 1e-6)``, 깊이 투영 ``z.clamp(min=1e-6)``, 제곱근 ``torch.sqrt(x + 1e-8)``처럼 항상 latexmath:[\epsilon]을 더해 역전파 시 latexmath:[\infty] 기울기를 차단하십시오.
 
 . **텐서 shape ``assert`` 습관화**: 모든 모듈의 입출력에 ``assert x.ndim == 3 and x.shape[-1] == 3``을 넣어 두면 디버깅 시간을 절반 이하로 줄일 수 있습니다.
-====
+****
 
-==== PyTorch 구현: 좌표계 변환 헬퍼, 시드 고정, 청크 단위 광선 실행 래퍼
+==== 좌표계 변환 헬퍼, 시드 고정, 청크 단위 광선 실행 래퍼
 
 해당 코드 리스팅은 위 식–위 수식의 OpenCV latexmath:[\leftrightarrow]OpenGL 변환 함수와 위 식의 청크 단위 광선 배치 실행 래퍼, 그리고 재현성을 위한 시드 고정 함수를 하나로 묶은 실전 모듈입니다.
 
@@ -350,7 +341,6 @@ import random
 import numpy as np
 import torch
 
-
 def set_reproducible_seed(seed: int = 42) -> None:
     """Python, NumPy, PyTorch 난수 시드를 고정하여 실험 재현성을 확보합니다."""
     random.seed(seed)
@@ -358,7 +348,6 @@ def set_reproducible_seed(seed: int = 42) -> None:
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
-
 
 def cv_gl_flip_matrix(
     device: torch.device, dtype: torch.dtype
@@ -368,7 +357,6 @@ def cv_gl_flip_matrix(
         torch.tensor([1.0, -1.0, -1.0], device=device, dtype=dtype)
     )
 
-
 def convert_c2w_cv_gl(c2w: torch.Tensor) -> torch.Tensor:
     """c2w 행렬 [..., 4, 4]을 OpenCV <-> OpenGL 간 양방향 변환합니다."""
     assert c2w.shape[-2:] == (4, 4), f"Expected [..., 4, 4], got {c2w.shape}"
@@ -376,7 +364,6 @@ def convert_c2w_cv_gl(c2w: torch.Tensor) -> torch.Tensor:
     S = cv_gl_flip_matrix(c2w.device, c2w.dtype)  # [3, 3]
     out[..., :3, :3] = out[..., :3, :3] @ S       # R_new = R @ S (열 부호 반전)
     return out                                    # t_c2w는 월드 중심이므로 불변
-
 
 def convert_w2c_cv_gl(w2c: torch.Tensor) -> torch.Tensor:
     """w2c 행렬 [..., 4, 4]을 OpenCV <-> OpenGL 간 양방향 변환합니다."""
@@ -386,7 +373,6 @@ def convert_w2c_cv_gl(w2c: torch.Tensor) -> torch.Tensor:
     out[..., :3, :3] = S @ out[..., :3, :3]       # R_new = S @ R (행 부호 반전)
     out[..., :3, 3] = (S @ out[..., :3, 3:4]).squeeze(-1)  # t_new = S @ t
     return out
-
 
 def render_rays_chunked(
     render_fn: Callable[..., Dict[str, torch.Tensor]],
@@ -408,7 +394,6 @@ def render_rays_chunked(
             collected.setdefault(k, []).append(v)
 
     return {k: torch.cat(vs, dim=0) for k, vs in collected.items()}
-
 
 if __name__ == "__main__":
     set_reproducible_seed(42)
@@ -439,7 +424,7 @@ if __name__ == "__main__":
 === 자주 발생하는 오류와 디버깅 가이드
 
 [WARNING]
-.주의할 함정과 디버깅
+.구현 및 디버깅 주의사항
 ====
 **3D 비전 코드에서 가장 자주 마주치는 4가지 실패 모드와 해결책.**
 
@@ -454,7 +439,7 @@ if __name__ == "__main__":
 
 === 핵심 요약 및 연습문제
 
-==== 핵심 요약.
+==== 핵심 요약
 
 * 원전 강의 슬라이드 덱(L01–L23; L20 미포함)을 공부하다 막힐 때 위 표의 대응표를 이용하면 본서의 해당 장 latexmath:[\cdot]절과 핵심 수식 latexmath:[\cdot]PyTorch 코드를 즉시 찾아볼 수 있습니다.
 

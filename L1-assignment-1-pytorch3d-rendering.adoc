@@ -5,16 +5,14 @@ ifndef::xrefstyle[:xrefstyle: short]
 [[lab-01-pytorch3d-rendering]]
 == [실습 1] PyTorch3D 렌더링 기초: 메쉬·포인트 클라우드·복셀과 카메라 변환 (Assignment 1)
 
-[IMPORTANT]
-.울트라 러닝 실습 목표 (CMU 16-825 Assignment 1 대응)
-====
+=== 실습 목표
+
 이 실습 장은 <<ch-01-introduction-to-3d-vision, 1장>>–<<ch-03-camera-geometry-and-rendering, 3장>>에서 배운 3D 표현과 카메라 기하학을 **PyTorch3D** 코드로 직접 구현해 체화하는 **직접성(Directness)** 단계입니다.
 
 * **메쉬 렌더링과 카메라 제어:** 360도 턴테이블 렌더링과 시야각(FOV)·거리를 동시에 조절하는 **돌리 줌(Dolly Zoom)** 효과를 구현합니다.
 * **메쉬 수동 조립 및 텍스처링:** 정점(vertices)과 면(faces)만으로 정사면체와 정육면체를 밑바닥부터 만들고, Z-좌표 기반 색상 그라데이션을 입힙니다.
 * **상대 카메라 변환(Relative Camera Transform):** 기존 카메라의 외부 파라미터 latexmath:[(R_0, \mathbf{t}_0)]에 상대 회전·이동을 합성해 원하는 시점을 정확히 계산합니다.
 * **범용 3D 표현 렌더링:** RGB-D 깊이 맵 역투영 포인트 클라우드, 매개변수 방정식(토러스) 점군, 암시적 함수(SDF) + Marching Cubes 복셀 렌더링을 완성합니다.
-====
 
 === 과제 전체 지도와 PyTorch3D 좌표계 규약
 
@@ -162,20 +160,18 @@ x = (R + r\cos\theta)\cos\phi, \quad y = (R + r\cos\theta)\sin\phi, \quad z = r\
 ++++
 . **암시적 토러스 SDF + Marching Cubes:** 3D 격자 ``[-1.5, 1.5]^3``에서 토러스 부호 있는 거리 함수 latexmath:[f(x,y,z) = (\sqrt{x^2 + y^2} - R)^2 + z^2 - r^2]를 평가한 뒤 ``mcubes.marching_cubes(voxels, isovalue=0.0)``으로 0-등위면 메쉬를 추출합니다.
 
-=== 울트라 러닝 드릴·즉각 피드백·실패 진단
+=== 검증 드릴 및 오류 진단
 
-[TIP]
-.10분 집중 병목 드릴 (Drill) & 자동 검증
-====
+==== 실습 드릴 및 자동 검증
+
 ``examples/assignments/verify_all_drills.py --lab 1``을 실행해 다음 세 가지 핵심 불변량을 즉시 검증하십시오.
 
 . **돌리 줌 불변량:** FOV가 ``5°``에서 ``120°``로 변할 때 화면상 물체의 투영 높이 ``h_proj = f_y * h / dist``의 분산이 ``1e-6`` 미만인지 확인합니다.
 . **정사면체·정육면체 법선 방향:** 모든 삼각형 면의 외적 법선이 도형 중심에서 바깥쪽을 향하는지(``dot(normal, face_center - centroid) > 0``) 검증합니다.
 . **상대 카메라 합성:** ``R_new = R_0 @ R_rel.T``로 변환한 카메라에서 4가지 시점의 투영 중심 이동 방향이 표와 일치하는지 확인합니다.
-====
 
 [WARNING]
-.실패 사례 즉각 진단표 (Production Pitfall)
+.주요 오류 진단
 ====
 [cols="2,2,3", options="header"]
 |===
@@ -195,9 +191,8 @@ x = (R + r\cos\theta)\cos\phi, \quad y = (R + r\cos\theta)\sin\phi, \quad z = r\
 |===
 ====
 
-[NOTE]
-.확장 실험 과제 (Experimentation)
-====
+==== 확장 실험
+
 * **실험 A (매개변수 곡면):** 토러스 대신 **뫼비우스 띠(Möbius Strip)** 또는 클라인 병(Klein Bottle)의 매개변수 방정식을 작성해 360도 포인트 클라우드 GIF로 렌더링해 보십시오.
 * **실험 B (해상도 트레이드오프):** Marching Cubes 격자 해상도를 ``16³ → 32³ → 64³ → 128³``으로 키우며 정점 수, 메모리, 실행 시간, 표면 계단 현상을 기록해 보십시오.
-====
+

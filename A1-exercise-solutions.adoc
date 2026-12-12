@@ -8,11 +8,10 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 독학하는 독자가 각 장의 핵심 수학·구현·설계 문제를 스스로 점검할 수 있도록 1장부터 12장까지의 대표 해답과 수치 정답, 그리고 나머지 문제를 채점할 수 있는 장별 체크포인트를 정리했습니다. 설계 문제는 하나의 정답보다 **가정–선택–근거–검증**의 연결이 중요합니다.
 
-[NOTE]
 .연습문제 공통 4점 채점 기준
-====
+****
 **1점:** 입력 텐서와 좌표계·단위를 명시했다. **1점:** 핵심 식 또는 알고리즘 단계를 빠뜨리지 않았다. **1점:** 수치 실험에 단위 테스트나 비교 기준선을 포함했다. **1점:** 적어도 하나의 실패 모드와 진단 지표를 설명했다. 계산 문제는 식 전개와 최종 단위를 모두 맞혀야 하며, 코드 문제는 shape assertion과 고정 난수 시드를 포함해야 만점입니다.
-====
+****
 
 === 1장–4장 (기초 표현 · 카메라 · 단일 시점 3D)
 
@@ -197,32 +196,6 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 * [[ref-Tang2024DreamgaussianGenerative]] Tang, Jiaxiang, Jiawei Ren, Hang Zhou, Ziwei Liu, and Gang Zeng. 2024. “DreamGaussian: Generative Gaussian Splatting for Efficient 3D Content Creation.” __International Conference on Learning Representations (ICLR, Oral)__. <https://arxiv.org/abs/2309.16653>.
 
 * [[ref-TulsianiCmu16825]] Tulsiani, Shubham. 2023–2026. __CMU 16-825: Learning for 3D Vision (Course Website, Lecture Slides, and PyTorch3D Assignments)__. Carnegie Mellon University, Robotics Institute. https://learning3d.github.io/[https://learning3d.github.io/].
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 * [[ref-Tulsiani2017MultiviewSupervision]] Tulsiani, Shubham, Tinghui Zhou, Alexei A. Efros, and Jitendra Malik. 2017. “Multi-View Supervision for Single-View Reconstruction via Differentiable Ray Consistency.” __Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR 2017)__. <https://doi.org/10.1109/CVPR.2017.30>.
 

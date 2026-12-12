@@ -5,16 +5,14 @@ ifndef::xrefstyle[:xrefstyle: short]
 [[lab-04-3dgs-and-sds]]
 == [실습 4] 3D 가우시안 스플래팅(3DGS)과 Score Distillation Sampling(SDS) 구현 (Assignment 4 — 3DGS·SDS 트랙)
 
-[IMPORTANT]
-.울트라 러닝 실습 목표 및 과제 판본 안내
-====
+=== 실습 목표
+
 이 실습 장은 CMU 16-825의 **Assignment 4 (Spring 2025 / 3DGS & Diffusion Guided Optimization 트랙, `learning3d/assignment4`)**를 기준으로 <<ch-07-neural-surfaces-and-3dgs, 7장(3DGS)>>과 <<ch-10-generative-3d, 10장(생성형 3D·SDS)>>의 핵심 알고리즘을 직접 구현합니다.
 
 * **2026년 최신 Assignment 4와의 관계:** 2026년 가을 학기 공식 일정의 Assignment 4(``learning3d/assignment4_f26``)는 Multi-View Transformers(mini-LVSM / mini-VGGT) 구현으로 개편되었습니다. <<ch-09-multi-view-synthesis-and-reconstruction, 9장(다중 시점 합성과 복원)>>은 해당 최신 과제를 이해하기 위한 이론적 선행 지식(에피폴라 기하, 플뤼커 광선, 다중 시점 트랜스포머)을 제공하며, 본 실습 4는 입문자가 3DGS와 SDS를 직접 구현해 볼 수 있도록 Spring 2025 판본(``learning3d/assignment4``)을 보존해 수록합니다.
 * **3D 가우시안 스플래팅 래스터화(Task 1):** 3D 가우시안의 공분산 분해(latexmath:[\Sigma = R S S^\top R^\top]), 원근 투영 야코비안(latexmath:[J]), 카메라 뒤쪽(`z <= near_plane`) 프러스텀 컬링, 2D 공분산 투영(latexmath:[\Sigma' = J W \Sigma W^\top J^\top]), 깊이 정렬 알파 블렌딩을 직접 PyTorch로 구현합니다.
 * **구면 조화 함수(SH)와 다중 시점 3DGS 최적화(Task 2):** 차수 0→3 구면 조화 함수로 시점 의존 색상을 표현하고, 다중 시점 이미지에서 L1 + SSIM 손실로 가우시안 파라미터를 최적화합니다.
 * **Score Distillation Sampling(Task 3):** 사전 학습된 2D Diffusion 모델(Stable Diffusion)의 노이즈 예측 잔차를 이용해 텍스트 프롬프트만으로 3D 형상/이미지를 최적화하고, CFG 가중치와 시점 프롬프트 증강의 효과를 실험합니다.
-====
 
 === 과제 4-1: 3D 가우시안 공분산 투영과 알파 스플래팅
 
@@ -147,29 +145,26 @@ def sds_loss_surrogate(
     return 0.5 * F.mse_loss(latents, target, reduction="sum") / latents.shape[0]
 ----
 
-=== 울트라 러닝 드릴·즉각 피드백·실패 진단
+=== 검증 드릴 및 오류 진단
 
-[TIP]
-.10분 집중 병목 드릴 (Drill) & 자동 검증
-====
+==== 실습 드릴 및 자동 검증
+
 ``examples/assignments/verify_all_drills.py --lab 4``를 실행해 다음 세 가지 핵심 불변량을 즉시 확인하십시오.
 
 . **공분산 양의 정부호성(PSD) 검증:** 임의의 사원수와 로그 스케일로 만든 모든 ``Sigma_w``와 투영된 ``Sigma_2d``가 대칭이며 최소 고유값이 ``> 0``인지 확인합니다.
 . **스플래팅 가림 순서(Occlusion) 검증:** 같은 픽셀에 투영되는 앞쪽(빨강, ``z=2.0``)과 뒤쪽(파랑, ``z=4.0``) 불투명 가우시안을 렌더링했을 때 빨강이 우세하게 출력되는지 확인합니다.
 . **SDS 대리 손실 기울기 검증:** ``sds_loss_surrogate``에 ``.backward()``를 호출했을 때 ``latents.grad``가 ``weight * (noise_pred - noise) / B``와 수치 오차 ``1e-5`` 이내로 일치하는지 확인합니다.
-====
 
 [WARNING]
-.실패 사례 즉각 진단표
+.주요 오류 진단
 ====
 * **3DGS 렌더링이 깨지거나 ``NaN``이 발생함:** 카메라 뒤쪽(``z <= 0``) 가우시안을 필터링하지 않았거나, ``Sigma_2d``에 저역통과 항 ``0.3 * I``를 더하지 않아 역행렬이 폭발했을 가능성이 높습니다.
 * **SDS 생성 3D 객체가 모든 면에 얼굴이 달림(Janus Problem):** 카메라 방위각(``azim``)에 따라 프롬프트에 ``", front view"``, ``", side view"``, ``", back view"``, ``", overhead view"``를 덧붙이는 **시점 의존 프롬프트 증강(View-Dependent Prompting)**을 반드시 적용하십시오.
 * **SDS 색상이 지나치게 쨍하고 타버림:** CFG(Classifier-Free Guidance) 가중치 ``guidance_scale``이 과도합니다(``100`` 대신 ``20 ~ 50``으로 낮추거나, 네거티브 프롬프트를 추가해 비교하십시오).
 ====
 
-[NOTE]
-.확장 실험 과제 (Experimentation)
-====
+==== 확장 실험
+
 * **실험 A (등방성 vs. 이방성 3DGS):** 스케일을 스칼라 1개(구형 가우시안)로 제한한 모델과 3축 스케일 + 사원수 회전(타원체 가우시안)을 허용한 모델의 PSNR 및 엣지 선명도를 비교해 보십시오.
 * **실험 B (CFG & 타임스텝 스케줄링):** SDS에서 타임스텝 latexmath:[t]를 전체 구간 ``[0.02, 0.98]``에서 뽑을 때와 학습 후반부에 낮은 노이즈 구간 ``[0.02, 0.50]``으로 어닐링(annealing)할 때 디테일 차이를 비교하십시오.
-====
+

@@ -5,9 +5,8 @@ ifndef::xrefstyle[:xrefstyle: short]
 [[ch-04-single-view-3d]]
 == 단일 이미지 3D 복원(Single-View 3D) — 깊이·법선 추정, 복셀/포인트/메쉬 예측, Chamfer Distance와 EMD 손실
 
-[IMPORTANT]
-.이 장의 학습 목표
-====
+.이 장에서 다루는 내용
+****
 이 장을 마치고 나면 여러분은 다음을 할 수 있습니다.
 
 * 단일 이미지 깊이(Depth)와 표면 법선(Surface Normal) 추정의 스케일 모호성(Scale Ambiguity)을 이해하고, 스케일 불변 로그 손실(Scale-Invariant Log Loss)을 수식과 PyTorch 코드로 구현할 수 있습니다.
@@ -17,7 +16,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 * 복셀(3D CNN + BCE), 포인트 클라우드(Chamfer Distance / EMD), 메쉬 변형(Sphere/Voxel GCN + 라플라시안 평활화) 기반 단일 시점 3D 예측 파이프라인을 설계하고 구현할 수 있습니다.
 
 * 3D 복원 평가 지표(3D IoU, Chamfer Distance, F-Score)의 기하학적 의미와 한계를 정확히 해석할 수 있습니다.
-====
+****
 
 **학습 가이드:** 이 장은 각 절마다 ``[핵심 직관]`` latexmath:[\rightarrow] ``[심화 수학]`` latexmath:[\rightarrow] ``[코드 구현]``의 3단계 리듬으로 구성되어 있습니다. 개념 흐름을 빠르게 훑고 싶다면 각 절의 ``[핵심 직관]``과 그림·표를 먼저 읽고, 실무 구현이 급하다면 ``[코드 구현]``의 텐서 shape 주석을 따라가며 실행해 봅시다. 수식의 엄밀한 유도까지 완전히 내 것으로 만들고 싶다면 ``[심화 수학]``의 유도 과정과 수치 예제를 직접 손으로 검산해 보시기 바랍니다.
 
@@ -25,30 +24,21 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 === 2.5D 복원: 단일 이미지 깊이와 표면 법선 추정
 
-[NOTE]
-.입문자 직관 먼저 잡기: 왜 “절대 거리(미터)” 대신 “상대 깊이(척도 불변 손실)”를 학습할까?
-====
-사진 1장만 보고 “저 의자가 정확히 2.3m 떨어져 있는지 4.6m 떨어져 있는지” 맞히는 것은 카메라 렌즈 정보가 없으면 불가능에 가깝습니다. 하지만 **“의자가 뒤쪽 벽보다 앞에 있다”는 상대적 거리 비율**은 사람도 쉽게 압니다. 그래서 단일 이미지 깊이 학습에서는 전체 배율이 2배 커져도 벌점을 주지 않는 **척도 불변(Scale-Invariant) 손실**을 핵심 도구로 사용합니다.
-====
-
-==== 핵심 직관: 왜 사진 한 장으로 3D를 추정할 수 있을까요?
+==== 왜 사진 한 장으로 3D를 추정할 수 있을까요?
 
 잠시 눈을 한쪽만 감고 책상 위에 놓인 머그컵과 방 안의 의자를 바라봅시다. 양안 시차(Stereo Disparity)가 사라졌는데도 우리는 머그컵이 벽보다 가까이 있고, 의자의 등받이가 바닥에 수직으로 서 있다는 사실을 상당할 만큼 정확하게 알아차립니다. 기하학적으로는 광선 위의 어느 거리에 물체가 있어도 카메라 센서에 맺히는 2D 투영 이미지는 완전히 같기 때문에, 단일 이미지 3D 복원은 수학적으로 해가 무수히 많은 **불량 설정 문제(Ill-Posed Problem)**입니다.
 
 초기 컴퓨터 비전의 시발점으로 꼽히는 로렌스 로버츠(Lawrence Roberts, 1963)의 고전 연구에서는 블록으로 이루어진 단순한 장면에 미리 알고 있는 3D 기하 모델(직육면체, 쐐기 등)을 선분 단위로 피팅(Model-based Fitting)하여 이 문제를 풀려 했습니다. 하지만 현실 세계의 의자, 머그컵, 어지러운 실내는 몇 개의 정다면체로 표현할 수 없습니다. 현대 3D 비전은 이 한계를 **데이터 기반 학습(Data-Driven Learning)**으로 돌파합니다. 딥러닝 모델(CNN 또는 Vision Transformer)은 수많은 실내·실외 이미지와 깊이 센서(Kinect, LiDAR) 쌍을 학습하며 원근감, 그림자, 텍스처 기울기, 가림(Occlusion), 그리고 “의자는 보통 바닥에 놓여 있다”는 강력한 통계적 사전 지식(Prior)을 내재화합니다 (Eigen and Fergus 2015; Ranftl et al. 2021).
 
-[NOTE]
-.아키텍처 노트
-====
-**단일 시점 3D의 역설 — 기하학은 불량 설정이지만, 세계는 규칙적입니다**\
+.단일 시점 3D의 역설 — 기하학은 불량 설정이지만, 세계는 규칙적입니다
+****
 투영 기하학만 놓고 보면 크기가 2배이고 거리가 2배 멀리 있는 거대한 머그컵과 원래 크기의 머그컵은 100% 동일한 픽셀 이미지를 만듭니다. 이를 **전역 스케일 모호성(Global Scale Ambiguity)**이라고 부릅니다. 그럼에도 단일 시점 3D 복원이 작동하는 이유는 우리가 사는 물리 세계가 무작위가 아니라 중력 방향, 바닥과 벽의 평면성, 좌우 대칭, 익숙한 물체 카테고리의 크기 분포 같은 강한 규칙성(Regularities)을 지니기 때문입니다.
-====
+****
 
 완전한 3D 형상을 한 번에 예측하기 전에, 먼저 입력 이미지의 각 픽셀 latexmath:[(u, v)]마다 **깊이 맵(Depth Map)** latexmath:[D \in \mathbb{R}_+^{H \times W}]와 표면이 향하는 단위 벡터인 **표면 법선 맵(Surface Normal Map)** latexmath:[N \in \mathbb{R}^{H \times W \times 3}]을 예측하는 접근을 **2.5D 복원**이라고 합니다.
 
-[NOTE]
 .깊이(Depth)의 네 가지 정의 구분 — 혼동 주의
-====
+****
 3D 비전 논문과 센서 데이터셋에서는 “깊이”가 맥락에 따라 네 가지 다른 물리량을 뜻합니다. 이미지 중앙에서는 차이가 작지만 시야각이 넓은 가장자리에서는 크게 벌어지므로 반드시 구분해야 합니다.
 
 * **z-depth (latexmath:[Z_c]):** 카메라 좌표계의 광축(latexmath:[Z]) 성분입니다. 핀홀 역투영 공식 latexmath:[\mathbf{X}_c = Z_c K^{-1}\tilde{\mathbf{u}}]에 바로 들어가는 값입니다.
@@ -57,11 +47,11 @@ ifndef::xrefstyle[:xrefstyle: short]
 * **역깊이 / 시차(Inverse depth latexmath:[1/Z_c] · Disparity):** 먼 배경 오차를 줄이기 위해 학습 타깃으로 자주 쓰며, 스테레오 시차는 latexmath:[1/Z_c]에 비례합니다.
 
 **본 장의 규약:** 별도 언급이 없으면 이 장의 깊이 맵 latexmath:[D(u,v)]는 카메라 좌표계의 **z-depth(latexmath:[Z_c])**를 뜻합니다.
-====
+****
 
 2.5D 표현은 우리가 2D 세그멘테이션에서 익숙한 인코더–디코더 CNN이나 DPT(Dense Prediction Transformer) (Ranftl et al. 2021), 최근의 Depth Anything 계열 (Lin et al. 2025)처럼 픽셀 정렬(Pixel-aligned) 아키텍처를 그대로 활용할 수 있어 학습이 안정적입니다. 다만 카메라에 보이는 앞면만 복원할 뿐, 의자의 가려진 뒷면까지는 알 수 없다는 한계가 있습니다.
 
-==== 수학적 원리: 스케일 불변 로그 깊이 손실과 표면 법선 손실 유도
+==== 스케일 불변 로그 깊이 손실과 표면 법선 손실 유도
 
 단안 깊이 추정 신경망을 학습할 때 가장 먼저 떠오르는 손실 함수는 예측 깊이 latexmath:[\hat{d}_i]와 정답 깊이 latexmath:[d_i^*] 사이의 단순 평균 제곱 오차(MSE), 즉 latexmath:[\frac{1}{n}\sum_{i=1}^n (\hat{d}_i - d_i^*)^2]입니다. 하지만 방 안 장면의 전체 깊이를 정확히 2배로 예측한 모델(latexmath:[\hat{d}_i = 2 d_i^*])을 생각해 봅시다. 이 모델은 의자와 머그컵, 벽 사이의 상대적인 원근 구조를 완벽하게 파악했지만, 단순 L2 손실은 엄청난 벌점을 부과합니다. 반대로 전역 스케일 모호성 때문에 모델이 스케일을 맞히려 애쓰다 보면 정작 중요한 국소 형상과 상대적 깊이 관계를 망치기 쉽습니다.
 
@@ -138,7 +128,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 두 벡터가 완전히 일치하면 내적이 1이 되어 손실이 0이 되고, 반대 방향이면 손실이 2가 됩니다. 깊이 맵과 법선 맵은 서로 밀접하게 연결되어 있습니다. 카메라 내부 파라미터 latexmath:[K]로 깊이 맵을 3D 점 latexmath:[\mathbf{P}(u,v)]로 역투영하면, 국소 접선 벡터들의 외적 latexmath:[\frac{\partial \mathbf{P}}{\partial u} \times \frac{\partial \mathbf{P}}{\partial v}]이 곧 표면 법선이 되기 때문입니다. 따라서 실전에서는 깊이와 법선을 멀티태스크로 함께 학습하면 경계면이 훨씬 선명해집니다 (Eigen and Fergus 2015).
 
-==== PyTorch 구현: 스케일 불변 깊이 손실과 표면 법선 코사인 손실
+==== 스케일 불변 깊이 손실과 표면 법선 코사인 손실
 
 아래 해당 코드 리스팅은 위 식과 위 식을 PyTorch로 구현하고, 예측 깊이에 상수 배율 latexmath:[2.0]을 곱했을 때 latexmath:[\lambda=1.0]에서 손실이 정확히 불변임을 확인하는 실습 코드입니다. 유효 깊이 마스크(``valid_mask``)를 두어 센서가 측정하지 못한 0 깊이 픽셀에서 latexmath:[\log(0)]이 폭발하는 문제를 방지하는 습관이 중요합니다.
 
@@ -146,7 +136,6 @@ ifndef::xrefstyle[:xrefstyle: short]
 ----
 import torch
 import torch.nn.functional as F
-
 
 def scale_invariant_log_loss(
     d_pred: torch.Tensor,
@@ -172,7 +161,6 @@ def scale_invariant_log_loss(
     loss_per_sample = term_sq - lam * (term_mean ** 2)
     return loss_per_sample.mean()
 
-
 def surface_normal_cosine_loss(
     n_pred: torch.Tensor,
     n_gt: torch.Tensor,
@@ -190,7 +178,6 @@ def surface_normal_cosine_loss(
     loss_map = (1.0 - cos_sim) * valid_mask.float()    # [B, 1, H, W]
     n = valid_mask.float().sum(dim=(1, 2, 3)).clamp(min=1.0)
     return (loss_map.sum(dim=(1, 2, 3)) / n).mean()
-
 
 if __name__ == "__main__":
     torch.manual_seed(42)
@@ -219,27 +206,24 @@ image::fig_l3dv_ch04_depth_normal.png["단일 2D RGB 이미지와 대응하는 2
 
 === 완전한 3D 객체 복원과 예측 좌표계의 선택
 
-==== 핵심 직관: 의자의 뒷면까지 예측할 때, 원점과 축은 어디에 둘까요?
+==== 의자의 뒷면까지 예측할 때, 원점과 축은 어디에 둘까요?
 
 이제 시선을 실내 전체의 2.5D 깊이 맵에서 우리의 연재 사례인 **회전하는 의자와 머그컵**의 **완전한 3D(Full 3D)** 형상 복원으로 옮겨 봅시다. 사진 한 장에 의자의 앞모습만 찍혀 있더라도, 우리는 의자 등받이 뒤쪽과 보이지 않는 네 번째 다리의 3D 구조까지 복원하고 싶습니다.
 
 이때 가장 먼저 부딪히는, 그리고 의외로 모델 성능을 가장 크게 좌우하는 설계 결정은 “신경망이 예측하는 3D 좌표를 **어떤 좌표계(Coordinate Frame)**에서 표현할 것인가?”입니다. 크게 세 가지 선택지가 존재합니다.
 
-[NOTE]
-.아키텍처 노트
-====
-**3가지 예측 좌표계 비교 — 형상 오차와 위치/자세 오차의 분리 전략**
-
+.3가지 예측 좌표계 비교 — 형상 오차와 위치/자세 오차의 분리 전략
+****
 . **카메라 중심 좌표계(Camera-centric Frame):** 카메라 광학 중심을 원점으로 두고 물체의 3D 좌표를 직접 예측합니다. 투영 기하와 가장 자연스럽게 맞물리지만, 물체의 __형상(Shape)__ 불확실성과 __위치(Depth/Translation)__ 불확실성이 하나로 뒤섞입니다. 의자 모양을 완벽하게 맞혀도 거리를 10 cm만 틀리면 모든 점의 오차가 커져 학습이 뭉개집니다.
 
 . **시점 정렬 객체 좌표계(View-aligned Object-centric Frame):** 원점은 물체의 중심(Centroid)으로 옮겨 위치 불확실성을 제거하되, 좌표축 방향은 여전히 카메라 시점과 나란히 둡니다. 형상과 위치는 분리되지만, 같은 의자라도 카메라가 latexmath:[30^\circ] 돌면 네트워크가 latexmath:[30^\circ] 회전된 전혀 다른 3D 좌표를 출력해야 합니다.
 
 . **정규 객체 좌표계(Canonical Object-centric Frame):** ShapeNet 데이터셋처럼 모든 의자의 원점을 중심으로 맞추고 “latexmath:[+Y]는 위쪽, latexmath:[-Z]는 정면”으로 통일합니다. 네트워크가 카테고리 내 정렬된 형상 사전 지식을 학습하기 가장 쉽지만, 입력 이미지에 맞게 3D 물체를 배치하려면 카메라 자세(Pose, latexmath:[R, \mathbf{t}])를 별도로 예측해야 하며, 원통형 머그컵(손잡이가 가려진 경우)처럼 대칭성이 강하거나 처음 보는 카테고리에서는 정규 방향을 정의하기 어렵습니다.
-====
+****
 
 단일 시점 3D 객체 복원 연구의 상당수는 ShapeNet 같은 대규모 합성 3D CAD 데이터셋에서 다양한 시점으로 렌더링한 이미지와 정답 3D 모델 쌍을 이용해 **직접 3D 감독 학습(Direct 3D Supervision)**을 수행합니다. 합성 데이터는 완벽한 3D 정답을 무한히 만들 수 있다는 장점이 있지만, 실제 방 안에서 스마트폰으로 찍은 사진에 적용할 때 조명·배경·센서 노이즈 차이로 성능이 급락하는 **Sim-to-Real 도메인 갭**이 발생하므로 배경 합성(Data Augmentation)이나 실제 데이터 미세 조정이 필수적입니다.
 
-==== 수학적 원리: 좌표계 변환과 형상–위치 오차의 분해
+==== 좌표계 변환과 형상–위치 오차의 분해
 
 1부에서 배운 카메라 외부 파라미터 latexmath:[(R, \mathbf{t})]를 사용해 세 좌표계 사이의 관계를 엄밀히 적어 봅시다. 정규 객체 좌표계에 놓인 의자 표면의 latexmath:[i]번째 3D 점을 latexmath:[\mathbf{x}_i^{\mathrm{can}} \in \mathbb{R}^3] (latexmath:[i = 1, \dots, N])라 하고, 정규 좌표계에서 점들의 무게중심이 원점에 있다고 가정합시다(latexmath:[\frac{1}{N}\sum_{i=1}^N \mathbf{x}_i^{\mathrm{can}} = \mathbf{0}]). 카메라 회전 행렬 latexmath:[R \in SO(3)]와 평행이동 벡터 latexmath:[\mathbf{t} \in \mathbb{R}^3]에 대해, 시점 정렬 좌표계 latexmath:[\mathbf{x}_i^{\mathrm{view}}]와 카메라 중심 좌표계 latexmath:[\mathbf{x}_i^{\mathrm{cam}}]는 다음과 같이 변환됩니다.
 [stem]
@@ -282,7 +266,7 @@ image::fig_l3dv_ch04_depth_normal.png["단일 2D RGB 이미지와 대응하는 2
 | Canonical | 물체 중심 / 정면 고정 | 카테고리 내 형상 정렬로 가장 높은 복원 정밀도 | 카메라 자세 latexmath:[(R, \mathbf{t})] 별도 예측 필요, 대칭·신규 객체 정의 모호
 |===
 
-==== PyTorch 구현: 세 가지 좌표계 변환과 위치 오차 민감도 시뮬레이션
+==== 세 가지 좌표계 변환과 위치 오차 민감도 시뮬레이션
 
 해당 코드 리스팅은 정규 좌표계에 놓인 간단한 3D 의자 포인트 클라우드를 시점 정렬 및 카메라 중심 좌표계로 변환하고, 위 식의 오차 분해가 실제로 성립함을 수치로 검증합니다.
 
@@ -290,7 +274,6 @@ image::fig_l3dv_ch04_depth_normal.png["단일 2D RGB 이미지와 대응하는 2
 ----
 import math
 import torch
-
 
 def make_toy_chair_points(num_pts: int = 512) -> torch.Tensor:
     """정규 좌표계(+Y 위, -Z 앞) 중심 정렬 의자 포인트 클라우드 생성."""
@@ -311,13 +294,11 @@ def make_toy_chair_points(num_pts: int = 512) -> torch.Tensor:
     pts = torch.cat([seat, back], dim=0)            # [N, 3]
     return pts - pts.mean(dim=0, keepdim=True)      # 중심을 원점으로 정렬
 
-
 def y_rotation_matrix(deg: float) -> torch.Tensor:
     """Y축 기준 회전 행렬 R in SO(3) 생성."""
     rad = math.radians(deg)
     c, s = math.cos(rad), math.sin(rad)
     return torch.tensor([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
-
 
 if __name__ == "__main__":
     x_can = make_toy_chair_points(512)              # [512, 3]
@@ -348,21 +329,14 @@ if __name__ == "__main__":
 좌표계를 결정했다면 이제 다음 질문으로 넘어가야 합니다. “신경망이 예측한 3D 형상(복셀·포인트·메쉬)과 정답 3D 형상 사이의 차이를 어떤 손실 함수로 측정할 것인가?” <<fig-ch04_sv3d_coordinate_frames_and_losses>>는 지금까지 다룬 세 가지 예측 좌표계(상단)와, 이어지는 4.3절에서 핵심으로 다룰 두 가지 포인트 집합 거리 손실인 Chamfer Distance와 EMD의 매칭 원리(하단)를 한눈에 비교해 줍니다.
 
 [[fig-ch04_sv3d_coordinate_frames_and_losses]]
-[NOTE]
-.핵심 구조 도식 요약
-====
+.구조 도식 요약
+****
 단일 시점 3D 복원의 세 가지 좌표계 비교(상단)와 Chamfer Distance 대 EMD 매칭 원리(하단). 카메라 좌표계는 깊이 오차 latexmath:[\mathbf{t}]가 형상 오차와 결합되며, 포인트 손실에서는 Chamfer Distance가 다대일 최근접 매칭을 허용하는 반면 EMD는 일대일 최적 수송을 강제합니다.
-====
+****
 
 === 복셀·포인트·메쉬 예측 아키텍처와 3D 손실 함수
 
-[NOTE]
-.입문자 직관 먼저 잡기: Chamfer Distance를 “양방향 짝짓기 거리”로 이해하기
-====
-두 포인트 클라우드 latexmath:[P](예측)와 latexmath:[Q](정답)는 점들의 순서가 뒤섞여 있어 일반 픽셀처럼 1번 점끼리 뺄 수 없습니다. **Chamfer Distance**는 아주 상식적인 해법입니다: (1) latexmath:[P]의 모든 점이 latexmath:[Q]에서 가장 가까운 짝을 찾아 거리를 더하고, (2) 반대로 latexmath:[Q]의 모든 점도 latexmath:[P]에서 가장 가까운 짝을 찾아 거리를 더합니다. 한쪽 방향만 재면 latexmath:[P]의 점들이 전부 한곳에 뭉쳐도 거리가 0이 되는 꼼수가 생기므로 반드시 **양방향**을 모두 더해야 합니다.
-====
-
-==== 핵심 직관: 3D 표현마다 신경망 구조와 손실 함수가 달라야 하는 이유
+==== 3D 표현마다 신경망 구조와 손실 함수가 달라야 하는 이유
 
 이제 단일 RGB 이미지 latexmath:[I \in \mathbb{R}^{3 \times H \times W}]를 입력받아 완전한 3D 형상을 예측하는 세 가지 대표 패러다임(복셀, 포인트 클라우드, 메쉬)을 살펴봅시다. 세 패러다임 모두 앞단은 ResNet이나 ViT 같은 2D 이미지 인코더로 특징을 추출한다는 공통점이 있지만, **디코더 구조와 손실 함수**는 3D 표현의 기하학적 성질에 따라 완전히 달라집니다.
 
@@ -373,13 +347,13 @@ if __name__ == "__main__":
 . **메쉬 변형 예측(Mesh Deformation):** 초기 템플릿 메쉬(예: 정점과 면이 이미 연결된 단위 구(Sphere)) latexmath:[(V_0, F)]를 준비한 뒤, 그래프 합성곱 신경망(GCN)으로 각 정점의 이동량(Offset) latexmath:[\Delta V]를 예측해 latexmath:[V = V_0 + \Delta V]로 점토를 빚듯 구를 의자 모양으로 변형합니다(Pixel2Mesh (Wang et al. 2018)). 특히 입력 이미지의 2D 특징 맵에서 각 정점이 투영되는 위치의 특징을 이중선형 보간(Bilinear Interpolation)으로 가져오는 **시점 정렬 특징 풀링(VertAlign)**을 쓰면 디테일이 크게 살아납니다. 더 나아가 **Mesh R-CNN** (Gkioxari et al. 2019)은 먼저 거친 복셀로 물체의 구멍(위상)을 만든 뒤 이를 초기 메쉬로 변환하고 Voxel GCN으로 정교화하여 구(Sphere) 템플릿의 위상 제약을 해결합니다.
 
 [WARNING]
-.주의할 함정과 디버깅
+.구현 및 디버깅 주의사항
 ====
 **메쉬 변형의 두 가지 함정 — 위상 고정 한계와 라플라시안 과적합 수축(Shrinking)**\
 첫째, 초기 구(Sphere, 종수 latexmath:[g=0]) 메쉬의 연결성(Faces latexmath:[F])을 고정한 채 정점 위치만 움직이면, 손잡이에 구멍이 뚫린 머그컵(토러스, 종수 latexmath:[g=1])이나 등받이에 구멍이 여러 개인 의자를 위상적으로 절대 표현할 수 없습니다. 억지로 표면을 접어 넣으면 면끼리 뚫고 지나가는 **자기 교차(Self-Intersection)**가 발생합니다. 둘째, 자기 교차와 뾰족한 스파이크를 막기 위해 추가하는 라플라시안 평활화(Laplacian Smoothness) 항의 가중치 latexmath:[w_{\mathrm{lap}}]를 너무 크게 잡으면, 모든 정점이 이웃 평균 쪽으로 강하게 끌려가면서 의자 다리가 실처럼 가늘어지거나 전체 형상이 공처럼 쪼그라드는 **수축(Shrinking) 현상**이 일어납니다.
 ====
 
-==== 수학적 원리: 3D 손실 함수(BCE, Chamfer, EMD, 라플라시안)와 평가 지표
+==== 3D 손실 함수(BCE, Chamfer, EMD, 라플라시안)와 평가 지표
 
 이제 세 가지 표현을 학습하고 평가하기 위한 핵심 수식을 하나씩 엄밀히 정리해 봅시다.
 
@@ -511,14 +485,13 @@ Chamfer Distance는 제곱 거리를 평균 내므로 단 몇 개의 극단적�
 | Mesh | Sphere/Voxel GCN; 표면 CD + latexmath:[\mathcal{L}_{\mathrm{lap}}]; F-Score·CD | 매끄러운 표면·렌더링 용이; Sphere GCN은 위상 고정 한계
 |===
 
-==== PyTorch 구현: 배치 단위 Chamfer Distance, F-Score 및 메쉬 라플라시안 손실
+==== 배치 단위 Chamfer Distance, F-Score 및 메쉬 라플라시안 손실
 
 해당 코드 리스팅은 PyTorch의 ``torch.cdist``를 이용해 배치 단위(``[B, N, 3]``) Chamfer Distance와 F-Score@latexmath:[\tau], 그리고 균일 그래프 라플라시안 행렬 latexmath:[L] 기반의 메쉬 평활화 손실을 외부 라이브러리 없이 직접 구현한 실행 가능한 코드입니다.
 
 [source,python]
 ----
 import torch
-
 
 def chamfer_distance_and_fscore(
     s1: torch.Tensor,
@@ -546,7 +519,6 @@ def chamfer_distance_and_fscore(
     f_score = (2.0 * precision * recall) / (precision + recall + 1e-8)
     return cd.mean(), f_score.mean()
 
-
 def build_uniform_laplacian(
     num_verts: int, faces: torch.Tensor
 ) -> torch.Tensor:
@@ -563,7 +535,6 @@ def build_uniform_laplacian(
     eye = torch.eye(num_verts, dtype=torch.float32)
     return eye - adj / deg                                   # [V, V]
 
-
 def laplacian_smoothness_loss(
     verts: torch.Tensor, lap_mat: torch.Tensor
 ) -> torch.Tensor:
@@ -571,7 +542,6 @@ def laplacian_smoothness_loss(
     # [V, V] @ [B, V, 3] -> [B, V, 3]
     lv = torch.matmul(lap_mat.unsqueeze(0), verts)
     return (lv ** 2).sum(dim=-1).mean()
-
 
 if __name__ == "__main__":
     torch.manual_seed(7)
@@ -605,12 +575,10 @@ if __name__ == "__main__":
 
 . **메쉬 표면에 뾰족한 가시(Spike) 또는 극단적 수축(Shrinking):** 메쉬 변형에서 latexmath:[w_{\mathrm{lap}} = 0]이면 Chamfer 손실이 개별 정점을 무리하게 당겨 자기 교차와 스파이크가 생깁니다. 반대로 latexmath:[w_{\mathrm{lap}}]가 너무 크면 전체 메쉬가 구 형태로 수축합니다. 실전에서는 latexmath:[w_{\mathrm{lap}} \in [0.01, 0.2\]] 범위에서 시작해 학습 후반에 점진적으로 줄이는 스케줄링이 효과적입니다.
 
-[TIP]
-.실무 및 구현 팁
-====
-**단일 시점 3D 모델 디버깅 3단계 루틴**\
+.단일 시점 3D 모델 디버깅 3단계 루틴
+****
 새로운 아키텍처를 전체 데이터셋에 돌리기 전에, 반드시 (1) 단 하나의 의자 이미지–3D 쌍에 과적합(Overfit)시켜 손실이 0에 수렴하는지 확인하고, (2) 예측 3D 형상을 카메라 파라미터 latexmath:[K, [R\mid\mathbf{t}\]]로 2D 이미지에 재투영해 실루엣 정합을 눈으로 검증한 뒤, (3) Chamfer Distance와 F-Score@latexmath:[\tau]를 함께 로깅하여 이상치 점 발생 여부를 추적하십시오.
-====
+****
 
 === 핵심 요약 및 연습문제
 
@@ -630,19 +598,16 @@ __힌트:__ latexmath:[(0,0)]에 몰린 3개의 예측 점은 모두 latexmath:[
 
 . **(메쉬 정규화와 위상 제약)** 초기 구(Sphere) 메쉬를 변형해 머그컵을 예측할 때, (a) Chamfer 손실만 쓰고 라플라시안 평활화 항을 빼면 어떤 기하학적 결함이 발생하는지, (b) 반대로 라플라시안 가중치를 너무 크게 주면 어떤 현상이 일어나는지 설명하고, (c) Sphere GCN이 머그컵 손잡이의 구멍을 표현할 수 없는 근본적 이유와 Mesh R-CNN (Gkioxari et al. 2019)이 이를 어떻게 해결하는지 논의해 봅시다.\
 __힌트:__ 종수(Genus)가 0인 구와 종수가 1인 토러스는 정점 이동(연속 변형)만으로 서로 바꿀 수 없습니다.
-=== 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
+=== 자가 점검 및 실습 연결
 
-[IMPORTANT]
-.인출 점검 (Retrieval Check — 책을 덮고 백지에 답해 보기)
-====
+==== 핵심 개념 점검
+
 . 단일 이미지 3D 복원에서 시점 중심 좌표계(Viewer-Centered)와 객체 정규 좌표계(Object-Centered)의 일반화 성능 차이를 설명하십시오.
 . 챔퍼 거리(Chamfer Distance)의 양방향 항 중 한쪽만 남겼을 때 어떤 붕괴(mode collapse)가 일어나는지 그림으로 설명하고, EMD와의 계산 복잡도 차이를 비교하십시오.
 . 메쉬 변형(Sphere-to-Mesh) 학습에서 챔퍼 거리만 쓰고 라플라시안 평활화(Laplacian Smoothing) 정규화를 빼면 왜 뾰족한 가시(spike)와 자기 교차가 생기는지 설명하십시오.
-====
 
-[TIP]
-.10분 집중 드릴 & 직접성 연결 (Drill & Directness)
-====
+==== 실습 드릴 및 자동 검증
+
 * **병목 드릴:** 두 점군 ``P [B, N, 3]``, ``Q [B, M, 3]`` 사이의 양방향 챔퍼 거리를 ``torch.cdist``로 5줄 안에 구현하고, ``P == Q``일 때 정확히 ``0.0``이 나오며 ``P``에 대한 기울기가 유한한지 ``assert``로 확인하십시오.
 * **실습 연결:** 복셀 BCE 손실, 포인트 클라우드 Chamfer 손실, 메쉬 라플라시안 손실 피팅과 단일 이미지 디코더 학습은 <<lab-02-single-view-to-3d, 실습 2 (Assignment 2): Single-View to 3D>>에서 직접 구현합니다.
-====
+

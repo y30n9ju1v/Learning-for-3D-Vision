@@ -10,6 +10,28 @@ code, pre {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* 전문 기술서 스타일 사이드바 (과도한 아이콘 없이 절제된 회색 테두리) */
+.sidebarblock {
+  background: #f8f9fa !important;
+  border: 1px solid #e2e6ea !important;
+  border-left: 3.5px solid #495057 !important;
+  border-radius: 3px !important;
+  padding: 0.9em 1.2em !important;
+  margin: 1.2em 0 !important;
+}
+.sidebarblock > .content > .title {
+  color: #212529 !important;
+  font-size: 0.98em !important;
+  font-weight: 700 !important;
+  text-align: left !important;
+  margin-bottom: 0.5em !important;
+}
+.admonitionblock > table {
+  border-left: 3.5px solid #c92a2a !important;
+  background: #fff9f9 !important;
+  border-radius: 3px;
+}
+
 @media print {
   @page {
     size: A4;

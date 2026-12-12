@@ -9,11 +9,8 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 왜 3D에는 2D의 픽셀 격자 같은 단일 표준 표현이 존재하지 않을까요? 답은 간단합니다. 3D 데이터를 **획득(acquisition)**할 때 편한 표현, 사람이 **편집·애니메이션(editing)**하기 편한 표현, 그래픽스 파이프라인이 빠르게 **렌더링(rendering)**하는 표현, 그리고 신경망이 미분하며 **예측·최적화(prediction/optimization)**하기 좋은 표현이 서로 다르기 때문입니다. 이 장에서는 우리 책의 통합 실습 대상인 **테이블 위 머그컵과 실내 장면**을 다양한 3D 표현으로 옮겨 보고, 표현 사이의 변환 법칙과 3D 회전을 다루는 수학·코드 기초를 탄탄하게 다져 봅시다.
 
-[IMPORTANT]
-.이 장의 학습 목표
-====
-**이 장을 마치면 다음을 할 수 있습니다.**
-
+.이 장에서 다루는 내용
+****
 * 2.5D(깊이·법선 맵), 포인트 클라우드, 삼각형 메쉬, 복셀, 암시적 함수(Occupancy, SDF)의 데이터 구조와 메모리·위상·편집 트레이드오프를 비교하여 문제에 맞는 표현을 선택할 수 있습니다.
 
 * 암시적 부호 있는 거리 함수(SDF)의 0-등위면, 법선 벡터, Eikonal 방정식의 기하학적 의미를 유도하고 PyTorch 자동 미분으로 검증할 수 있습니다.
@@ -21,19 +18,11 @@ ifndef::xrefstyle[:xrefstyle: short]
 * 삼선형 보간(Trilinear Interpolation), 메쉬 표면 면적 가중 균일 샘플링, 최원점 샘플링(FPS), Marching Cubes, 푸아송 표면 복원 등 3D 표현 간 변환 알고리즘의 원리와 미분 가능성을 이해하고 구현할 수 있습니다.
 
 * 3D 회전군 latexmath:[SO(3)], 오일러 각, 축-각(로드리게스 공식), 단위 쿼터니언, 6D 연속 회전 표현의 차이를 이해하고 신경망 학습에 안정적인 회전 표현을 코드로 구현할 수 있습니다.
-====
-
-**읽기 가이드:** 이 장의 모든 절은 **[핵심 직관]** latexmath:[\rightarrow] **[심화 수학]** latexmath:[\rightarrow] **[코드 구현]**의 3단계 흐름으로 구성됩니다. 3D 표현의 큰 그림을 먼저 잡고 싶다면 각 절의 **[핵심 직관]**과 비교 표·다이어그램을 먼저 훑어보시고, 논문 수식과 구현을 완전히 내 것으로 만들고 싶다면 **[심화 수학]**과 **[코드 구현]**을 차례로 따라 실행해 보시기 바랍니다.
+****
 
 === 명시적 3D 표현: 2.5D 맵, 포인트 클라우드, 메쉬, 복셀
 
-[NOTE]
-.입문자 직관 먼저 잡기: 왜 복셀은 해상도를 2배만 올려도 메모리가 8배로 폭발할까?
-====
-2D 사진은 가로·세로를 2배 늘리면 픽셀이 latexmath:[2^2 = 4]배가 되지만, 3D 레고 격자(복셀)는 가로·세로·높이가 모두 2배가 되어 latexmath:[2^3 = \mathbf{8}]배로 폭증합니다! 예를 들어 latexmath:[64^3 \approx 26]만 칸에서 latexmath:[512^3 \approx 1.34]억 칸으로 순식간에 메모리가 터집니다. 그래서 실전에서는 표면에만 점을 찍는 **포인트 클라우드**나 삼각형으로 잇는 **메쉬**가 널리 쓰입니다.
-====
-
-==== 핵심 직관: 하나의 머그컵을 바라보는 네 가지 방법
+==== 하나의 머그컵을 바라보는 네 가지 방법
 
 책상 위에 놓인 도자기 머그컵 하나를 컴퓨터 메모리에 저장해야 한다고 상상해 봅시다. 우리는 이 컵을 최소 네 가지 방식으로 기록할 수 있습니다.
 
@@ -45,7 +34,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 네 번째는 **복셀(Voxel, Volume Pixel)**입니다. 머그컵이 들어 있는 3차원 정육면체 공간을 일정한 간격의 작은 큐브들로 잘게 나눈 뒤, 각 칸이 컵으로 차 있으면 latexmath:[1], 비어 있으면 latexmath:[0]을 적는 방식입니다. 레고(LEGO) 블록으로 머그컵을 조립하는 모습을 떠올리면 정확합니다. 3차원 규칙 격자이므로 2D CNN을 그대로 확장한 3D CNN을 즉시 적용할 수 있습니다. 하지만 해상도를 조금만 높여도 가로 latexmath:[\times]세로 latexmath:[\times]높이 세 축으로 칸 수가 동시에 폭증하여 메모리와 연산량이 세제곱으로 치솟는 심각한 단점이 있습니다.
 
-==== 수학적 원리: 명시적 표현의 수학적 정의와 복잡도
+==== 명시적 표현의 수학적 정의와 복잡도
 
 이제 네 가지 명시적 표현을 엄밀한 수학 기호로 정리해 봅시다.
 
@@ -129,9 +118,8 @@ latexmath:[m]번째 삼각형 면의 세 정점이 반시계 방향(CCW)으로 l
 | 암시적 함수 | latexmath:[f_\theta: \mathbb{R}^3 \to \mathbb{R}] | latexmath:[\mathcal{O}(\vert \theta\vert )] | 무한 해상도, 임의 위상, 미분 용이 | 표면 추출·렌더링 시 다수 질의 필요
 |===
 
-[NOTE]
-.아키텍처 노트
-====
+.설계 노트
+****
 **실전 표현 선택 가이드 — “최고의 3D 표현”은 없습니다.** 3D 비전 파이프라인을 설계할 때는 작업의 목적에 따라 표현을 달리 골라야 합니다.
 
 * **센서 획득 및 다중 시점 정합:** 깊이 맵과 포인트 클라우드가 가장 자연스럽습니다.
@@ -141,9 +129,9 @@ latexmath:[m]번째 삼각형 면의 세 정점이 반시계 방향(CCW)으로 l
 * **복잡한 위상(구멍·분리 부품)의 신경망 복원:** 복셀이나 암시적 함수(Occupancy/SDF)가 강력합니다.
 
 그래서 현대 3D 딥러닝 시스템은 하나의 표현만 고집하기보다, 학습 단계에서는 암시적 함수나 복셀을 쓰고 최종 배포 단계에서는 메쉬로 변환하는 식으로 여러 표현을 유기적으로 결합합니다.
-====
+****
 
-==== PyTorch 구현: 구(Sphere)의 복셀·포인트 클라우드·메쉬 생성과 메모리 비교
+==== 구(Sphere)의 복셀·포인트 클라우드·메쉬 생성과 메모리 비교
 
 반지름 latexmath:[r=0.8]인 구를 세 가지 명시적 표현(복셀, 포인트 클라우드, 삼각형 메쉬)으로 PyTorch에서 직접 만들고, 해상도 변화에 따른 메모리 점유량을 확인해 봅시다.
 
@@ -152,14 +140,12 @@ latexmath:[m]번째 삼각형 면의 세 정점이 반시계 방향(CCW)으로 l
 import math
 import torch
 
-
 def make_sphere_voxel(res: int, radius: float = 0.8) -> torch.Tensor:
     """[-1, 1]^3 공간에서 구의 이진 복셀 격자 생성."""
     lin = torch.linspace(-1.0, 1.0, res)  # (R,)
     gx, gy, gz = torch.meshgrid(lin, lin, lin, indexing="ij")
     dist = torch.sqrt(gx**2 + gy**2 + gz**2)  # (R, R, R)
     return (dist <= radius).float()  # (R, R, R)
-
 
 def make_sphere_pointcloud(num_pts: int, radius: float = 0.8) -> torch.Tensor:
     """피보나치 구면 격자로 구 표면 포인트 클라우드 생성."""
@@ -170,7 +156,6 @@ def make_sphere_pointcloud(num_pts: int, radius: float = 0.8) -> torch.Tensor:
     y = radius * torch.sin(phi) * torch.sin(theta)
     z = radius * torch.cos(phi)
     return torch.stack([x, y, z], dim=-1)  # (N, 3)
-
 
 def make_uv_sphere_mesh(
     rings: int = 16, sectors: int = 32, radius: float = 0.8
@@ -196,7 +181,6 @@ def make_uv_sphere_mesh(
             faces.append([i1, i2, i3])
     return verts, torch.tensor(faces, dtype=torch.long)  # (V, 3), (M, 3)
 
-
 if __name__ == "__main__":
     for r in [32, 64, 128]:
         vox = make_sphere_voxel(r)
@@ -221,17 +205,7 @@ image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복�
 
 === 암시적 3D 표현: Occupancy와 부호 있는 거리 함수(SDF)
 
-[NOTE]
-.입문자 직관 먼저 잡기: SDF를 “등고선 지도”와 반지름 1인 구로 암산하기
-====
-부호 있는 거리 함수(SDF)는 공간의 아무 점 latexmath:[\mathbf{p}]를 넣었을 때 **“가장 가까운 표면까지 얼마나 떨어져 있는지”**를 알려 주는 함수입니다. 반지름이 latexmath:[1]인 구의 SDF는 아주 단순합니다: latexmath:[f(\mathbf{p}) = \|\mathbf{p}\| - 1].
-
-* 중심 latexmath:[(0,0,0)]: latexmath:[f = -1 < 0] (**안쪽**), 표면 latexmath:[(1,0,0)]: latexmath:[f = 0] (**정확히 표면**), 바깥 latexmath:[(3,0,0)]: latexmath:[f = +2 > 0] (**바깥쪽**).
-
-격자 해상도에 묶이지 않고 구멍이 몇 개든(위상 변화) 매끄럽게 표현할 수 있다는 것이 암시적 표현의 최대 강점입니다.
-====
-
-==== 핵심 직관: 점 목록 대신 “질문 함수”로 모양을 저장하기
+==== 점 목록 대신 “질문 함수”로 모양을 저장하기
 
 복셀의 해상도 한계와 메쉬의 위상 제약을 동시에 뛰어넘을 아이디어는 없을까요? 발상을 180도 뒤집어 봅시다. 지금까지의 명시적 표현은 “물체를 이루는 점이나 삼각형 목록을 직접 저장”했습니다. 반면에 **암시적 표현(Implicit Surface / Neural Field)**은 물체의 좌표를 직접 나열하지 않고, 3차원 공간의 임의의 점 latexmath:[\mathbf{x} = (x, y, z)]를 입력하면 “그 점이 물체와 어떤 관계인지” 대답해 주는 **연속 함수(Oracle)** 하나를 저장합니다 (Xie et al. 2022).
 
@@ -243,7 +217,7 @@ image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복�
 
 이 방식은 실수 좌표 latexmath:[\mathbf{x} \in \mathbb{R}^3] 어디든 원하는 만큼 정밀하게 질의할 수 있으므로 **이론상 무한한 해상도**를 가지며, 머그컵 손잡이처럼 구멍이 뚫린 형상이나 여러 부품이 떨어진 장면도 함수 값의 부호 변화만으로 자연스럽게 표현합니다. 물론 공짜는 아닙니다. 화면에 그리거나 메쉬로 내보내려면 공간의 수많은 점에서 함수를 평가해 latexmath:[f(\mathbf{x})=0]인 표면을 __찾아내는__ 추가 연산(예: Marching Cubes, Sphere Tracing)이 필요합니다.
 
-==== 수학적 원리: Occupancy, SDF, CSG 연산, 그리고 Eikonal 방정식
+==== Occupancy, SDF, CSG 연산, 그리고 Eikonal 방정식
 
 닫힌 3D 물체의 내부 영역을 latexmath:[\Omega \subset \mathbb{R}^3], 경계 표면을 latexmath:[\partial\Omega]라 합시다.
 
@@ -324,13 +298,12 @@ image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복�
 
 여기서 latexmath:[\mathcal{D}]는 3D 경계 상자 내부와 표면 근방에서 추출한 샘플링 분포입니다.
 
-[TIP]
-.실무 및 구현 팁
-====
+.구현 참고
+****
 **왜 신경망 SDF 학습에서 Eikonal 정규화가 필수인가요?** 만약 표면 위 점들 latexmath:[\mathbf{x}_i \in \partial\Omega]에서만 latexmath:[f_\theta(\mathbf{x}_i) = 0]이 되도록 학습하면, 신경망은 공간 전체에 latexmath:[f_\theta(\mathbf{x}) \equiv 0]을 출력하는 **자명한 해(trivial solution)**로 붕괴해 버립니다. 설령 내부/외부 부호 지도(sign supervision)를 주더라도 latexmath:[\|\nabla_{\mathbf{x}} f_\theta\|_2 = 1] 제약이 없으면 등위면이 불규칙하게 찌그러지거나 기울기가 발산하여, 3부에서 배울 NeuS 볼륨 렌더링이나 Sphere Tracing이 정상 작동하지 않습니다. Eikonal 손실은 네트워크가 단순한 분류기가 아니라 __기하학적으로 유효한 거리장__을 학습하도록 잡아주는 물리적 닻(anchor) 역할을 합니다.
-====
+****
 
-==== PyTorch 구현: 해석적 SDF, CSG 머그컵, 자동 미분 법선 및 Eikonal 검증
+==== 해석적 SDF, CSG 머그컵, 자동 미분 법선 및 Eikonal 검증
 
 PyTorch의 ``torch.autograd.grad``를 이용해 구, 박스, 그리고 CSG 차집합으로 만든 속이 빈 컵 모양의 SDF를 정의하고, 공간 기울기(법선)와 Eikonal 잔차를 직접 계산해 봅시다.
 
@@ -338,11 +311,9 @@ PyTorch의 ``torch.autograd.grad``를 이용해 구, 박스, 그리고 CSG 차�
 ----
 import torch
 
-
 def sdf_sphere(x: torch.Tensor, radius: float = 0.8) -> torch.Tensor:
     """x: (N, 3) -> returns (N,)"""
     return torch.linalg.norm(x, dim=-1) - radius
-
 
 def sdf_box(x: torch.Tensor, half_ext: torch.Tensor) -> torch.Tensor:
     """x: (N, 3), half_ext: (3,) -> returns (N,)"""
@@ -351,7 +322,6 @@ def sdf_box(x: torch.Tensor, half_ext: torch.Tensor) -> torch.Tensor:
     inside = torch.clamp(q.max(dim=-1).values, max=0.0)  # (N,)
     return outside + inside
 
-
 def sdf_hollow_cup(x: torch.Tensor) -> torch.Tensor:
     """CSG 차집합으로 만든 간단한 속 빈 박스 컵 SDF. x: (N, 3)."""
     outer = sdf_box(x, torch.tensor([0.5, 0.6, 0.5], device=x.device))
@@ -359,7 +329,6 @@ def sdf_hollow_cup(x: torch.Tensor) -> torch.Tensor:
     inner = sdf_box(inner_shift, torch.tensor([0.38, 0.55, 0.38],
                                               device=x.device))
     return torch.maximum(outer, -inner)  # A \ B
-
 
 def compute_grad_and_eikonal(
     sdf_fn, x: torch.Tensor
@@ -377,7 +346,6 @@ def compute_grad_and_eikonal(
     grad_norm = torch.sqrt(grad.square().sum(dim=-1) + 1e-12)  # (N,)
     eikonal_loss = ((grad_norm - 1.0) ** 2).mean()
     return val, grad, eikonal_loss
-
 
 if __name__ == "__main__":
     torch.manual_seed(0)
@@ -398,37 +366,29 @@ if __name__ == "__main__":
 무작위 표본 ``pts``는 두 SDF가 같아지는 좁은 이음부(seam)를 거의 정확히 찍지 못하므로 두 ``Eikonal MSE`` 모두 수치 오차 수준(latexmath:[\approx 10^{-15}])으로 나타납니다. 대신 ``+y`` 개구부 오목 테두리 바깥의 ``seam_pt = (0, 0.7, 0.45)``를 확인해 보면, latexmath:[\max(f_A, -f_B)]의 값은 ``0.1000``인 반면 가장 가까운 실제 림 모서리 ``(0, 0.6, 0.38)``까지의 유클리드 거리는 latexmath:[\sqrt{0.1^2 + 0.07^2} \approx \texttt{0.1221}]입니다. 즉 latexmath:[\max(f_A, -f_B)]는 0-등위면(표면)은 정확히 보존하지만 오목 모서리 바깥쪽에서 실제 유클리드 거리의 하계(lower bound)만 제공하는 유사-SDF임을 수치로 명확히 입증할 수 있습니다!
 
 [[fig-ch02_3d_representations_and_conversions]]
-[NOTE]
-.핵심 구조 도식 요약
-====
+.구조 도식 요약
+****
 3D 표현의 2 latexmath:[×]2 분류(표면 vs 체적, 명시적 vs 암시적)와 주요 상호 변환 지도. 다음 절에서 이 화살표 하나하나의 수학적 원리와 미분 가능성을 살펴봅니다.
-====
+****
 
 === 표현 간 변환 알고리즘: 보간, 샘플링, Marching Cubes, Poisson 복원
 
-[NOTE]
-.입문자 직관 먼저 잡기: Marching Cubes는 “부호가 바뀌는 모서리 찾기”다
-====
-SDF(함수)를 게임 엔진이 그릴 수 있는 삼각형 메쉬로 바꿀 때 쓰는 대표 알고리즘이 **Marching Cubes**입니다. 작은 정육면체(큐브) 8개 꼭짓점의 SDF 부호를 확인했을 때, 한쪽 끝은 안쪽(음수, ``-``)이고 다른 끝은 바깥쪽(양수, ``{plus}``)이라면 **그 모서리 사이 어딘가에 반드시 표면(latexmath:[0])이 지나갑니다!** 8개 꼭짓점의 부호(``{plus}``/``-``) 조합(latexmath:[2^8 = 256]가지)을 미리 표로 만들어 두고 삼각형을 차례로 끼워 넣는 것이 원리의 전부입니다.
-====
-
 <<fig-ch02_3d_representations_and_conversions>>은 우리가 다룰 3D 표현들의 지도이자 변환 도로망입니다. 이제 각 화살표가 수학적으로, 그리고 코드상에서 어떻게 작동하는지 하나씩 파헤쳐 봅시다.
 
-==== 핵심 직관: 왜 변환 알고리즘을 알아야 할까요?
+==== 왜 변환 알고리즘을 알아야 할까요?
 
 실제 3D 딥러닝 시스템에서는 입력, 내부 표현, 손실 함수가 서로 다른 표현을 사용하는 일이 흔합니다. 예를 들어 신경망은 3D CNN을 통해 복셀 격자 특성(Voxel Feature)을 예측했는데, 정답 데이터는 포인트 클라우드일 수 있고, 최종 결과물은 3D 뷰어에 띄울 메쉬여야 합니다. 이때 **이산 격자 latexmath:[\to] 연속 함수(삼선형 보간)**, **메쉬 latexmath:[\to] 포인트 클라우드(표면 샘플링)**, **체적 latexmath:[\to] 메쉬(Marching Cubes)**, **포인트 클라우드 latexmath:[\to] 암시적 장/메쉬(Poisson 복원)** 같은 변환 연산들이 서로 다른 모듈을 이어 주는 접착제 역할을 합니다.
 
-[NOTE]
-.아키텍처 노트
-====
+.설계 노트
+****
 **미분 가능한 변환(Differentiable Transformations)의 핵심 원리.** 딥러닝에서 3D 표현 latexmath:[\mathbf{z}](예: 복셀 격자나 메쉬 정점)를 변환 latexmath:[\mathcal{T}]를 거쳐 다른 표현 latexmath:[\mathbf{y} = \mathcal{T}(\mathbf{z})]로 바꾼 뒤 손실 latexmath:[\mathcal{L}(\mathbf{y})]를 계산한다고 합시다. 역전파가 성립하려면 연쇄 법칙에 따라 야코비안 latexmath:[\frac{\partial \mathcal{T}}{\partial \mathbf{z}}]가 존재하고 의미 있는 기울기를 전달해야 합니다.
 
 * **미분 가능:** 삼선형 보간(격자 값 및 질의 좌표에 대해 미분 가능), 무게중심 좌표를 고정한 메쉬 표면 샘플링(정점 좌표 latexmath:[V]에 대해 미분 가능).
 
 * **비미분/부분 미분:** 표준 Marching Cubes의 위상 패턴 선택(이산 분기)과 FPS의 latexmath:[\arg\max] 선택 연산은 인덱스 선택 자체가 불연속입니다. 단, 선택된 모서리 위 정점 위치 보간이나 선택된 점의 좌표 자체는 미분 가능합니다.
-====
+****
 
-==== 수학적 원리: 네 가지 핵심 변환 알고리즘
+==== 네 가지 핵심 변환 알고리즘
 
 ===== 이산 → 연속: 삼선형 보간 (Trilinear Interpolation)
 
@@ -519,7 +479,7 @@ FPS는 단순 무작위 서브샘플링보다 물체 전체의 기하학적 외�
 
 여기서 latexmath:[\Delta = \nabla^2]는 라플라시안 연산자입니다. 옥트리(octree) 기저 위에서 이 선형 방정식을 풀어 암시적 장 latexmath:[\chi(\mathbf{x})]를 구한 뒤, Marching Cubes로 등위면을 추출하면 잡음에 매우 강한 닫힌 메쉬를 얻을 수 있습니다. 만약 입력 포인트 클라우드에 법선 latexmath:[\mathbf{n}_i]가 없는 __비방향성__ 점 구름이라면, 2.2절에서 배운 신경망 SDF latexmath:[f_\theta(\mathbf{x})]를 점 위치 제약 latexmath:[f_\theta(\mathbf{p}_i) = 0]과 Eikonal 정규화(위 식)로 최적화한 뒤 Marching Cubes를 적용하는 신경 암시적 복원 기법이 널리 쓰입니다 (Park et al. 2019; Gropp et al. 2020).
 
-==== PyTorch 구현: 삼선형 보간과 메쉬 면적 가중 균일 샘플링
+==== 삼선형 보간과 메쉬 면적 가중 균일 샘플링
 
 직접 수위 식대로 구현한 삼선형 보간이 PyTorch 내장 함수 ``F.grid_sample``과 수치적으로 일치하는지 검증하고, 위 식–위 수식의 메쉬 표면 균일 샘플링을 구현해 봅시다.
 
@@ -527,7 +487,6 @@ FPS는 단순 무작위 서브샘플링보다 물체 전체의 기하학적 외�
 ----
 import torch
 import torch.nn.functional as F
-
 
 def trilinear_manual(grid: torch.Tensor, pts: torch.Tensor) -> torch.Tensor:
     """
@@ -555,7 +514,6 @@ def trilinear_manual(grid: torch.Tensor, pts: torch.Tensor) -> torch.Tensor:
                 out = out + (wx * wy * wz) * c
     return out
 
-
 def sample_mesh_surface(
     verts: torch.Tensor, faces: torch.Tensor, num_samples: int
 ) -> torch.Tensor:
@@ -580,7 +538,6 @@ def sample_mesh_surface(
          + sqrt_r1 * r2 * v2[face_idx])  # (N, 3)
     return p
 
-
 if __name__ == "__main__":
     torch.manual_seed(42)
     grid = torch.randn(8, 8, 8, requires_grad=True)  # (D, H, W)
@@ -604,13 +561,7 @@ if __name__ == "__main__":
 
 === 3D 공간의 자세와 회전 표현: SO(3), 로드리게스, 쿼터니언, 6D 연속 표현
 
-[NOTE]
-.입문자 직관 먼저 잡기: 왜 3D 회전은 숫자 3개(오일러 각)로 끝나지 않을까?
-====
-사람에게는 “고개를 좌우·상하·갸웃 3개 각도(오일러 각)”가 제일 쉽지만, 딥러닝 신경망에게는 치명적 함정이 있습니다. latexmath:[359^\circ]와 latexmath:[1^\circ]는 겨우 latexmath:[2^\circ] 차이인데 숫자는 latexmath:[358]이나 떨어져 있고, 특정 각도에서는 두 축이 겹쳐 자유도를 잃습니다(**짐벌 락**). 사원수(4개 숫자)도 latexmath:[\mathbf{q}]와 latexmath:[-\mathbf{q}]가 같은 회전이라 헷갈립니다. 그래서 현대 3D 딥러닝은 latexmath:[3\times 3] 회전 행렬의 앞 두 열(**6D 연속 표현**)을 예측해 그램-슈미트로 직교화하는 방식을 표준처럼 씁니다.
-====
-
-==== 핵심 직관: 왜 3D 회전은 숫자 3개로 깔끔하게 예측하기 어려울까요?
+==== 왜 3D 회전은 숫자 3개로 깔끔하게 예측하기 어려울까요?
 
 이제 우리 머그컵의 __모양__을 표현하는 법을 배웠으니, 테이블 위에서 머그컵이 어느 방향을 바라보고 있는지(**자세, Pose**)를 표현할 차례입니다. 2D 평면에서는 회전 각도 latexmath:[\theta] 하나면 충분하지만, 3D 공간의 회전은 생각보다 훨씬 미묘한 기하학적 성질을 품고 있습니다.
 
@@ -618,7 +569,7 @@ if __name__ == "__main__":
 
 그렇다면 쿼터니언(Quaternion)은 어떨까요? 쿼터니언은 짐벌 락이 없고 그래픽스에서 회전 보간에 매우 훌륭하지만, 단위 쿼터니언 latexmath:[\mathbf{q}]와 그 부호를 뒤집은 latexmath:[-\mathbf{q}]가 완전히 같은 3D 회전을 뜻하는 **이중 피복(Double Cover)** 성질을 가집니다. 결국 3D 회전 공간 latexmath:[SO(3)] 자체의 위상적 구조 때문에, 4차원 이하의 유클리드 공간에서는 latexmath:[SO(3)]를 __전역적으로 연속적이고 일대일인(위상동형인) 신경망 출력 표현으로 매장(embedding)할 수 없어__ 어느 지점에서는 반드시 불연속성이나 중복 표현(이중 피복)이 발생한다는 사실이 수학적으로 증명되어 있습니다 (Zhou et al. 2019). 이 위상적 제약을 실용적으로 우회해 현대 3D 딥러닝에서 널리 쓰이는 방식이 **6D 연속 회전 표현**입니다. 단, 6D 표현은 일대일(단사) 표현이 아니라 여러 6D 벡터가 같은 회전으로 매핑되는 **중복 표현(redundant representation)**이며, 두 입력 벡터가 영벡터이거나 서로 평행한 **퇴화(degenerate) 경우를 제외한 영역에서** 연속적인 디코딩을 제공합니다.
 
-==== 수학적 원리: SO(3), 로드리게스 공식, 쿼터니언, 6D Gram-Schmidt 직교화
+==== SO(3), 로드리게스 공식, 쿼터니언, 6D Gram-Schmidt 직교화
 
 ===== 특수 직교군 SO(3)
 
@@ -710,12 +661,12 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 |===
 
 [WARNING]
-.주의할 함정과 디버깅
+.구현 및 디버깅 주의사항
 ====
 **오일러 각 회귀와 쿼터니언 L2 손실의 함정!** 신경망 출력층에서 오일러 각 3개를 바로 예측하고 L2 손실로 학습하면, 물체가 특정 각도(latexmath:[\pm 180^\circ] 경계나 짐벌 락 근방)를 지날 때마다 손실이 급등하며 예측이 심하게 진동합니다. 쿼터니언 역시 latexmath:[\mathbf{q}]와 latexmath:[-\mathbf{q}]가 같은 회전인데 단순 latexmath:[\|\hat{\mathbf{q}} - \mathbf{q}\|_2^2]를 쓰면 부호가 반대인 정답에 거대한 페널티를 매깁니다. 특별한 이유가 없다면 신경망의 회전 출력에는 **6D 연속 표현**을 쓰고, 손실 함수는 복원된 회전 행렬 사이의 측지선 거리(geodesic loss)나 프로베니우스 노름 latexmath:[\|\hat{R} - R\|_F^2]으로 계산하는 것이 가장 안전합니다 (Zhou et al. 2019).
 ====
 
-==== PyTorch 구현: 로드리게스 공식과 6D 연속 회전 표현(SO(3) 검증)
+==== 로드리게스 공식과 6D 연속 회전 표현(SO(3) 검증)
 
 배치 단위 텐서에 대해 로드리게스 공식(축-각 latexmath:[\to SO(3)])과 6D 연속 표현(Gram-Schmidt latexmath:[\to SO(3)])을 PyTorch로 구현하고, 출력이 latexmath:[R^\top R = I_3]과 latexmath:[\det(R) = +1]을 정확히 만족하는지 검증해 봅시다.
 
@@ -723,7 +674,6 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 ----
 import torch
 import torch.nn.functional as F
-
 
 def axis_angle_to_matrix(rotvec: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
     """로드리게스 공식 (소각 테일러 근사 포함). rotvec: (B, 3) -> R: (B, 3, 3)"""
@@ -746,7 +696,6 @@ def axis_angle_to_matrix(rotvec: torch.Tensor, eps: float = 1e-8) -> torch.Tenso
     eye = torch.eye(3, device=rotvec.device, dtype=rotvec.dtype).expand(B, 3, 3)
     return eye + c1 * W + c2 * (W @ W)  # (B, 3, 3)
 
-
 def rot6d_to_matrix(d6: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
     """6D 연속 표현 -> SO(3) (Gram-Schmidt). d6: (B, 6) -> R: (B, 3, 3)"""
     a1 = d6[:, 0:3]  # (B, 3)
@@ -757,7 +706,6 @@ def rot6d_to_matrix(d6: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
     b3 = torch.cross(b1, b2, dim=-1)  # (B, 3)
     return torch.stack([b1, b2, b3], dim=-1)  # 열 벡터로 쌓기: (B, 3, 3)
 
-
 def check_so3(R: torch.Tensor, name: str) -> None:
     """R^T R = I 및 det(R) = +1 검증."""
     eye = torch.eye(3, device=R.device, dtype=R.dtype).expand_as(R)
@@ -765,7 +713,6 @@ def check_so3(R: torch.Tensor, name: str) -> None:
     det_err = (torch.linalg.det(R) - 1.0).abs().max().item()
     print(f"[{name}] max |R^T R - I| = {ortho_err:.2e}, "
           f"max |det(R) - 1| = {det_err:.2e}")
-
 
 if __name__ == "__main__":
     torch.manual_seed(7)
@@ -806,19 +753,16 @@ if __name__ == "__main__":
 . **(회전 표현 — 짐벌 락과 6D 직교화)** latexmath:[Z]-latexmath:[Y]-latexmath:[X] 오일러 각 회전 latexmath:[R = R_z(\psi) R_y(\theta) R_x(\phi)]에서 latexmath:[\theta = \pi/2]를 대입해 latexmath:[R]이 latexmath:[\psi - \phi]에만 의존하게 되어 자유도가 1 줄어듦(짐벌 락)을 행렬 곱으로 확인하고, 반대로 6D 표현 위 식–위 수식이 latexmath:[\mathbf{a}_1 \not\parallel \mathbf{a}_2]인 모든 입력에서 항상 latexmath:[R^\top R = I_3, \det(R) = +1]을 만족함을 확인해 봅시다. __(힌트: latexmath:[\det([\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_1 \times \mathbf{b}_2\]) = (\mathbf{b}_1 \times \mathbf{b}_2) \cdot (\mathbf{b}_1 \times \mathbf{b}_2)]를 이용하세요.)__
 
 . **(미분 — 삼선형 보간의 좌표 기울기)** 위 식을 국소 좌표 latexmath:[u]에 대해 편미분하여 latexmath:[\frac{\partial f}{\partial u}]의 닫힌 식을 구하고, 해당 코드 리스팅에서 ``pts.requires_grad_(True)``로 설정한 뒤 자동 미분 결과와 비교해 봅시다.
-=== 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
+=== 자가 점검 및 실습 연결
 
-[IMPORTANT]
-.인출 점검 (Retrieval Check — 책을 덮고 백지에 답해 보기)
-====
+==== 핵심 개념 점검
+
 . 복셀(Voxel), 포인트 클라우드(Point Cloud), 메쉬(Mesh), 암시적 함수(SDF/Occupancy)의 메모리 복잡도·위상 변화 자유도·미분 가능성 트레이드오프를 표로 재구성해 보십시오.
 . 부호 있는 거리 함수(SDF)가 만족해야 하는 에이코날 방정식(Eikonal equation) latexmath:[\Vert \nabla_{\mathbf{x}} f(\mathbf{x}) \Vert_2 = 1]의 기하학적 의미와 표면 법선 계산법을 설명하십시오.
 . 3D 회전 표현에서 오일러 각(짐벌 락)과 사원수(이중 덮개)의 한계를 말하고, 딥러닝에서 6D 연속 회전 표현(그램-슈미트 직교화)이 선호되는 이유를 설명하십시오.
-====
 
-[TIP]
-.10분 집중 드릴 & 직접성 연결 (Drill & Directness)
-====
+==== 실습 드릴 및 자동 검증
+
 * **병목 드릴:** 삼각형 메쉬의 면적 가중 균일 샘플링(무게중심 좌표 latexmath:[(1-\sqrt{r_1}, \sqrt{r_1}(1-r_2), \sqrt{r_1}r_2)])을 PyTorch 10줄로 다시 작성해 보고, latexmath:[\sqrt{r_1}]을 빼면 점이 어느 꼭짓점으로 쏠리는지 확인하십시오.
 * **실습 연결:** 정사면체·정육면체 메쉬 수동 구축, 매개변수 토러스 점군, Marching Cubes 암시적 표면 변환은 <<lab-01-pytorch3d-rendering, 실습 1 (Assignment 1)>>에서 직접 PyTorch3D로 구현합니다.
-====
+

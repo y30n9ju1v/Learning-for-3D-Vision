@@ -275,11 +275,12 @@ image::fig_l3dv_ch06_vol_weights.png["반투명 구름과 불투명 벽면을 �
 
 따라서 광선이 물체를 맞히지 못하고 배경으로 빠져나간 잔여 투과율 latexmath:[T_{N+1} = 1 - \sum_{i=1}^{N} w_i]에 배경 색상 latexmath:[\mathbf{c}_{\mathrm{bg}}](예: 흰 배경 latexmath:[(1, 1, 1)])를 곱해 더해 주면, 배경과 자연스럽게 합성된 색상 latexmath:[\hat{C}_{\mathrm{comp}}(\mathbf{r}) = \hat{C}(\mathbf{r}) + T_{N+1}\mathbf{c}_{\mathrm{bg}}]를 얻습니다.
 
-. **기대 깊이(Expected Depth)**: latexmath:[w_i]가 광선이 latexmath:[i]번째 구간에서 멈출 확률이므로, 카메라로부터 물체 표면까지의 기대 깊이 latexmath:[\hat{D}(\mathbf{r})]는 샘플 깊이 latexmath:[t_i]의 가중 평균으로 바로 계산할 수 있습니다.
+. **누적 깊이(Accumulated Depth)와 조건부 기대 깊이(Expected Hit Depth)**: NeRF 구현에서 흔히 깊이로 부르는 latexmath:[D_{\mathrm{acc}}(\mathbf{r}) = \sum_i w_i t_i]는 광선이 장면을 빠져나간 잔여 확률 질량 latexmath:[T_{N+1} = 1 - \sum_i w_i]가 빠져 있으므로, latexmath:[\sum_i w_i < 1]인 배경 광선에서는 엄밀한 가중 평균이 아니라 비정규화 1차 모멘트입니다. 광선이 물체에 적중했다는 조건 아래의 기대 깊이를 구하려면 누적 불투명도 latexmath:[\sum_i w_i]로 정규화한 latexmath:[D_{\mathrm{hit}}(\mathbf{r})]를 사용합니다.
 [stem]
 ++++
     \begin{equation}
-        \hat{D}(\mathbf{r}) = \sum_{i=1}^{N} w_i t_i.
+        D_{\mathrm{acc}}(\mathbf{r}) = \sum_{i=1}^{N} w_i t_i, \qquad
+        D_{\mathrm{hit}}(\mathbf{r}) = \frac{\sum_{i=1}^{N} w_i t_i}{\sum_{i=1}^{N} w_i + \epsilon}.
         \label{eq:ch06_expected_depth}
     \end{equation}
 ++++
@@ -301,7 +302,7 @@ image::fig_l3dv_ch06_vol_weights.png["반투명 구름과 불투명 벽면을 �
 ====
 **누적곱(``cumprod``)의 인덱스 시프트 주의!**
 
-PyTorch에서 투과율 latexmath:[T_i = \prod_{j=1}^{i-1}(1 - \alpha_j)]를 구현할 때 ``torch.cumprod(1 - alpha, dim=-1)``를 그대로 쓰면 latexmath:[T_i]에 자기 자신의 latexmath:[(1 - \alpha_i)]까지 곱해지는 심각한 버그가 생깁니다! 첫 번째 샘플의 투과율은 **항상 latexmath:[T_1 = 1]**이어야 합니다. 이를 위해 latexmath:[(1 - \alpha)] 텐서 맨 앞에 latexmath:[1]을 하나 이어 붙인 뒤 누적곱을 계산하고 마지막 원소를 잘라내는 **배타적 누적곱(exclusive cumprod)** 패턴을 반드시 사용하세요. 또한 수치 안정성을 위해 ``1.0 - alpha + 1e-10``처럼 아주 작은 latexmath:[\epsilon]을 더해 latexmath:[0] 곱셈으로 인한 기울기 소실을 방지하는 것이 실무 정석입니다.
+PyTorch에서 투과율 latexmath:[T_i = \prod_{j=1}^{i-1}(1 - \alpha_j)]를 구현할 때 ``torch.cumprod(1 - alpha, dim=-1)``를 그대로 쓰면 latexmath:[T_i]에 자기 자신의 latexmath:[(1 - \alpha_i)]까지 곱해지는 심각한 버그가 생깁니다! 첫 번째 샘플의 투과율은 **항상 latexmath:[T_1 = 1]**이어야 합니다. 이를 위해 latexmath:[(1 - \alpha)] 텐서 맨 앞에 latexmath:[1]을 하나 이어 붙인 뒤 누적곱을 계산하고 마지막 원소를 잘라내는 **배타적 누적곱(exclusive cumprod)** 패턴을 반드시 사용하세요. 또한 수치 안정성을 위해 ``1.0 - alpha + 1e-10``처럼 아주 작은 latexmath:[\epsilon]을 더해 정확한 ``0`` 곱셈으로 인한 수치 언더플로·``NaN``을 완화하는 것이 실무 정석입니다(단, 고밀도 불투명 표면 뒤쪽의 투과율 기울기 소실 자체는 물리적 가림의 결과이므로 latexmath:[\epsilon]으로 사라지지 않습니다).
 ====
 
 ==== PyTorch 구현: 미분 가능한 PyTorch ``volume_render`` 함수

@@ -616,7 +616,7 @@ if __name__ == "__main__":
 
 가장 먼저 떠오르는 방법은 비행기의 조종간처럼 latexmath:[x, y, z]축 순서로 세 각도(롤·피치·요, **오일러 각**)를 돌리는 것입니다. 직관적이긴 하지만, 가운데 축을 latexmath:[90^\circ] 돌리는 순간 첫 번째 회전축과 세 번째 회전축이 일직선으로 겹쳐 버리는 **짐벌 락(Gimbal Lock)** 현상이 발생해 회전 자유도 하나를 잃어버립니다. 게다가 latexmath:[359^\circ]와 latexmath:[1^\circ]는 실제로는 겨우 latexmath:[2^\circ] 차이인데 숫자상으로는 latexmath:[358^\circ]나 떨어져 있어, 신경망이 MSE 손실로 각도를 회귀할 때 경계에서 기울기가 크게 튑니다.
 
-그렇다면 쿼터니언(Quaternion)은 어떨까요? 쿼터니언은 짐벌 락이 없고 그래픽스에서 회전 보간에 매우 훌륭하지만, 단위 쿼터니언 latexmath:[\mathbf{q}]와 그 부호를 뒤집은 latexmath:[-\mathbf{q}]가 완전히 같은 3D 회전을 뜻하는 **이중 피복(Double Cover)** 성질을 가집니다. 결국 3D 회전 공간 latexmath:[SO(3)] 자체의 위상적 구조 때문에, 4차원 이하의 유클리드 공간에서는 latexmath:[SO(3)]를 __전역적으로 연속적이고 일대일인(위상동형인) 신경망 출력 표현으로 매장(embedding)할 수 없어__ 어느 지점에서는 반드시 불연속성이나 중복 표현(이중 피복)이 발생한다는 사실이 수학적으로 증명되어 있습니다 (Zhou et al. 2019). 이 문제를 명쾌하게 해결한 것이 바로 현대 3D 딥러닝의 사실상 표준이 된 **6D 연속 회전 표현**입니다.
+그렇다면 쿼터니언(Quaternion)은 어떨까요? 쿼터니언은 짐벌 락이 없고 그래픽스에서 회전 보간에 매우 훌륭하지만, 단위 쿼터니언 latexmath:[\mathbf{q}]와 그 부호를 뒤집은 latexmath:[-\mathbf{q}]가 완전히 같은 3D 회전을 뜻하는 **이중 피복(Double Cover)** 성질을 가집니다. 결국 3D 회전 공간 latexmath:[SO(3)] 자체의 위상적 구조 때문에, 4차원 이하의 유클리드 공간에서는 latexmath:[SO(3)]를 __전역적으로 연속적이고 일대일인(위상동형인) 신경망 출력 표현으로 매장(embedding)할 수 없어__ 어느 지점에서는 반드시 불연속성이나 중복 표현(이중 피복)이 발생한다는 사실이 수학적으로 증명되어 있습니다 (Zhou et al. 2019). 이 위상적 제약을 실용적으로 우회해 현대 3D 딥러닝에서 널리 쓰이는 방식이 **6D 연속 회전 표현**입니다. 단, 6D 표현은 일대일(단사) 표현이 아니라 여러 6D 벡터가 같은 회전으로 매핑되는 **중복 표현(redundant representation)**이며, 두 입력 벡터가 영벡터이거나 서로 평행한 **퇴화(degenerate) 경우를 제외한 영역에서** 연속적인 디코딩을 제공합니다.
 
 ==== 수학적 원리: SO(3), 로드리게스 공식, 쿼터니언, 6D Gram-Schmidt 직교화
 
@@ -706,7 +706,7 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 | 오일러 각 latexmath:[(\phi,\theta,\psi)] | 3 | 있음 | 불연속 | 직관적이나 짐벌 락·주기 경계로 회귀 부적합
 | 축-각 latexmath:[\boldsymbol{\omega} = \theta\mathbf{k}] | 3 | 없음 | 불연속 | 국소 미세 최적화에 유리, latexmath:[\Vert \boldsymbol{\omega}\Vert =\pi] 경계 불연속
 | 단위 쿼터니언 latexmath:[\mathbf{q}] | 4 | 없음 | 불연속 | 보간(SLERP) 우수, latexmath:[\mathbf{q} \equiv -\mathbf{q}] 이중 피복 문제
-| 6D 연속 표현 | 6 | 없음 | **연속** | Gram-Schmidt로 항상 latexmath:[SO(3)] 보장, 회귀 표준
+| 6D 연속 표현 | 6 | 없음 | **연속(비퇴화 영역)** | 중복 표현; 비퇴화 입력에서 Gram-Schmidt로 latexmath:[SO(3)] 생성, 회귀에 경험적으로 안정적
 |===
 
 [WARNING]

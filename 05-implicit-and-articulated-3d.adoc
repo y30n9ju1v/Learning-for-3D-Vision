@@ -224,7 +224,7 @@ if __name__ == "__main__":
 [NOTE]
 .입문자 직관 먼저 잡기: SMPL은 “체형 슬라이더(latexmath:[\boldsymbol{\beta}]) + 자세 다이얼(latexmath:[\boldsymbol{\theta}])”이다
 ====
-인체 메쉬 정점 6,890개의 좌표를 매번 처음부터 예측하면 팔이 세 개 생기거나 몸이 찢어지기 쉽습니다. **SMPL**은 수천 명의 3D 인체 스캔을 통계적으로 압축해, 단 **10개의 체형 숫자(latexmath:[\boldsymbol{\beta}]: 키·어깨너비·체중)**와 **24개 관절의 회전 각도(latexmath:[\boldsymbol{\theta}])**만 조절하면 항상 해부학적으로 자연스러운 인체 메쉬가 나오도록 만든 표준 모델입니다.
+인체 메쉬 정점 6,890개의 좌표를 매번 처음부터 예측하면 팔이 세 개 생기거나 몸이 찢어지기 쉽습니다. **SMPL**은 수천 명의 3D 인체 스캔을 통계적으로 압축해, **10개의 PCA 체형 계수(latexmath:[\boldsymbol{\beta}])**와 **24개 관절의 회전 각도(latexmath:[\boldsymbol{\theta}])**로 인체 메쉬를 생성하는 표준 파라메트릭 모델입니다. 단, 각 PCA 계수는 키·체중처럼 완전히 분리된 의미 축이 아니라 여러 체형 변화가 상관되어 섞여 있으며, 극단적인 계수나 자세에서는 부자연스러운 형상이 나올 수 있고 의복·머리카락·손가락·연부조직 변형은 별도 모델(예: SMPL-X)이 필요합니다.
 ====
 
 ==== 핵심 직관: 왜 인체와 동물에는 전용 표현이 필요할까요?
@@ -239,7 +239,7 @@ if __name__ == "__main__":
 
 화이트보드에 그림을 그리듯 상상해 봅시다. 먼저 양팔을 벌리고 선 기본 표준 마네킹(T-pose 템플릿 latexmath:[\bar{T}])을 준비합니다.
 
-. **체형 조절(latexmath:[\boldsymbol{\beta}])**: 수천 명의 실제 사람 3D 스캔 데이터를 주성분 분석(PCA)해 “키가 크고 마른 축”, “어깨가 넓은 축” 같은 latexmath:[10]개의 체형 슬라이더를 만듭니다. 슬라이더 값 latexmath:[\boldsymbol{\beta}]를 조절해 이 사람의 고유 체형을 빚습니다.
+. **체형 조절(latexmath:[\boldsymbol{\beta}])**: 수천 명의 실제 사람 3D 스캔 데이터를 주성분 분석(PCA)해 주요 체형 변화 모드를 나타내는 latexmath:[10]개의 주성분 계수 latexmath:[\boldsymbol{\beta}]로 이 사람의 체형을 근사합니다(각 주성분은 키·체격·비율 등 여러 특징이 결합된 통계 축입니다).
 
 . **관절 위치 추정(latexmath:[J(\boldsymbol{\beta})])**: 키가 크면 팔꿈치와 무릎도 더 멀리 떨어져 있겠죠? 변형된 체형 메쉬 정점들의 가중 평균으로 latexmath:[24]개 관절의 정확한 3D 중심을 계산합니다.
 
@@ -249,7 +249,7 @@ if __name__ == "__main__":
 .아키텍처 노트
 ====
 **인체의 600개 근육과 200개 관절을 단 수십 개의 숫자로 압축하기**\
-실제 인체는 수백 개의 뼈와 근육이 얽힌 초고차원 시스템이지만, SMPL은 이를 **통계적 형상 공간(PCA, latexmath:[\boldsymbol{\beta} \in \mathbb{R}^{10}])**과 **운동학 관절 회전(latexmath:[\boldsymbol{\theta} \in \mathbb{R}^{24 \times 3}])**이라는 단 latexmath:[82]개의 저차원 파라미터로 압축합니다. 이 덕분에 신경망이 latexmath:[6{,}890]개 정점 좌표를 일일이 맞힐 필요 없이 단 latexmath:[82]개의 숫자만 예측해도 해부학적으로 그럴듯한 3D 인체 메쉬를 생성할 수 있습니다.
+실제 인체는 수백 개의 뼈와 근육이 얽힌 초고차원 시스템이지만, SMPL은 이를 **통계적 형상 공간(PCA, latexmath:[\boldsymbol{\beta} \in \mathbb{R}^{10}])**과 **운동학 관절 회전(latexmath:[\boldsymbol{\theta} \in \mathbb{R}^{24 \times 3}])**이라는 latexmath:[82]개의 저차원 파라미터로 압축합니다(실제 2D 이미지에 정합할 때는 이 82개 외에 전역 평행이동 latexmath:[\mathbf{t} \in \mathbb{R}^3]과 카메라·스케일 파라미터도 함께 추정해야 합니다). 이 덕분에 신경망이 latexmath:[6{,}890]개 정점 좌표를 일일이 맞힐 필요 없이 통계적 사전 분포 안에서 그럴듯한 3D 인체 메쉬를 효율적으로 추정할 수 있습니다.
 ====
 
 [[fig-ch05_lbs_candy_wrapper]]

@@ -347,7 +347,7 @@ F_\Theta(\mathbf{x}, \mathbf{d}, t) \longrightarrow (\sigma, \mathbf{c})
 ====
 **3D Scene Flow(NSFF) vs. 정규 공간 변형 필드(D-NeRF·4DGS)의 구조적 트레이드오프**
 
-**3D Scene Flow(NSFF)**는 인접 프레임(latexmath:[t \leftrightarrow t \pm 1]) 간의 국소적인 이동만 연결하므로, 물체가 새로 나타나거나 사라지는 **위상 변화(topological change)**(예: 머그컵에서 김이 피어오르거나, 컵에 물을 따르는 장면)를 유연하게 표현할 수 있습니다. 반면 긴 시간에 걸친 전역 일관성(long-term consistency)은 약해질 수 있습니다.
+**시간 조건부 밀도장 + 3D Scene Flow(NSFF)**는 단일 정규 템플릿에 묶이지 않고 시간 조건부 밀도·색상장이 프레임별 점유·외형 변화를 흡수할 수 있어, 정규 공간 변형 방식에 비해 **위상 변화(topological change)**(예: 김이 피어오르거나 물이 쏟아지는 장면)에 상대적으로 유연합니다. 다만 **Scene Flow 자체는 인접 프레임(latexmath:[t \leftrightarrow t \pm 1]) 사이에 대응되는 물질점이 존재한다고 가정**하므로, 물체의 생성·소멸이나 심한 가림(occlusion)·비가림(disocclusion) 구간에서는 흐름 대응 손실이 불확실해집니다. 이 때문에 NSFF는 광학 흐름·단안 깊이 사전 정보와 가림 가중치(disocclusion weights)를 함께 사용하며, 긴 시간에 걸친 전역 일관성은 정규 템플릿 방식보다 약해질 수 있습니다.
 
 반대로 **정규 공간 + 변형 필드(D-NeRF, 4DGS)**는 모든 프레임이 하나의 공유 템플릿을 참조하므로 장기 일관성이 매우 뛰어나고 적은 시점에서도 탄탄한 3D 기하를 복원합니다. 하지만 정규 공간에 없던 물체가 갑자기 생기거나 둘로 쪼개지는 위상 변화에는 취약합니다. (이는 초기 동적 3D 복원 연구인 DynamicFusion (Newcombe et al. 2015)에서부터 이어져 온 고전적 트레이드오프입니다.)
 ====

@@ -6,6 +6,7 @@ venv/
 *.html
 !docinfo.html
 *.pdf
+!book.pdf
 *.epub
 *.aux
 *.log

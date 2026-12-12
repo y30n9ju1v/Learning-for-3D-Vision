@@ -200,7 +200,7 @@ if __name__ == "__main__":
 
 [[fig-l3dv_ch04_depth_normal]]
 .단일 2D RGB 이미지(a)와 이에 대응하는 2.5D 깊이 맵(b) 및 표면 법선 맵(c)의 비교. 무엇을 봐야 하는가: 깊이 맵은 카메라로부터의 거리(latexmath:[z]) 변화를 스칼라 색으로 보여 주고, 법선 맵은 각 픽셀 표면의 3D 방향 latexmath:[(\mathbf{n} + 1)/2]을 RGB로 인코딩해 국소 곡률과 경계를 선명하게 드러냅니다.
-image::fig_l3dv_ch04_depth_normal.png[단일 2D RGB 이미지(a)와 이에 대응하는 2.5D 깊이 맵(b) 및 표면 법선 맵(c)의 비교. 무엇을, width=90%]
+image::fig_l3dv_ch04_depth_normal.png["단일 2D RGB 이미지와 대응하는 2.5D 깊이 맵 및 표면 법선 맵의 시각화 비교", width=90%]
 
 === 완전한 3D 객체 복원과 예측 좌표계의 선택
 

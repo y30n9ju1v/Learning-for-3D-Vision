@@ -10,7 +10,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 ====
 이 실습 장은 CMU 16-825의 **Assignment 4 (Spring 2025 / 3DGS & Diffusion Guided Optimization 트랙, `learning3d/assignment4`)**를 기준으로 <<ch-07-neural-surfaces-and-3dgs, 7장(3DGS)>>과 <<ch-10-generative-3d, 10장(생성형 3D·SDS)>>의 핵심 알고리즘을 직접 구현합니다.
 
-* **2026년 최신 Assignment 4와의 관계:** 2026년 가을 학기 공식 일정의 Assignment 4(`learning3d/assignment4_f26`)는 Multi-View Transformers(mini-LVSM / mini-VGGT) 구현으로 개편되었습니다. 해당 주제의 이론과 다중 시점 트랜스포머 핵심 코드는 <<ch-09-multi-view-synthesis-and-reconstruction, 9장(다중 시점 합성과 복원)>>에서 다루며, 본 실습 장은 입문자가 3DGS와 SDS를 직접 구현해 볼 수 있도록 3DGS·SDS 판본을 보존해 수록합니다.
+* **2026년 최신 Assignment 4와의 관계:** 2026년 가을 학기 공식 일정의 Assignment 4(``learning3d/assignment4_f26``)는 Multi-View Transformers(mini-LVSM / mini-VGGT) 구현으로 개편되었습니다. <<ch-09-multi-view-synthesis-and-reconstruction, 9장(다중 시점 합성과 복원)>>은 해당 최신 과제를 이해하기 위한 이론적 선행 지식(에피폴라 기하, 플뤼커 광선, 다중 시점 트랜스포머)을 제공하며, 본 실습 4는 입문자가 3DGS와 SDS를 직접 구현해 볼 수 있도록 Spring 2025 판본(``learning3d/assignment4``)을 보존해 수록합니다.
 * **3D 가우시안 스플래팅 래스터화(Task 1):** 3D 가우시안의 공분산 분해(latexmath:[\Sigma = R S S^\top R^\top]), 원근 투영 야코비안(latexmath:[J]), 카메라 뒤쪽(`z <= near_plane`) 프러스텀 컬링, 2D 공분산 투영(latexmath:[\Sigma' = J W \Sigma W^\top J^\top]), 깊이 정렬 알파 블렌딩을 직접 PyTorch로 구현합니다.
 * **구면 조화 함수(SH)와 다중 시점 3DGS 최적화(Task 2):** 차수 0→3 구면 조화 함수로 시점 의존 색상을 표현하고, 다중 시점 이미지에서 L1 + SSIM 손실로 가우시안 파라미터를 최적화합니다.
 * **Score Distillation Sampling(Task 3):** 사전 학습된 2D Diffusion 모델(Stable Diffusion)의 노이즈 예측 잔차를 이용해 텍스트 프롬프트만으로 3D 형상/이미지를 최적화하고, CFG 가중치와 시점 프롬프트 증강의 효과를 실험합니다.
@@ -139,7 +139,7 @@ def sds_loss_surrogate(
 ) -> torch.Tensor:
     """
     U-Net 야코비안을 생략한 SDS 대리(Surrogate) 손실.
-    역전파 시 d(loss)/d(latents) == grad 가 정확히 성립합니다!
+    역전파 시 d(loss)/d(latents) == grad / B (배치 평균 기울기)가 정확히 성립합니다.
     """
     grad = weight * (noise_pred - noise)
     grad = torch.nan_to_num(grad)

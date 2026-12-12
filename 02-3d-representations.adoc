@@ -217,7 +217,7 @@ if __name__ == "__main__":
 
 [[fig-l3dv_ch02_representations]]
 .동일한 3D 토러스 형상을 네 가지 대표 3D 표현으로 시각화한 비교. 무엇을 봐야 하는가: (a) 복셀은 계단형 이산화가 눈에 띄고, (b) 포인트 클라우드는 연결성 없는 점 집합이며, (c) 메쉬는 매끄러운 삼각형 표면을 이루고, (d) 2D SDF 단면에서는 latexmath:[f = 0] 검은 등고선이 정확한 표면을, 음수(파랑)가 내부, 양수(빨강)가 외부를 나타냅니다.
-image::fig_l3dv_ch02_representations.png[동일한 3D 토러스 형상을 네 가지 대표 3D 표현으로 시각화한 비교. 무엇을 봐야 하는가: (a) 복셀은, width=90%]
+image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복셀·포인트 클라우드·메쉬·2D SDF 등고선 네 가지 표현으로 비교한 그림", width=90%]
 
 === 암시적 3D 표현: Occupancy와 부호 있는 거리 함수(SDF)
 

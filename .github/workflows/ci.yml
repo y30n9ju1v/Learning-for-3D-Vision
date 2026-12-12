@@ -20,21 +20,22 @@ jobs:
       - name: Install Asciidoctor
         run: gem install asciidoctor rouge
 
-      - name: Build HTML book (zero warnings enforced)
-        run: asciidoctor --failure-level=WARN index.adoc -o index.html
+      - name: Build HTML book with docinfo (zero warnings enforced)
+        run: asciidoctor --failure-level=WARN -a docinfo=shared index.adoc -o index.html
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install lightweight verification dependencies (NumPy + PyTorch CPU)
+      - name: Install core verification dependencies (PyTorch 2.4.1 CPU + requirements)
         run: |
           python -m pip install --upgrade pip
-          pip install "numpy>=1.24.0,<2.0.0" "torch==2.4.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install "torch==2.4.1" "torchvision==0.19.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
 
-      - name: Verify AsciiDoc Python syntax and HTML lint
-        run: python examples/test_book_listings.py --lint-html index.html
+      - name: Run AsciiDoc Python listing syntax, execution (--run), and HTML lint
+        run: python examples/test_book_listings.py --run --lint-html index.html
 
       - name: Run CMU 16-825 Assignment 1-5 Ultralearning Drills
         run: python examples/assignments/verify_all_drills.py

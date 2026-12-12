@@ -312,7 +312,7 @@ if __name__ == "__main__":
 
 [[fig-l3dv_ch08_relight_decomp]]
 .재조명 가능한 3D(Relightable 3D)의 내재 성분 분해와 조명 교체 시각화. 무엇을 봐야 하는가: (a) 고유 반사율(알베도)과 (b) 표면 법선을 분리해 두면, (c) 따뜻한 좌측 조명에서 (d) 차가운 우측 조명으로 광원 방향과 색온도를 자유롭게 바꾸어 물리적으로 일관된 재조명 결과를 얻을 수 있습니다.
-image::fig_l3dv_ch08_relight_decomp.png[재조명 가능한 3D(Relightable 3D)의 내재 성분 분해와 조명 교체 시각화. 무엇을 봐야 하는가:, width=90%]
+image::fig_l3dv_ch08_relight_decomp.png["재조명 가능한 3D의 알베도·법선 내재 성분 분해와 조명 방향·색온도 교체 비교", width=90%]
 
 === 동적 4D 장면: 3D Scene Flow와 정규 공간 변형 필드
 

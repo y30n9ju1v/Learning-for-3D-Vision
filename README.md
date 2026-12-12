@@ -4,7 +4,7 @@
 
 > **판본 및 비제휴 고지**
 > - **비제휴 고지:** 본 프로젝트는 공개된 CMU 16-825 강의 커리큘럼에서 영감을 받아 독자적으로 작성된 한국어 학습서이며, CMU의 공식 출판물이나 제휴 교재가 아닙니다.
-> - **강의·과제 기준 판본:** 이론 본문은 **2025–2026 강의 커리큘럼**(VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습 1–5는 **PyTorch3D 기반 5개 과제(Assignment 1–3, 5 + 3DGS·SDS 트랙의 Assignment 4[Spring 2025 판본])**를 수록합니다. 2026년 최신 Assignment 4(Multi-View Transformers: mini-LVSM / mini-VGGT)는 9장 이론과 대응됩니다.
+> - **강의·과제 기준 판본:** 이론 본문은 **2025–2026 강의 커리큘럼**(VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습 1–5는 **PyTorch3D 기반 5개 과제(Assignment 1–3, 5 + 3DGS·SDS 트랙의 Assignment 4[Spring 2025 판본])**를 수록합니다. 9장은 2026년 최신 Assignment 4(Multi-View Transformers: mini-LVSM / mini-VGGT)를 이해하기 위한 이론적 선행 지식을 제공합니다.
 
 ---
 

@@ -28,6 +28,8 @@ v0.9-beta, 2026-12-12
 :xrefstyle: short
 :source-highlighter: rouge
 :copyright: CC BY-NC-SA 4.0 (본문·도표) / MIT License (예제 코드)
+:description: CMU 16-825 Learning for 3D Vision 커리큘럼과 PyTorch3D 실습 과제 5개를 울트라 러닝 방식으로 구성한 한국어 입문서
+:keywords: 3D Vision, CMU 16-825, PyTorch3D, NeRF, 3D Gaussian Splatting, PointNet, Ultralearning
 
 // ============================================================================
 // 앞부분 (Front Matter — 장 번호 제외)

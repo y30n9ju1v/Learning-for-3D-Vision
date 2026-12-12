@@ -460,7 +460,7 @@ if __name__ == "__main__":
 
 * 본서 전체의 PyTorch 코드가 공유하는 텐서 차원 표기(latexmath:[B, N, R, S, V, F, M])와 OpenCV latexmath:[\leftrightarrow]OpenGL 변환 규칙(``c2w``는 latexmath:[RS], ``w2c``는 latexmath:[SR, S\mathbf{t}]), 그리고 청크 단위 광선 실행 패턴을 한곳에 모아 실전 프로젝트에 바로 재사용할 수 있게 했습니다.
 
-===== 연습문제.
+==== 연습문제
 
 . **(대응표 활용 설계)** 회전하는 머그컵의 다중 시점 RGB 이미지 40장만 주어졌을 때, (a) 카메라 포즈 추정 없이 3D 포인트맵을 바로 복원하려면 위 표의 어느 강의와 장을 참고해야 하며, (b) 정밀한 물체 표면 메쉬를 추출하고 싶다면 어느 강의와 장으로 넘어가야 하는지 연결 경로를 정리해 보십시오. __(힌트: L16의 포즈 프리 다중 시점 트랜스포머와 L11의 NeuS + L03의 Marching Cubes를 연결해 보세요.)__
 
@@ -494,7 +494,7 @@ if __name__ == "__main__":
 | Assignment 4 (3DGS·SDS 트랙 / Spring 2025)
 | <<lab-04-3dgs-and-sds, 실습 4: 3DGS & SDS 구현>>
 | 7장, 10장 (L12, L17–L18)
-| 3D 가우시안 공분산·프러스텀 컬링·야코비안 투영·스플래팅, SH 색상, SDS (참고: 2026년 신규 Assignment 4인 Multi-View Transformers는 9장 이론과 대응)
+| 3D 가우시안 공분산·프러스텀 컬링·야코비안 투영·스플래팅, SH 색상, SDS (참고: 2026년 신규 Assignment 4인 Multi-View Transformers[mini-LVSM/mini-VGGT]의 이론적 선행 지식은 9장에서 다룹니다)
 
 | Assignment 5
 | <<lab-05-point-cloud-learning, 실습 5: PointNet 분류·분할>>

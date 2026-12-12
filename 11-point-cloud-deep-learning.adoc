@@ -434,7 +434,7 @@ if __name__ == "__main__":
 
 [[fig-l3dv_ch11_pointnet_fps]]
 .비균일 밀도의 3D 머그컵 단면 점군에서 무작위 샘플링(a)과 최원점 샘플링(FPS) + Ball Query(b)의 비교. 무엇을 봐야 하는가: 무작위 샘플링은 점이 밀집된 몸통에 몰려 얇은 손잡이를 놓치기 쉽지만, FPS는 전체 형상을 고르게 덮고 고정 반경 Ball Query로 국소 이웃을 안정적으로 묶습니다.
-image::fig_l3dv_ch11_pointnet_fps.png[비균일 밀도의 3D 머그컵 단면 점군에서 무작위 샘플링(a)과 최원점 샘플링(FPS) + Ball Query, width=90%]
+image::fig_l3dv_ch11_pointnet_fps.png["비균일 밀도 3D 머그컵 점군에서 무작위 샘플링과 최원점 샘플링(FPS) 및 Ball Query 비교", width=90%]
 
 === 포인트 클라우드 3D 객체 탐지: Deep Sliding Shapes에서 Frustum PointNets까지
 
@@ -619,7 +619,7 @@ if __name__ == "__main__":
 
 * 3D 포인트는 물체 표면에만 희소하게 존재하므로 3D 복셀 슬라이딩은 비효율적입니다. **Frustum PointNets**는 2D 탐지 박스를 3D 절두체로 투영해 탐색 공간을 극적으로 줄였고, **VoteNet**과 **PointPillars**는 순수 포인트 클라우드 기반 3D 탐지로 발전했습니다.
 
-===== 연습문제.
+==== 연습문제
 
 . **(순열 불변성과 핵심 점)** PointNet의 대칭 함수 latexmath:[f(\{\mathbf{x}_1, \dots, \mathbf{x}_N\}) = \gamma(\max_{i=1}^N h(\mathbf{x}_i))]가 임의의 입력 순열 latexmath:[\Pi \in S_N]에 대해 불변임을 증명하고, Max Pooling에서 살아남는 소수의 “핵심 점(Critical Points)” 때문에 PointNet이 노이즈 점 추가에 강인한 기하학적 이유를 설명해 봅시다. __힌트: 각 채널 latexmath:[k]에서 최댓값이 원소 나열 순서에 무관함을 보이고, 새 점 latexmath:[\mathbf{x}_{\mathrm{noise}}]가 모든 채널에서 latexmath:[\max_i h_k(\mathbf{x}_i)] 이하의 값을 가질 때 전역 벡터 latexmath:[\mathbf{g}]가 어떻게 변하는지 확인하세요.__
 

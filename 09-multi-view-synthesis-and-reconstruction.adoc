@@ -261,7 +261,7 @@ if __name__ == "__main__":
 
 [[fig-l3dv_ch09_epipolar_cost]]
 .에피폴라 선 위의 1차원 대응점 탐색(a)과 MVS Cost Volume의 깊이별 매칭 비용 곡선(b). 무엇을 봐야 하는가: 2D 전체 대신 에피폴라 직선 위의 깊이 후보 latexmath:[d_{k}]만 검사하면 되며, 실제 3D 깊이 latexmath:[d^{*} = 2.8m]에서 비용 곡선이 뚜렷한 최솟값을 형성합니다.
-image::fig_l3dv_ch09_epipolar_cost.png[에피폴라 선 위의 1차원 대응점 탐색(a)과 MVS Cost Volume의 깊이별 매칭 비용 곡선(b). 무, width=90%]
+image::fig_l3dv_ch09_epipolar_cost.png["에피폴라 선 위 1차원 대응점 탐색과 MVS Cost Volume의 깊이별 매칭 비용 곡선", width=90%]
 
 === 피드포워드 다중 시점 합성: pixelNeRF에서 멀티뷰 확산·피드포워드 3DGS까지
 

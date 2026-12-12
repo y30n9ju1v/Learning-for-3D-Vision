@@ -450,7 +450,7 @@ if __name__ == "__main__":
 
 [[fig-l3dv_ch12_lbo_heat]]
 .곡면 위 라플라스-벨트라미(LBO) 고유함수 기저(a)와 DiffusionNet의 스펙트럴 열 확산 latexmath:[e^{-tλ_{k}}](b). 무엇을 봐야 하는가: 고유값 latexmath:[λ_{k}]가 커질수록 고주파 진동 패턴을 나타내며, 확산 시간 latexmath:[t]를 짧게 주면 국소 특징을, 길게 주면 전역 맥락을 메쉬 해상도에 무관하게 집계할 수 있습니다.
-image::fig_l3dv_ch12_lbo_heat.png[곡면 위 라플라스-벨트라미(LBO) 고유함수 기저(a)와 DiffusionNet의 스펙트럴 열 확산 (b)., width=90%]
+image::fig_l3dv_ch12_lbo_heat.png["곡면 위 라플라스-벨트라미(LBO) 고유함수 기저와 DiffusionNet의 스펙트럴 열 확산 시각화", width=90%]
 
 === 3D 비전의 큰 그림 총정리와 3D 파운데이션 모델의 미래
 

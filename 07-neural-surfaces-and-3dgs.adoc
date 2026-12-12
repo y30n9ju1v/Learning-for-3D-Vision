@@ -300,7 +300,7 @@ NeuS는 이 문제를 정면으로 뒤집어 풉니다. 목표는 명확합니�
 ====
 **VolSDF vs. NeuS: 왜 표면 교차점에 가중치 피크를 맞춰야 하는가?**
 
-VolSDF는 물체 내부에 일정 밀도를 채워 넣는 물리적 직관 덕분에 구현이 간결하지만, 유한한 선명도(latexmath:[\beta])와 이산 구적(quadrature) 아래에서는 가중치 피크가 실제 표면 latexmath:[f_\theta(\mathbf{r}(t^*)) = 0]과 미세하게 어긋나는 편향이 발생합니다(편향 방향은 밀도 변환식, 부호 규약, 구적 방식에 따라 표면 앞 또는 뒤로 달라집니다). 반면 NeuS는 위 식을 통해 유한한 선명도 latexmath:[s]에서도 가중치 latexmath:[w(t)]의 최대점이 정확히 latexmath:[f_\theta(\mathbf{r}(t^*)) = 0]에 정렬되도록 설계했습니다. 그 덕분에 학습 도중에도 색상 감독 신호가 실제 기하 표면에 정확히 정렬되어, 머그컵 손잡이처럼 얇고 곡률이 큰 구조에서도 한층 정밀한 메쉬를 추출할 수 있습니다.
+VolSDF는 물체 내부에 일정 밀도를 채워 넣는 물리적 직관 덕분에 구현이 간결하지만, 유한한 선명도(latexmath:[\beta])와 이산 구적(quadrature) 아래에서는 가중치 피크가 실제 표면 latexmath:[f_\theta(\mathbf{r}(t^*)) = 0]과 미세하게 어긋나는 편향이 발생합니다(편향 방향은 밀도 변환식, 부호 규약, 구적 방식에 따라 표면 앞 또는 뒤로 달라집니다). 반면 NeuS는 국소 평면·단조 SDF와 연속 적분(또는 충분히 조밀한 이산 샘플링) 가정 아래에서, 유한한 선명도 latexmath:[s]에서도 가중치 latexmath:[w(t)]의 최대점이 정확히 latexmath:[f_\theta(\mathbf{r}(t^*)) = 0]에 정렬되도록 1차 편향을 제거했습니다(실제 큰 곡률이나 성긴 이산 구적에서는 작은 잔여 오차가 생길 수 있습니다). 그 덕분에 학습 도중에도 색상 감독 신호가 실제 기하 표면에 정확히 정렬되어, 머그컵 손잡이처럼 얇고 곡률이 큰 구조에서도 한층 정밀한 메쉬를 추출할 수 있습니다.
 ====
 
 ==== PyTorch 구현: VolSDF와 NeuS의 가중치 피크 위치 비교
@@ -367,7 +367,7 @@ for name, w in [("Naive", w_naive), ("VolSDF", w_volsdf), ("NeuS", w_neus)]:
 
 [[fig-l3dv_ch07_volsdf_neus_peaks]]
 .실제 표면 latexmath:[t^{*} = 2.0](검은 점선) 주변에서 Naive S-밀도, VolSDF(latexmath:[β = 0.08]), NeuS(latexmath:[s = 12])의 이산 렌더링 가중치 latexmath:[w_{i}] 곡선 비교. 무엇을 봐야 하는가: Naive는 표면 앞(latexmath:[1.965]), VolSDF는 표면 뒤(latexmath:[2.025])로 피크가 어긋나지만 NeuS의 초록 곡선은 latexmath:[t^{*} = 2.0]에 정밀하게 정렬됩니다.
-image::fig_l3dv_ch07_volsdf_neus_peaks.png[실제 표면 (검은 점선) 주변에서 Naive S-밀도, VolSDF(), NeuS()의 이산 렌더링 가중치, width=90%]
+image::fig_l3dv_ch07_volsdf_neus_peaks.png["실제 표면 주변에서 Naive S-밀도·VolSDF·NeuS의 이산 렌더링 가중치 피크 정렬 비교", width=90%]
 
 [[fig-ch07_neus_3dgs_comparison]]
 [NOTE]

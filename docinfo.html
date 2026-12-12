@@ -1,36 +1,118 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
+body {
+  font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+}
+code, pre {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @media print {
-  body {
-    font-family: "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", sans-serif !important;
-    font-size: 10.5pt;
-    line-height: 1.6;
+  @page {
+    size: A4;
+    margin: 20mm 16mm 20mm 16mm;
+    @top-center {
+      content: "입문자를 위한 친절한 3D 비전 딥러닝 (CMU 16-825)";
+      font-family: "Noto Sans KR", sans-serif;
+      font-size: 8.5pt;
+      color: #666666;
+    }
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font-family: "Noto Sans KR", sans-serif;
+      font-size: 9pt;
+      color: #444444;
+    }
   }
-  #toc.toc2 {
-    display: none !important;
+  @page :first {
+    @top-center { content: none; }
+    @bottom-center { content: none; }
+  }
+
+  body {
+    font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif !important;
+    font-size: 10pt;
+    line-height: 1.62;
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
   body.toc2 {
     padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  /* 인쇄용 앞부분 정식 목차 (숨기지 않고 본문 앞에 깔끔하게 배치) */
+  #toc.toc2 {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    border-top: 1px solid #dddddd !important;
+    border-bottom: 1px solid #dddddd !important;
+    background: transparent !important;
+    padding: 12pt 0 !important;
+    margin: 16pt 0 24pt 0 !important;
+    page-break-after: always;
+  }
+  #toc.toc2 #toctitle {
+    font-size: 15pt !important;
+    font-weight: 700 !important;
+    margin-bottom: 10pt !important;
+  }
+  #toc.toc2 ul {
+    font-size: 9pt !important;
+    line-height: 1.45 !important;
+  }
+
+  /* 마지막 빈 페이지의 원인인 HTML 빌드 시각 푸터 숨김 */
+  #footer {
+    display: none !important;
+  }
+
+  /* 제목·소제목 고아 줄 방지 및 한글 어절 유지 */
+  h1, h2, h3, h4, h5 {
+    word-break: keep-all;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  /* 긴 코드 블록은 페이지 분할 허용하여 앞 페이지 과도한 공백 방지 */
+  .listingblock {
+    page-break-inside: auto !important;
+    break-inside: auto !important;
   }
   pre, code {
     white-space: pre-wrap !important;
     word-break: break-word !important;
-    font-size: 8.8pt !important;
+    font-size: 8.5pt !important;
+    line-height: 1.45 !important;
   }
+
+  /* 그림과 표 행은 잘리지 않도록 유지 */
+  .imageblock, tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .admonitionblock {
+    page-break-inside: auto;
+    break-inside: auto;
+  }
+
   table {
     page-break-inside: auto;
-    font-size: 9pt;
+    font-size: 8.8pt;
     table-layout: auto;
     width: 100%;
   }
-  tr, .admonitionblock, .imageblock, .listingblock {
-    page-break-inside: avoid;
-  }
-  h1, h2, h3, h4 {
-    page-break-after: avoid;
-  }
-  @page {
-    size: A4;
-    margin: 18mm 16mm 18mm 16mm;
+
+  /* 참고문헌 URL 줄바꿈 개선 */
+  a {
+    overflow-wrap: anywhere;
   }
 }
 </style>

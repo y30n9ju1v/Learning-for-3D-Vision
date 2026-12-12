@@ -68,6 +68,11 @@ def lint_html(html_path: Path) -> list[str]:
         if raw_toc_tex:
             errors.append(f"Found raw LaTeX command(s) in TOC: {raw_toc_tex[:5]}")
 
+    for img_m in re.finditer(r'<img\s+[^>]*>', html):
+        tag = img_m.group(0)
+        if re.search(r'height="[^0-9"]', tag):
+            errors.append(f"Malformed height attribute (unquoted comma in alt?): {tag[:100]}")
+
     return errors
 
 

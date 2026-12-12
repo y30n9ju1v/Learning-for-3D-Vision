@@ -1,16 +1,33 @@
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-body {
-  font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+/* 오프라인 재현 가능한 KoPubWorld 돋움 Pro 로컬 정적 글꼴 스택 */
+@font-face {
+  font-family: "KoPubWorldDotum_Pro";
+  src: local("KoPubWorldDotum_Pro Light"), local("KoPubWorld돋움체_Pro Light");
+  font-weight: 300;
+  font-style: normal;
+}
+@font-face {
+  font-family: "KoPubWorldDotum_Pro";
+  src: local("KoPubWorldDotum_Pro Medium"), local("KoPubWorld돋움체_Pro Medium");
+  font-weight: 400 500;
+  font-style: normal;
+}
+@font-face {
+  font-family: "KoPubWorldDotum_Pro";
+  src: local("KoPubWorldDotum_Pro Bold"), local("KoPubWorld돋움체_Pro Bold");
+  font-weight: 600 700;
+  font-style: normal;
+}
+
+body, h1, h2, h3, h4, h5, h6, #toctitle, .title, table, th, td, p, li {
+  font-family: "KoPubWorldDotum_Pro", "KoPubWorld돋움체_Pro", "KoPubDotum", "Nanum Gothic", "Apple SD Gothic Neo", sans-serif !important;
   word-break: keep-all;
 }
 code, pre {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "D2Coding", "Menlo", ui-monospace, SFMono-Regular, Monaco, Consolas, monospace !important;
 }
 
-/* 전문 기술서 스타일 사이드바 (과도한 아이콘 없이 절제된 회색 테두리) */
+/* 전문 기술서 스타일 사이드바 */
 .sidebarblock {
   background: #f8f9fa !important;
   border: 1px solid #e2e6ea !important;
@@ -32,19 +49,24 @@ code, pre {
   border-radius: 3px;
 }
 
+.stemblock {
+  margin: 0.9em 0 !important;
+  overflow-x: auto;
+}
+
 @media print {
   @page {
     size: A4;
     margin: 20mm 16mm 20mm 16mm;
     @top-center {
       content: "입문자를 위한 친절한 3D 비전 딥러닝 (CMU 16-825)";
-      font-family: "Noto Sans KR", sans-serif;
+      font-family: "KoPubWorldDotum_Pro", "KoPubWorld돋움체_Pro", sans-serif;
       font-size: 8.5pt;
       color: #666666;
     }
     @bottom-center {
       content: counter(page) " / " counter(pages);
-      font-family: "Noto Sans KR", sans-serif;
+      font-family: "KoPubWorldDotum_Pro", "KoPubWorld돋움체_Pro", sans-serif;
       font-size: 9pt;
       color: #444444;
     }
@@ -55,9 +77,9 @@ code, pre {
   }
 
   body {
-    font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif !important;
-    font-size: 10pt;
-    line-height: 1.62;
+    font-family: "KoPubWorldDotum_Pro", "KoPubWorld돋움체_Pro", "Nanum Gothic", "Apple SD Gothic Neo", sans-serif !important;
+    font-size: 10.2pt;
+    line-height: 1.64;
     word-break: keep-all;
     overflow-wrap: break-word;
   }
@@ -66,7 +88,6 @@ code, pre {
     padding-right: 0 !important;
   }
 
-  /* 인쇄용 앞부분 정식 목차 (숨기지 않고 본문 앞에 깔끔하게 배치) */
   #toc.toc2 {
     position: static !important;
     width: auto !important;
@@ -87,23 +108,20 @@ code, pre {
     margin-bottom: 10pt !important;
   }
   #toc.toc2 ul {
-    font-size: 9pt !important;
-    line-height: 1.45 !important;
+    font-size: 9.2pt !important;
+    line-height: 1.5 !important;
   }
 
-  /* 마지막 빈 페이지의 원인인 HTML 빌드 시각 푸터 숨김 */
   #footer {
     display: none !important;
   }
 
-  /* 제목·소제목 고아 줄 방지 및 한글 어절 유지 */
   h1, h2, h3, h4, h5 {
     word-break: keep-all;
     page-break-after: avoid;
     break-after: avoid;
   }
 
-  /* 긴 코드 블록은 페이지 분할 허용하여 앞 페이지 과도한 공백 방지 */
   .listingblock {
     page-break-inside: auto !important;
     break-inside: auto !important;
@@ -111,28 +129,26 @@ code, pre {
   pre, code {
     white-space: pre-wrap !important;
     word-break: break-word !important;
-    font-size: 8.5pt !important;
-    line-height: 1.45 !important;
+    font-size: 8.6pt !important;
+    line-height: 1.48 !important;
   }
 
-  /* 그림과 표 행은 잘리지 않도록 유지 */
   .imageblock, tr {
     page-break-inside: avoid;
     break-inside: avoid;
   }
-  .admonitionblock {
+  .admonitionblock, .sidebarblock {
     page-break-inside: auto;
     break-inside: auto;
   }
 
   table {
     page-break-inside: auto;
-    font-size: 8.8pt;
+    font-size: 9pt;
     table-layout: auto;
     width: 100%;
   }
 
-  /* 참고문헌 URL 줄바꿈 개선 */
   a {
     overflow-wrap: anywhere;
   }

@@ -3,15 +3,15 @@ ifndef::stem[:stem: latexmath]
 ifndef::xrefstyle[:xrefstyle: short]
 
 [[lab-01-pytorch3d-rendering]]
-== [실습 1] PyTorch3D 렌더링 기초: 메시·포인트 클라우드·복셀과 카메라 변환 (Assignment 1)
+== [실습 1] PyTorch3D 렌더링 기초: 메쉬·포인트 클라우드·복셀과 카메라 변환 (Assignment 1)
 
 [IMPORTANT]
 .울트라 러닝 실습 목표 (CMU 16-825 Assignment 1 대응)
 ====
 이 실습 장은 <<ch-01-introduction-to-3d-vision, 1장>>–<<ch-03-camera-geometry-and-rendering, 3장>>에서 배운 3D 표현과 카메라 기하학을 **PyTorch3D** 코드로 직접 구현해 체화하는 **직접성(Directness)** 단계입니다.
 
-* **메시 렌더링과 카메라 제어:** 360도 턴테이블 렌더링과 시야각(FOV)·거리를 동시에 조절하는 **돌리 줌(Dolly Zoom)** 효과를 구현합니다.
-* **메시 수동 조립 및 텍스처링:** 정점(vertices)과 면(faces)만으로 정사면체와 정육면체를 밑바닥부터 만들고, Z-좌표 기반 색상 그라데이션을 입힙니다.
+* **메쉬 렌더링과 카메라 제어:** 360도 턴테이블 렌더링과 시야각(FOV)·거리를 동시에 조절하는 **돌리 줌(Dolly Zoom)** 효과를 구현합니다.
+* **메쉬 수동 조립 및 텍스처링:** 정점(vertices)과 면(faces)만으로 정사면체와 정육면체를 밑바닥부터 만들고, Z-좌표 기반 색상 그라데이션을 입힙니다.
 * **상대 카메라 변환(Relative Camera Transform):** 기존 카메라의 외부 파라미터 latexmath:[(R_0, \mathbf{t}_0)]에 상대 회전·이동을 합성해 원하는 시점을 정확히 계산합니다.
 * **범용 3D 표현 렌더링:** RGB-D 깊이 맵 역투영 포인트 클라우드, 매개변수 방정식(토러스) 점군, 암시적 함수(SDF) + Marching Cubes 복셀 렌더링을 완성합니다.
 ====
@@ -21,8 +21,8 @@ ifndef::xrefstyle[:xrefstyle: short]
 Assignment 1에서 입문자가 가장 많이 시간을 허비하는 지점은 **PyTorch3D의 좌표계와 행벡터(row-vector) 곱셈 규약**입니다. 시작 전에 반드시 다음 세 가지 규칙을 머릿속에 고정하십시오.
 
 * **좌표축 방향:** PyTorch3D의 카메라/NDC 좌표계는 **+X가 왼쪽(Left), +Y가 위쪽(Up), +Z가 카메라 전방(Forward)**입니다(오른손 좌표계). OpenCV(+X 오른쪽, +Y 아래쪽, +Z 전방)와 X·Y 부호가 반대입니다.
-* **행벡터 규약:** PyTorch3D는 점 latexmath:[\mathbf{X}]를 행벡터 `[1, 3]`으로 두고 latexmath:[\mathbf{X}_c = \mathbf{X}_w R + \mathbf{t}]처럼 **오른쪽에 `R`을 곱합니다**. 수학 교과서의 열벡터 규약 latexmath:[\mathbf{X}_c = R_{\text{col}}\mathbf{X}_w + \mathbf{t}]와 비교하면 `R_pytorch3d = R_col.T` 관계가 성립합니다!
-* **면의 감기 순서(Winding Order):** 삼각형 정점 인덱스 `[i0, i1, i2]`의 법선이 바깥쪽을 향해야 후면 컬링(backface culling)에서 사라지지 않습니다.
+* **행벡터 규약:** PyTorch3D는 점 latexmath:[\mathbf{X}]를 행벡터 ``[1, 3]``으로 두고 latexmath:[\mathbf{X}_c = \mathbf{X}_w R + \mathbf{t}]처럼 **오른쪽에 ``R``을 곱합니다**. 수학 교과서의 열벡터 규약 latexmath:[\mathbf{X}_c = R_{\text{col}}\mathbf{X}_w + \mathbf{t}]와 비교하면 ``R_pytorch3d = R_col.T`` 관계가 성립합니다!
+* **면의 감기 순서(Winding Order):** 삼각형 정점 인덱스 ``[i0, i1, i2]``의 법선이 바깥쪽을 향해야 후면 컬링(backface culling)에서 사라지지 않습니다.
 
 === 과제 1-1: 360도 턴테이블과 돌리 줌(Dolly Zoom)
 
@@ -87,7 +87,7 @@ def render_turntable_and_dolly_zoom(mesh, device="cpu", num_frames=36, image_siz
 
 === 과제 1-2 & 1-3: 정사면체·정육면체 수동 구축 및 Z-그라데이션 재텍스처링
 
-정사면체(Tetrahedron)는 4개의 정점과 4개의 삼각형 면, 정육면체(Cube)는 8개의 정점과 12개의 삼각형 면으로 구성됩니다. 메시의 각 정점 latexmath:[z] 좌표를 latexmath:[[0, 1\]]로 정규화한 latexmath:[\alpha = (z - z_{\min}) / (z_{\max} - z_{\min})]를 이용해 앞면 색 latexmath:[\mathbf{c}_1]과 뒷면 색 latexmath:[\mathbf{c}_2]를 선형 보간합니다.
+정사면체(Tetrahedron)는 4개의 정점과 4개의 삼각형 면, 정육면체(Cube)는 8개의 정점과 12개의 삼각형 면으로 구성됩니다. 메쉬의 각 정점 latexmath:[z] 좌표를 latexmath:[[0, 1\]]로 정규화한 latexmath:[\alpha = (z - z_{\min}) / (z_{\max} - z_{\min})]를 이용해 앞면 색 latexmath:[\mathbf{c}_1]과 뒷면 색 latexmath:[\mathbf{c}_2]를 선형 보간합니다.
 
 [source,python]
 ----
@@ -123,7 +123,7 @@ def build_tetrahedron_with_gradient(color1=(0.0, 0.0, 1.0), color2=(1.0, 0.0, 0.
 
 === 과제 1-4: 상대 카메라 변환 (Camera Transformations)
 
-기존 카메라 외부 파라미터 `(R_0, T_0)`에 상대 변환 `(R_relative, T_relative)`를 적용할 때, 열벡터 식 latexmath:[\mathbf{X}_{c,\text{new}} = R_{\text{rel}}(R_0 \mathbf{X}_w + \mathbf{t}_0) + \mathbf{t}_{\text{rel}}]을 PyTorch3D의 행벡터 규약으로 옮기면 다음과 같습니다.
+기존 카메라 외부 파라미터 ``(R_0, T_0)``에 상대 변환 ``(R_relative, T_relative)``를 적용할 때, 열벡터 식 latexmath:[\mathbf{X}_{c,\text{new}} = R_{\text{rel}}(R_0 \mathbf{X}_w + \mathbf{t}_0) + \mathbf{t}_{\text{rel}}]을 PyTorch3D의 행벡터 규약으로 옮기면 다음과 같습니다.
 
 [stem]
 ++++
@@ -132,46 +132,46 @@ R_{\text{new}} = R_0 R_{\text{rel}}^\top, \qquad \mathbf{t}_{\text{new}} = R_{\t
 
 [cols="1,2,2", options="header"]
 |===
-| 목표 시점 | 상대 회전 `R_relative` (열벡터 기준) | 상대 이동 `T_relative`
+| 목표 시점 | 상대 회전 ``R_relative`` (열벡터 기준) | 상대 이동 ``T_relative``
 
 | 1) 화면 시계 방향 90도 롤(Roll)
-| Z축 기준 latexmath:[+90^\circ] 회전 (`[[0, 1, 0], [-1, 0, 0], [0, 0, 1]]`)
-| `[0, 0, 0]`
+| Z축 기준 latexmath:[+90^\circ] 회전 (``[[0, 1, 0], [-1, 0, 0], [0, 0, 1]]``)
+| ``[0, 0, 0]``
 
 | 2) 물체에서 뒤로 멀어지기 (Zoom Out)
-| 단위 행렬 `I`
-| `[0, 0, +2.0]` (물체가 카메라에서 +Z로 멀어짐)
+| 단위 행렬 ``I``
+| ``[0, 0, +2.0]`` (물체가 카메라에서 +Z로 멀어짐)
 
 | 3) 물체를 화면 왼쪽 아래로 이동
-| 단위 행렬 `I`
-| `[+0.5, -0.5, 0]` (PyTorch3D +X가 왼쪽, +Y가 위쪽!)
+| 단위 행렬 ``I``
+| ``[+0.5, -0.5, 0]`` (PyTorch3D +X가 왼쪽, +Y가 위쪽!)
 
 | 4) 물체 오른쪽 측면 90도 회전 보기
 | Y축 기준 latexmath:[-90^\circ] 회전
-| `[+3.0, 0, +3.0]` (원점 중심 공전 보정)
+| ``[+3.0, 0, +3.0]`` (원점 중심 공전 보정)
 |===
 
 === 과제 1-5: 포인트 클라우드(RGB-D·매개변수 토러스)와 암시적 표면(Marching Cubes)
 
-. **RGB-D 역투영 포인트 클라우드:** 두 시점의 RGB 이미지, 깊이 맵, 마스크, 카메라에서 `unproject_depth_image`로 3D 점과 색상을 복원한 뒤 `torch.cat`으로 합쳐 `PointsRenderer`로 렌더링합니다.
+. **RGB-D 역투영 포인트 클라우드:** 두 시점의 RGB 이미지, 깊이 맵, 마스크, 카메라에서 ``unproject_depth_image``로 3D 점과 색상을 복원한 뒤 ``torch.cat``으로 합쳐 ``PointsRenderer``로 렌더링합니다.
 . **매개변수 토러스 점군:** 각도 latexmath:[\phi, \theta \in [0, 2\pi)] 균등 격자에서 주반경 latexmath:[R], 튜브 반경 latexmath:[r]로 3D 점을 생성합니다.
 +
 [stem]
 ++++
 x = (R + r\cos\theta)\cos\phi, \quad y = (R + r\cos\theta)\sin\phi, \quad z = r\sin\theta
 ++++
-. **암시적 토러스 SDF + Marching Cubes:** 3D 격자 `[-1.5, 1.5]^3`에서 토러스 부호 있는 거리 함수 latexmath:[f(x,y,z) = (\sqrt{x^2 + y^2} - R)^2 + z^2 - r^2]를 평가한 뒤 `mcubes.marching_cubes(voxels, isovalue=0.0)`으로 0-등위면 메쉬를 추출합니다.
+. **암시적 토러스 SDF + Marching Cubes:** 3D 격자 ``[-1.5, 1.5]^3``에서 토러스 부호 있는 거리 함수 latexmath:[f(x,y,z) = (\sqrt{x^2 + y^2} - R)^2 + z^2 - r^2]를 평가한 뒤 ``mcubes.marching_cubes(voxels, isovalue=0.0)``으로 0-등위면 메쉬를 추출합니다.
 
 === 울트라 러닝 드릴·즉각 피드백·실패 진단
 
 [TIP]
 .10분 집중 병목 드릴 (Drill) & 자동 검증
 ====
-`examples/assignments/verify_all_drills.py --lab 1`을 실행해 다음 세 가지 핵심 불변량을 즉시 검증하십시오.
+``examples/assignments/verify_all_drills.py --lab 1``을 실행해 다음 세 가지 핵심 불변량을 즉시 검증하십시오.
 
-. **돌리 줌 불변량:** FOV가 `5°`에서 `120°`로 변할 때 화면상 물체의 투영 높이 `h_proj = f_y * h / dist`의 분산이 `1e-6` 미만인지 확인합니다.
-. **정사면체·정육면체 법선 방향:** 모든 삼각형 면의 외적 법선이 도형 중심에서 바깥쪽을 향하는지(`dot(normal, face_center - centroid) > 0`) 검증합니다.
-. **상대 카메라 합성:** `R_new = R_0 @ R_rel.T`로 변환한 카메라에서 4가지 시점의 투영 중심 이동 방향이 표와 일치하는지 확인합니다.
+. **돌리 줌 불변량:** FOV가 ``5°``에서 ``120°``로 변할 때 화면상 물체의 투영 높이 ``h_proj = f_y * h / dist``의 분산이 ``1e-6`` 미만인지 확인합니다.
+. **정사면체·정육면체 법선 방향:** 모든 삼각형 면의 외적 법선이 도형 중심에서 바깥쪽을 향하는지(``dot(normal, face_center - centroid) > 0``) 검증합니다.
+. **상대 카메라 합성:** ``R_new = R_0 @ R_rel.T``로 변환한 카메라에서 4가지 시점의 투영 중심 이동 방향이 표와 일치하는지 확인합니다.
 ====
 
 [WARNING]
@@ -182,16 +182,16 @@ x = (R + r\cos\theta)\cos\phi, \quad y = (R + r\cos\theta)\sin\phi, \quad z = r\
 | 증상 | 가장 흔한 원인 | 해결 방법
 
 | 렌더링 결과 전체가 하얗거나 비어 있음
-| 카메라가 물체 뒤쪽을 보거나(`z < 0`), 면의 감기 순서가 뒤집힘
-| `look_at_view_transform`의 `at` 좌표와 `verts`의 중심/바운딩 박스를 출력해 확인하고, 삼각형 인덱스 `[i0, i1, i2]`를 `[i0, i2, i1]`로 뒤집어 보십시오.
+| 카메라가 물체 뒤쪽을 보거나(``z < 0``), 면의 감기 순서가 뒤집힘
+| ``look_at_view_transform``의 ``at`` 좌표와 ``verts``의 중심/바운딩 박스를 출력해 확인하고, 삼각형 인덱스 ``[i0, i1, i2]``를 ``[i0, i2, i1]``로 뒤집어 보십시오.
 
-| 상대 이동 `[0.5, 0, 0]`을 주었는데 물체가 오른쪽이 아니라 왼쪽으로 감
+| 상대 이동 ``[0.5, 0, 0]``을 주었는데 물체가 오른쪽이 아니라 왼쪽으로 감
 | OpenCV(+X 오른쪽)와 PyTorch3D(+X 왼쪽) 좌표계 혼동
 | PyTorch3D NDC는 +X가 왼쪽, +Y가 위쪽임을 기억하고 부호를 반전합니다.
 
 | RGB-D 점군 2개를 합쳤더니 공중에 붕 떠서 어긋남
 | 깊이 역투영 시 카메라 좌표계 점을 월드 좌표계로 변환하지 않음
-| `unproject_points(..., world_coordinates=True)` 옵션을 반드시 활성화합니다.
+| ``unproject_points(..., world_coordinates=True)`` 옵션을 반드시 활성화합니다.
 |===
 ====
 
@@ -199,5 +199,5 @@ x = (R + r\cos\theta)\cos\phi, \quad y = (R + r\cos\theta)\sin\phi, \quad z = r\
 .확장 실험 과제 (Experimentation)
 ====
 * **실험 A (매개변수 곡면):** 토러스 대신 **뫼비우스 띠(Möbius Strip)** 또는 클라인 병(Klein Bottle)의 매개변수 방정식을 작성해 360도 포인트 클라우드 GIF로 렌더링해 보십시오.
-* **실험 B (해상도 트레이드오프):** Marching Cubes 격자 해상도를 `16³ → 32³ → 64³ → 128³`으로 키우며 정점 수, 메모리, 실행 시간, 표면 계단 현상을 기록해 보십시오.
+* **실험 B (해상도 트레이드오프):** Marching Cubes 격자 해상도를 ``16³ → 32³ → 64³ → 128³``으로 키우며 정점 수, 메모리, 실행 시간, 표면 계단 현상을 기록해 보십시오.
 ====

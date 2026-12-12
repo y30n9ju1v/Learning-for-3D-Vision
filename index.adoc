@@ -1,5 +1,6 @@
 = 입문자를 위한 친절한 3D 비전 딥러닝: CMU 16-825 울트라 러닝 가이드
-CMU 16-825 Learning for 3D Vision 기반 한국어 이론·실습 통합서
+Yeongjun
+v0.9-beta, 2026-12-12
 :doctype: book
 :encoding: utf-8
 :lang: ko
@@ -26,14 +27,19 @@ CMU 16-825 Learning for 3D Vision 기반 한국어 이론·실습 통합서
 :caution-caption: 경고
 :xrefstyle: short
 :source-highlighter: rouge
+:copyright: CC BY-NC-SA 4.0 (본문·도표) / MIT License (예제 코드)
 
 // ============================================================================
-// 앞부분 (Front Matter)
+// 앞부분 (Front Matter — 장 번호 제외)
 // ============================================================================
 
 include::00-preface.adoc[]
 
+:sectnums!:
+
 include::00b-setup-and-math-warmup.adoc[]
+
+:sectnums:
 
 // ============================================================================
 // 1부: 3D 비전의 기초 — 3D 표현과 카메라 기하학 (L01–L04 + Assignment 1)
@@ -48,7 +54,11 @@ include::02-3d-representations.adoc[]
 
 include::03-camera-geometry-and-rendering.adoc[]
 
+:sectnums!:
+
 include::L1-assignment-1-pytorch3d-rendering.adoc[]
+
+:sectnums:
 
 // ============================================================================
 // 2부: 단일 시점 3D 복원과 관절형 객체 (L05–L08 + Assignment 2)
@@ -61,7 +71,11 @@ include::04-single-view-3d.adoc[]
 
 include::05-implicit-and-articulated-3d.adoc[]
 
+:sectnums!:
+
 include::L2-assignment-2-single-view-to-3d.adoc[]
+
+:sectnums:
 
 // ============================================================================
 // 3부: 뉴럴 렌더링, 역렌더링, 그리고 동적·다중 시점 3D (L09–L16 + Assignment 3)
@@ -72,7 +86,11 @@ include::L2-assignment-2-single-view-to-3d.adoc[]
 
 include::06-volume-rendering-and-nerf.adoc[]
 
+:sectnums!:
+
 include::L3-assignment-3-nerf.adoc[]
+
+:sectnums:
 
 include::07-neural-surfaces-and-3dgs.adoc[]
 
@@ -89,11 +107,19 @@ include::09-multi-view-synthesis-and-reconstruction.adoc[]
 
 include::10-generative-3d.adoc[]
 
+:sectnums!:
+
 include::L4-assignment-4-3dgs-and-sds.adoc[]
+
+:sectnums:
 
 include::11-point-cloud-deep-learning.adoc[]
 
+:sectnums!:
+
 include::L5-assignment-5-point-cloud-learning.adoc[]
+
+:sectnums:
 
 include::12-mesh-deep-learning-and-future.adoc[]
 

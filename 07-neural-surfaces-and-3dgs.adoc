@@ -19,9 +19,9 @@ ifndef::xrefstyle[:xrefstyle: short]
 * 3D 가우시안 스플래팅(3DGS)의 공분산 분해(latexmath:[\boldsymbol{\Sigma} = R S S^T R^T]), EWA 야코비안 2D 투영(latexmath:[\boldsymbol{\Sigma}' = J W \boldsymbol{\Sigma} W^T J^T]), 깊이 정렬 알파 블렌딩과 적응형 밀도 제어(Clone/Split/Prune)를 PyTorch로 직접 구현할 수 있습니다.
 ====
 
-**읽기 가이드:** 이 장은 CMU 16-825의 **11강(Neural Implicit Rendering)**과 **12강(Differentiable Primitive Rendering)**을 기반으로 구성되었습니다. 각 절은 `[핵심 직관]` latexmath:[\rightarrow] `[심화 수학]` latexmath:[\rightarrow] `[코드 구현]`의 3단계로 전개됩니다. 개념 흐름을 빠르게 훑고 싶다면 각 절의 `[핵심 직관]`과 비교 표를 먼저 읽고, 논문 구현과 수식 증명이 필요하다면 `[심화 수학]`과 `[코드 구현]`을 차례대로 따라오시면 좋습니다.
+**읽기 가이드:** 이 장은 CMU 16-825의 **11강(Neural Implicit Rendering)**과 **12강(Differentiable Primitive Rendering)**을 기반으로 구성되었습니다. 각 절은 ``[핵심 직관]`` latexmath:[\rightarrow] ``[심화 수학]`` latexmath:[\rightarrow] ``[코드 구현]``의 3단계로 전개됩니다. 개념 흐름을 빠르게 훑고 싶다면 각 절의 ``[핵심 직관]``과 비교 표를 먼저 읽고, 논문 구현과 수식 증명이 필요하다면 ``[심화 수학]``과 ``[코드 구현]``을 차례대로 따라오시면 좋습니다.
 
-앞선 장에서 우리는 회전하는 머그컵과 실내 장면을 NeRF (Mildenhall et al. 2020)로 학습하여 놀라운 품질의 새로운 시점 이미지를 합성해 보았습니다. 그런데 NeRF가 학습한 밀도장 latexmath:[\sigma(\mathbf{x})]에 마칭 큐브(Marching Cubes) (Lorensen and Cline 1987)를 적용해 3D 메쉬를 추출해 보면, 종종 실망스러운 결과가 나옵니다. 사진으로 볼 때는 매끈하던 머그컵 표면이 울퉁불퉁한 곰보 모양이거나, 컵 손잡이 주변 허공에 정체불명의 구름 조각(**부유물, floaters**)이 떠 있기 때문입니다. 게다가 픽셀마다 광선 위 수십 수백 개의 점을 신경망에 통과시켜야 하므로, 1초에 몇 프레임도 렌더링하기 버겁습니다.
+앞선 장에서 우리는 회전하는 머그컵과 실내 장면을 NeRF (Mildenhall et al. 2020)로 학습하여 뛰어난 품질의 새로운 시점 이미지를 합성해 보았습니다. 그런데 NeRF가 학습한 밀도장 latexmath:[\sigma(\mathbf{x})]에 마칭 큐브(Marching Cubes) (Lorensen and Cline 1987)를 적용해 3D 메쉬를 추출해 보면, 종종 실망스러운 결과가 나옵니다. 사진으로 볼 때는 매끈하던 머그컵 표면이 울퉁불퉁한 곰보 모양이거나, 컵 손잡이 주변 허공에 정체불명의 구름 조각(**부유물, floaters**)이 떠 있기 때문입니다. 게다가 픽셀마다 광선 위 수십 수백 개의 점을 신경망에 통과시켜야 하므로, 1초에 몇 프레임도 렌더링하기 버겁습니다.
 
 이번 장에서는 NeRF가 남긴 두 가지 숙제, 즉 **“깨끗하고 정확한 3D 표면 복원(NeuS)”**과 **“실시간 렌더링 속도(3DGS)”**를 각각 어떤 아이디어로 해결했는지 차근차근 살펴봅시다.
 
@@ -41,7 +41,7 @@ NeRF는 공간의 모든 점에 부피 밀도 latexmath:[\sigma(\mathbf{x}) \ge 
 
 이제 머그컵 표면을 눈으로 본다고 상상해 봅시다. 안개 속을 통과하며 빛을 조금씩 누적하는 볼륨 렌더링과 달리, 단단한 머그컵을 볼 때 광선은 **표면과 처음 부딪히는 단 하나의 교차점 latexmath:[\mathbf{x}^*]**에서만 색상을 얻습니다. 어두운 방에서 지팡이를 짚고 걸어가는 탐험가를 떠올려 봅시다. 탐험가에게 “가장 가까운 벽까지 거리가 latexmath:[d]미터입니다”라고 알려 주는 센서가 바로 SDF입니다. 현재 위치에서 반지름 latexmath:[d]인 구(Sphere) 안에는 절대로 벽이 없으므로, 광선 방향으로 정확히 latexmath:[d]미터만큼 한 번에 성큼 전진해도 벽을 뚫고 지나갈 염려가 없습니다. 이 과정을 벽과의 거리가 latexmath:[0]에 가까워질 때까지 반복하는 기법이 바로 **스피어 트레이싱(Sphere Tracing)**입니다.
 
-그런데 딥러닝 학습을 하려면 큰 난관이 하나 나타납니다. 렌더링된 색상이 실제 머그컵 사진과 다를 때, 오차를 역전파(backpropagation)해 신경망 파라미터 latexmath:[\theta]를 업데이트해야 합니다. 만약 스피어 트레이싱을 100번 반복해 교차점 latexmath:[t^*]를 찾았다면, 이 100번의 `while` 루프를 모두 계산 그래프에 저장해 역전파해야 할까요? 메모리도 폭발하고 기울기도 불안정해집니다. 다행히 미적분학의 강력한 도구인 **음함수 정리(Implicit Function Theorem)**를 쓰면, 루프 전체를 미분하지 않고도 교차점 latexmath:[t^*]가 파라미터 latexmath:[\theta]에 대해 얼마나 변하는지 단 한 줄의 닫힌 공식으로 계산할 수 있습니다 (Yariv et al. 2020).
+그런데 딥러닝 학습을 하려면 큰 난관이 하나 나타납니다. 렌더링된 색상이 실제 머그컵 사진과 다를 때, 오차를 역전파(backpropagation)해 신경망 파라미터 latexmath:[\theta]를 업데이트해야 합니다. 만약 스피어 트레이싱을 100번 반복해 교차점 latexmath:[t^*]를 찾았다면, 이 100번의 ``while`` 루프를 모두 계산 그래프에 저장해 역전파해야 할까요? 메모리도 폭발하고 기울기도 불안정해집니다. 다행히 미적분학의 강력한 도구인 **음함수 정리(Implicit Function Theorem)**를 쓰면, 루프 전체를 미분하지 않고도 교차점 latexmath:[t^*]가 파라미터 latexmath:[\theta]에 대해 얼마나 변하는지 단 한 줄의 닫힌 공식으로 계산할 수 있습니다 (Yariv et al. 2020).
 
 ==== 수학적 원리: 스피어 트레이싱과 미분 가능 근 찾기 유도
 
@@ -119,13 +119,13 @@ NeRF는 공간의 모든 점에 부피 밀도 latexmath:[\sigma(\mathbf{x}) \ge 
 ====
 **음함수 정리의 실전 구현 트릭과 표면 렌더링의 한계**
 
-위 식은 반복 루프를 미분할 필요가 없게 해 주지만, 실제 구현에서는 `torch.no_grad()` 안에서 latexmath:[t^*]를 찾은 뒤, 마지막 한 줄만 다음과 같이 작성하면 PyTorch 자동미분이 위 식의 기울기를 정확히 재현합니다.
+위 식은 반복 루프를 미분할 필요가 없게 해 주지만, 실제 구현에서는 ``torch.no_grad()`` 안에서 latexmath:[t^*]를 찾은 뒤, 마지막 한 줄만 다음과 같이 작성하면 PyTorch 자동미분이 위 식의 기울기를 정확히 재현합니다.
 [stem]
 ++++
 \hat{t}^* = t^*_{\mathrm{detach}} - \frac{f_\theta(\mathbf{o} + t^*_{\mathrm{detach}}\mathbf{d})}{\bigl(\nabla_{\mathbf{x}} f_\theta(\mathbf{x}^*) \cdot \mathbf{d}\bigr)_{\mathrm{detach}}}.
 ++++
 
-그러나 IDR (Yariv et al. 2020)과 같은 순수 암시적 표면 렌더링에는 치명적인 약점이 있습니다. 광선이 물체 경계(실루엣)를 스치면서 갑자기 맞았다 안 맞았다 할 때 교차점 latexmath:[t^*]가 **불연속적으로 점프**하므로 기울기가 끊깁니다. 또한 광선이 물체와 교차하지 않는 배경 영역에서는 기울기를 얻기 위해 별도의 전경 객체 마스크(mask) 감독이 필수적입니다.
+그러나 IDR (Yariv et al. 2020)과 같은 순수 암시적 표면 렌더링에는 심각한 약점이 있습니다. 광선이 물체 경계(실루엣)를 스치면서 갑자기 맞았다 안 맞았다 할 때 교차점 latexmath:[t^*]가 **불연속적으로 점프**하므로 기울기가 끊깁니다. 또한 광선이 물체와 교차하지 않는 배경 영역에서는 기울기를 얻기 위해 별도의 전경 객체 마스크(mask) 감독이 필수적입니다.
 ====
 
 ==== PyTorch 구현: Sphere Tracing과 음함수 정리 기반 미분 검증
@@ -212,7 +212,7 @@ NeRF는 사진은 예쁘게 나오지만 밀도 latexmath:[\sigma]가 구름처�
 \end{align}
 ++++
 
-===== 1. VolSDF: 라플라스 CDF 기반 밀도 변환.
+===== VolSDF: 라플라스 CDF 기반 밀도 변환.
 
 VolSDF(Yariv 등, 2021)는 물체 내부(latexmath:[f_\theta(\mathbf{x}) < 0])는 밀도가 높은 균일한 매질이고, 외부(latexmath:[f_\theta(\mathbf{x}) > 0])는 밀도가 latexmath:[0]인 빈 공간이라는 물리 모델에서 출발합니다. 여기에 학습 가능한 스케일(선명도) 파라미터 latexmath:[\beta > 0]를 도입하여, 라플라스 분포의 누적분포함수(CDF) latexmath:[\Psi_\beta]로 경계를 부드럽게 만듭니다.
 [stem]
@@ -231,7 +231,7 @@ VolSDF(Yariv 등, 2021)는 물체 내부(latexmath:[f_\theta(\mathbf{x}) < 0])�
 
 통상 latexmath:[\alpha = \beta^{-1}]로 설정합니다. 물체 밖(latexmath:[f_\theta > 0], 즉 latexmath:[u = -f_\theta < 0])에서는 표면에서 멀어질수록 밀도가 지수적으로 latexmath:[0]에 수렴하고, 물체 안(latexmath:[f_\theta < 0])에서는 latexmath:[\alpha]에 수렴합니다. 학습이 진행되어 latexmath:[\beta \to 0^+]가 되면 latexmath:[\Psi_\beta(-f_\theta)]는 완벽한 계단 함수(표면 내부는 latexmath:[1], 외부는 latexmath:[0])가 됩니다. 하지만 위 식의 밀도 역시 유한한 latexmath:[\beta > 0]에서는 가중치 latexmath:[w(t)]의 최대점이 latexmath:[f_\theta(\mathbf{r}(t^*)) = 0]과 정확히 일치하지 않는 편향이 남습니다.
 
-===== 2. NeuS: 편향성 증명과 편향 없는(Unbiased) 불투명도 유도.
+===== NeuS: 편향성 증명과 편향 없는(Unbiased) 불투명도 유도.
 
 NeuS (Wang et al. 2021)는 먼저 로지스틱 시그모이드 함수 latexmath:[\Phi_s(x) = (1 + e^{-sx})^{-1}]와 그 도함수인 **S-밀도(S-density)** latexmath:[\phi_s(x)]를 정의합니다. 여기서 latexmath:[s > 0]는 학습 가능한 역표준편차(선명도) 파라미터입니다.
 [stem]
@@ -265,7 +265,7 @@ NeuS는 이 문제를 정면으로 뒤집어 풉니다. 목표는 명확합니�
 \end{equation}
 ++++
 
-여기서 latexmath:[\max(\cdot, 0)]은 광선이 물체 밖으로 빠져나갈 때(latexmath:[\frac{d\Phi_s}{dt} > 0]) 밀도가 음수가 되는 것을 막아 줍니다. 이제 위 식을 이산 구간 latexmath:[ [t_i, t_{i+1}\]] 위에서 정적분해 구간 불투명도 latexmath:[\alpha_i = 1 - \exp\bigl(-\int_{t_i}^{t_{i+1}} \rho(t)\,dt\bigr)]를 계산해 봅시다. 피적분 함수가 정확히 latexmath:[-\frac{d}{dt}\ln\Phi_s(f(\mathbf{r}(t)))]이므로 놀랍도록 깔끔한 닫힌 식이 나옵니다 (Wang et al. 2021).
+여기서 latexmath:[\max(\cdot, 0)]은 광선이 물체 밖으로 빠져나갈 때(latexmath:[\frac{d\Phi_s}{dt} > 0]) 밀도가 음수가 되는 것을 막아 줍니다. 이제 위 식을 이산 구간 latexmath:[ [t_i, t_{i+1}\]] 위에서 정적분해 구간 불투명도 latexmath:[\alpha_i = 1 - \exp\bigl(-\int_{t_i}^{t_{i+1}} \rho(t)\,dt\bigr)]를 계산해 봅시다. 피적분 함수가 정확히 latexmath:[-\frac{d}{dt}\ln\Phi_s(f(\mathbf{r}(t)))]이므로 크게 깔끔한 닫힌 식이 나옵니다 (Wang et al. 2021).
 [stem]
 ++++
 \begin{equation}
@@ -279,7 +279,7 @@ NeuS는 이 문제를 정면으로 뒤집어 풉니다. 목표는 명확합니�
 
 이 식은 광선이 국소 평면 표면을 통과할 때 1차 근사 수준에서 **완벽히 편향이 없고(first-order unbiased)**, 동시에 앞쪽 표면이 뒤쪽 표면을 가리는 **가림 현상(occlusion-aware)**도 자연스럽게 처리합니다.
 
-===== 3. Eikonal 정규화 손실.
+===== Eikonal 정규화 손실.
 
 신경망 latexmath:[f_\theta(\mathbf{x})]가 색상 손실만 최소화하다 보면 실제 거리 함수의 성질을 잃어버릴 수 있습니다. 이를 방지하기 위해 공간 어디서나 SDF 기울기의 크기가 latexmath:[1]이 되도록 강제하는 **아이코날 손실(Eikonal Loss)** (Gropp et al. 2020)을 함께 최적화합니다.
 [stem]
@@ -363,7 +363,7 @@ for name, w in [("Naive", w_naive), ("VolSDF", w_volsdf), ("NeuS", w_neus)]:
     print(f"{name:6s} peak t = {peak_t:.4f} (true surface t* = 2.0000)")
 ----
 
-코드를 실행해 보면 `Naive`는 표면 앞쪽(`t = 1.9650`), `VolSDF`는 표면 뒤쪽(`t = 2.0250`)으로 각각 미세하게 치우친 피크를 가지는 반면, `NeuS`는 실제 표면 latexmath:[t^* = 2.0000] 바로 위(`t = 2.0050`, 격자 간격 latexmath:[0.01] 한계 내)에 피크가 정렬됨을 확인할 수 있습니다(<<fig-l3dv_ch07_volsdf_neus_peaks>>).
+코드를 실행해 보면 ``Naive``는 표면 앞쪽(``t = 1.9650``), ``VolSDF``는 표면 뒤쪽(``t = 2.0250``)으로 각각 미세하게 치우친 피크를 가지는 반면, ``NeuS``는 실제 표면 latexmath:[t^* = 2.0000] 바로 위(``t = 2.0050``, 격자 간격 latexmath:[0.01] 한계 내)에 피크가 정렬됨을 확인할 수 있습니다(<<fig-l3dv_ch07_volsdf_neus_peaks>>).
 
 [[fig-l3dv_ch07_volsdf_neus_peaks]]
 .실제 표면 latexmath:[t^{*} = 2.0](검은 점선) 주변에서 Naive S-밀도, VolSDF(latexmath:[β = 0.08]), NeuS(latexmath:[s = 12])의 이산 렌더링 가중치 latexmath:[w_{i}] 곡선 비교. 무엇을 봐야 하는가: Naive는 표면 앞(latexmath:[1.965]), VolSDF는 표면 뒤(latexmath:[2.025])로 피크가 어긋나지만 NeuS의 초록 곡선은 latexmath:[t^{*} = 2.0]에 정밀하게 정렬됩니다.
@@ -396,7 +396,7 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 
 ==== 수학적 원리: 삼각형 교차에서 3DGS 공분산 분해와 EWA 야코비안 투영까지
 
-===== 1. 광선-삼각형 교차와 래스터화의 연결.
+===== 광선-삼각형 교차와 래스터화의 연결.
 
 프리미티브 렌더링의 출발점인 삼각형 프리미티브(정점 latexmath:[\mathbf{v}_0, \mathbf{v}_1, \mathbf{v}_2 \in \mathbb{R}^3])를 생각해 봅시다. 광선 latexmath:[\mathbf{r}(t) = \mathbf{o} + t\mathbf{d}]와 삼각형 내부의 점은 **무게중심 좌표(Barycentric coordinates)** latexmath:[(u, v)]를 이용해 다음과 같이 연립방정식으로 표현됩니다.
 [stem]
@@ -410,7 +410,7 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 
 레이 트레이싱이 모든 픽셀 광선에 대해 삼각형 교차를 검사한다면, 래스터화는 반대로 각 삼각형(또는 가우시안)을 2D 화면으로 투영해 영향을 받는 픽셀들만 갱신합니다.
 
-===== 2. 3D 가우시안 파라미터화와 공분산 분해.
+===== 3D 가우시안 파라미터화와 공분산 분해.
 
 하나의 3D 가우시안 프리미티브는 중심(평균) latexmath:[\boldsymbol{\mu} \in \mathbb{R}^3]과 latexmath:[3 \times 3] 공분산 행렬 latexmath:[\boldsymbol{\Sigma} \in \mathbb{R}^{3\times 3}]으로 공간 분포를 정의합니다 (Kerbl et al. 2023).
 [stem]
@@ -446,7 +446,7 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 
 가 항상 성립합니다(latexmath:[R]은 직교 행렬이고 latexmath:[S]의 대각 원소가 모두 양수이므로 latexmath:[S^T R^T \mathbf{v} \neq \mathbf{0}]). 따라서 경사 하강법이 어떤 업데이트를 가해도 latexmath:[\boldsymbol{\Sigma}]의 양의 정부호성이 영구히 보장됩니다!
 
-===== 3. EWA 스플래팅 야코비안 투영.
+===== EWA 스플래팅 야코비안 투영.
 
 이제 월드 좌표계의 3D 가우시안 latexmath:[(\boldsymbol{\mu}, \boldsymbol{\Sigma})]를 카메라 화면(2D 픽셀 평면)으로 투영해 봅시다. 카메라 외부 파라미터(월드 latexmath:[\to]카메라 회전 latexmath:[W \in SO(3)]와 평행이동 latexmath:[\mathbf{p}_W \in \mathbb{R}^3])를 적용하면, 카메라 좌표계에서의 중심은 latexmath:[\mathbf{t} = (t_x, t_y, t_z)^T = W\boldsymbol{\mu} + \mathbf{p}_W]가 되고 공분산은 latexmath:[W \boldsymbol{\Sigma} W^T]가 됩니다.
 
@@ -474,7 +474,7 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 
 여기서 latexmath:[\epsilon_{\mathrm{lp}} I_2] (통상 latexmath:[\epsilon_{\mathrm{lp}} = 0.3] 픽셀 latexmath:[^2])는 너무 작아진 가우시안이 픽셀 사이에 빠져 사라지거나 역행렬 latexmath:[(\boldsymbol{\Sigma}')^{-1}]이 발산하는 것을 막아 주는 저역 통과 필터(low-pass filter)입니다. 단, 야코비안 근사는 가우시안의 크기가 카메라와의 거리 latexmath:[t_z]에 비해 작을 때 정확하며, 광각 렌즈 가장자리처럼 시야각이 극단적으로 크거나 카메라에 바짝 붙은 거대 타원체에서는 투영 오차가 커질 수 있습니다.
 
-===== 4. 깊이 정렬 알파 블렌딩과 적응형 밀도 제어.
+===== 깊이 정렬 알파 블렌딩과 적응형 밀도 제어.
 
 화면 픽셀 latexmath:[\mathbf{p} \in \mathbb{R}^2]에 영향을 미치는 가우시안들을 카메라 깊이 latexmath:[t_z]가 가까운 순서(latexmath:[1, 2, \dots, M])대로 정렬한 뒤, 볼륨 렌더링과 동일한 형태의 앞-뒤(front-to-back) 알파 블렌딩으로 픽셀 색상을 합성합니다.
 [stem]
@@ -509,7 +509,7 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 
 ==== PyTorch 구현: PyTorch로 만드는 미니 3D 가우시안 스플래팅 렌더러
 
-아래 코드는 3D 가우시안 파라미터(`mu`, `quat`, `log_scale`, `raw_opacity`, `colors`)로부터 공분산 분해(위 식), EWA 야코비안 2D 투영(위 식–위 수식), 그리고 깊이 정렬 미분 가능 알파 블렌딩(위 식)까지 전 과정을 실행 가능한 순수 PyTorch로 구현합니다.
+아래 코드는 3D 가우시안 파라미터(``mu``, ``quat``, ``log_scale``, ``raw_opacity``, ``colors``)로부터 공분산 분해(위 식), EWA 야코비안 2D 투영(위 식–위 수식), 그리고 깊이 정렬 미분 가능 알파 블렌딩(위 식)까지 전 과정을 실행 가능한 순수 PyTorch로 구현합니다.
 
 [source,python]
 ----
@@ -649,9 +649,9 @@ NeuS와 3DGS를 직접 구현하거나 실제 머그컵·실내 데이터셋에 
 
 . **NeuS에서 표면이 사라지거나 고무찰흙처럼 뭉개짐:** Eikonal 손실 가중치 latexmath:[\lambda_{\mathrm{eik}}]가 너무 크면(latexmath:[> 0.5]) 기하가 과도하게 매끈해져 머그컵 손잡이가 뭉개지고, 반대로 너무 작으면(latexmath:[< 0.01]) latexmath:[\|\nabla f\|_2 = 1]이 깨지면서 0-등위면이 붕괴합니다. 또한 네트워크 초기화 시 **기하학적 초기화(Geometric Initialization)** (Gropp et al. 2020)를 적용해 초기 latexmath:[f_\theta]가 구 형태를 이루도록 맞추지 않으면 학습이 빈 공간으로 수렴해 버릴 수 있습니다.
 
-. **3DGS에서 바늘 모양 아티팩트(needle artifacts)와 NaN 폭발:** 쿼터니언 latexmath:[\mathbf{q}]를 정규화하지 않고 회전 행렬을 만들거나, `log_scale`이 지나치게 커지면 타원체가 바늘처럼 길어져 화면 전체를 가립니다. 반드시 `F.normalize(q, dim=-1)`를 적용하고, 초기 학습 단계에서는 스케일을 클램핑하거나 주기적으로 과대 가우시안을 가지치기(Prune)하세요.
+. **3DGS에서 바늘 모양 아티팩트(needle artifacts)와 NaN 폭발:** 쿼터니언 latexmath:[\mathbf{q}]를 정규화하지 않고 회전 행렬을 만들거나, ``log_scale``이 지나치게 커지면 타원체가 바늘처럼 길어져 화면 전체를 가립니다. 반드시 ``F.normalize(q, dim=-1)``를 적용하고, 초기 학습 단계에서는 스케일을 클램핑하거나 주기적으로 과대 가우시안을 가지치기(Prune)하세요.
 
-. **2D 공분산 역행렬 `linalg.inv`에서 NaN 발생:** 가우시안이 카메라에 매우 멀거나 얇게 투영되면 latexmath:[2\times 2] 행렬 latexmath:[\boldsymbol{\Sigma}']의 행렬식(determinant)이 latexmath:[0]에 가까워집니다. 위 식의 저역 통과 필터(latexmath:[+ 0.3 I_2])를 절대 생략하지 말고, 카메라 뒤쪽(latexmath:[t_z \le 0.1])의 가우시안은 투영 전 반드시 절두체 컬링(frustum culling)으로 제외해야 합니다.
+. **2D 공분산 역행렬 ``linalg.inv``에서 NaN 발생:** 가우시안이 카메라에 매우 멀거나 얇게 투영되면 latexmath:[2\times 2] 행렬 latexmath:[\boldsymbol{\Sigma}']의 행렬식(determinant)이 latexmath:[0]에 가까워집니다. 위 식의 저역 통과 필터(latexmath:[+ 0.3 I_2])를 절대 생략하지 말고, 카메라 뒤쪽(latexmath:[t_z \le 0.1])의 가우시안은 투영 전 반드시 절두체 컬링(frustum culling)으로 제외해야 합니다.
 ====
 
 === 핵심 요약 및 연습문제
@@ -665,13 +665,13 @@ NeuS와 3DGS를 직접 구현하거나 실제 머그컵·실내 데이터셋에 
 ==== 연습문제
 
 . **(NeuS 편향성 수학 검증)** NeuS의 가중치 함수 latexmath:[w(t) = T(t)\rho(t)]가 SDF의 latexmath:[0]-교차점(latexmath:[f(\mathbf{r}(t^*)) = 0])에서 최대값(Unbiased)을 가지기 위해 왜 단순한 대칭 종 모양 밀도 latexmath:[\sigma(t) = \phi_s(f(\mathbf{r}(t)))]가 아니라 위 식의 불투명도 밀도 latexmath:[\rho(t)]를 써야 하는지 1차원 평면 예시 latexmath:[f(\mathbf{r}(t)) = t^* - t]로 직접 미분하여 확인해 봅시다.\
-    __힌트:__ 위 식에서 latexmath:[t = t^*]일 때 latexmath:[\frac{dw}{dt}]의 부호를 확인한 뒤, latexmath:[\rho(t)]를 대입했을 때 latexmath:[w(t) = -\frac{d}{dt}\Phi_s(t^* - t) = \phi_s(t^* - t)]가 되어 정확히 latexmath:[t = t^*]에서 latexmath:[\frac{dw}{dt} = 0]이 됨을 보여 보세요.
+__힌트:__ 위 식에서 latexmath:[t = t^*]일 때 latexmath:[\frac{dw}{dt}]의 부호를 확인한 뒤, latexmath:[\rho(t)]를 대입했을 때 latexmath:[w(t) = -\frac{d}{dt}\Phi_s(t^* - t) = \phi_s(t^* - t)]가 되어 정확히 latexmath:[t = t^*]에서 latexmath:[\frac{dw}{dt} = 0]이 됨을 보여 보세요.
 
 . **(3DGS 공분산 양의 정부호성)** 3D 가우시안의 공분산 행렬 latexmath:[\boldsymbol{\Sigma} \in \mathbb{R}^{3\times 3}]을 직접 6개의 자유 원소로 경사 하강 최적화하면 왜 학습 중 양의 정부호(Positive Definite) 조건이 깨질 수 있는지 설명하고, latexmath:[\boldsymbol{\Sigma} = R S S^T R^T] 분해가 이를 어떻게 보장하는지 증명해 봅시다.\
-    __힌트:__ 임의의 대칭 행렬은 경사 스텝 이후 음의 고유값을 가질 수 있습니다. 위 식에서 latexmath:[R \in SO(3)]의 가역성과 latexmath:[s_k = \exp(\tilde{s}_k) > 0] 조건을 결합해 모든 latexmath:[\mathbf{v} \neq \mathbf{0}]에 대해 latexmath:[\mathbf{v}^T\boldsymbol{\Sigma}\mathbf{v} > 0]임을 보이면 됩니다.
+__힌트:__ 임의의 대칭 행렬은 경사 스텝 이후 음의 고유값을 가질 수 있습니다. 위 식에서 latexmath:[R \in SO(3)]의 가역성과 latexmath:[s_k = \exp(\tilde{s}_k) > 0] 조건을 결합해 모든 latexmath:[\mathbf{v} \neq \mathbf{0}]에 대해 latexmath:[\mathbf{v}^T\boldsymbol{\Sigma}\mathbf{v} > 0]임을 보이면 됩니다.
 
 . **(아키텍처 비교 및 실무 선택)** (a) 제조업 부품의 정밀한 CAD급 3D 메쉬 추출이 목표인 경우와, (b) 60 FPS 이상의 실시간 VR 실내 투어가 목표인 경우에 각각 NeRF, NeuS, 3DGS 중 무엇을 선택할지 위 표의 근거와 함께 비교해 봅시다.\
-    __힌트:__ (a)는 정확한 latexmath:[0]-등위면과 법선 일관성이 필수이고, (b)는 추론 지연 시간(latency)과 타일 기반 실시간 래스터화 여부가 결정적입니다.
+__힌트:__ (a)는 정확한 latexmath:[0]-등위면과 법선 일관성이 필수이고, (b)는 추론 지연 시간(latency)과 타일 기반 실시간 래스터화 여부가 결정적입니다.
 === 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
 
 [IMPORTANT]
@@ -685,6 +685,6 @@ NeuS와 3DGS를 직접 구현하거나 실제 머그컵·실내 데이터셋에 
 [TIP]
 .10분 집중 드릴 & 직접성 연결 (Drill & Directness)
 ====
-* **병목 드릴:** 임의의 단위 사원수 `q [4]`와 로그 스케일 `s [3]`에서 latexmath:[\Sigma = R S S^\top R^\top]를 구성하고, 고유값이 모두 양수(`eigvalsh > 0`)이며 대칭 행렬인지 확인한 뒤 야코비안 `J`로 2D 공분산 `Sigma_2d [2, 2]`를 계산해 보십시오.
+* **병목 드릴:** 임의의 단위 사원수 ``q [4]``와 로그 스케일 ``s [3]``에서 latexmath:[\Sigma = R S S^\top R^\top]를 구성하고, 고유값이 모두 양수(``eigvalsh > 0``)이며 대칭 행렬인지 확인한 뒤 야코비안 ``J``로 2D 공분산 ``Sigma_2d [2, 2]``를 계산해 보십시오.
 * **실습 연결:** VolSDF 표면 렌더링은 <<lab-03-nerf, 실습 3 (Assignment 3)>> 후반부에서, 3D 가우시안 스플래팅 래스터화·구면 조화 함수(SH)는 <<lab-04-3dgs-and-sds, 실습 4 (Assignment 4)>> 전반부에서 직접 구현합니다.
 ====

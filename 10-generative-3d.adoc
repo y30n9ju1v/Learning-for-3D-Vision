@@ -33,7 +33,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 의자 앞모습 사진 1장만 보고 뒷모습을 맞힐 때, 정답은 “등받이에 구멍이 있는 의자”일 수도 있고 “막힌 의자”일 수도 있습니다. 오차 제곱(MSE)을 줄이는 단순 회귀 모델은 두 정답의 중간인 **“흐릿한 반투명 덩어리”**를 출력해 버립니다. 반면 **확산 모델(Diffusion)**은 노이즈에서 출발해 “그럴듯한 여러 가능성 중 선명한 하나의 3D 모양”을 확률 분포에서 뽑아내므로 뒷면까지 또렷하게 생성합니다.
 ====
 
-==== 1단계 [핵심 직관]: 왜 회귀 모델은 가려진 머그컵 뒷면을 뭉개 버릴까요?
+==== 핵심 직관: 왜 회귀 모델은 가려진 머그컵 뒷면을 뭉개 버릴까요?
 
 앞면만 정면으로 찍힌 머그컵 사진 한 장을 친구 두 명에게 보여 주고, “보이지 않는 뒤쪽에 손잡이가 어디 붙어 있을지 점토로 빚어 봐”라고 부탁했다고 상상해 봅시다. 첫 번째 친구는 왼쪽 뒤편에 둥근 손잡이를 붙이고, 두 번째 친구는 오른쪽 뒤편에 각진 손잡이를 붙일 것입니다. 둘 다 정면 사진과 완벽하게 일치하는 그럴듯한 3D 머그컵입니다.
 
@@ -139,7 +139,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 ==== 3단계 [코드 구현]: DDPM 정방향 노이즈 주입과 학습 손실 구현
 
-위 식과 위 식을 PyTorch로 구현해 봅시다. 2D 이미지 `[B, C, H, W]`뿐 아니라 3D 복셀 격자 `[B, C, D, H, W]`에도 동일하게 작동하도록 브로드캐스팅을 일반화한 깔끔한 스케줄러입니다.
+위 식과 위 식을 PyTorch로 구현해 봅시다. 2D 이미지 ``[B, C, H, W]``뿐 아니라 3D 복셀 격자 ``[B, C, D, H, W]``에도 동일하게 작동하도록 브로드캐스팅을 일반화한 깔끔한 스케줄러입니다.
 
 [source,python]
 ----
@@ -188,11 +188,11 @@ def ddpm_training_loss(denoiser: nn.Module, scheduler: SimpleDDPMScheduler,
 3D 데이터는 2D 사진보다 수천 배 적습니다. **SDS(Score Distillation Sampling)**의 기발한 아이디어는 이것입니다: 현재 3D 모델을 아무 각도에서 렌더링해 2D 이미지를 만든 뒤, 이미 수십억 장의 사진을 배운 2D 확산 모델에게 “이 그림이 프롬프트(‘붉은 의자’)처럼 보이려면 어느 방향으로 고쳐야 해?”라고 물어보고, 그 수정 방향(기울기)으로 3D 모델을 조금씩 깎아 나갑니다.
 ====
 
-==== 1단계 [핵심 직관]: 2D 화가(확산 모델)를 비평가로 고용해 3D 점토를 깎기
+==== 핵심 직관: 2D 화가(확산 모델)를 비평가로 고용해 3D 점토를 깎기
 
 3D 데이터셋은 2D 이미지 데이터셋에 비해 수천 배 이상 작습니다. 그렇다면 이미 수십억 장의 사진으로 학습되어 “기모노”, “오토바이”, “다람쥐”는 물론 “손잡이 달린 도자기 머그컵”의 질감까지 꿰뚫고 있는 사전 학습 2D 확산 모델을 3D 제작에 빌려 쓸 수는 없을까요?
 
-**DreamFusion**(Poole et al. 2023)은 이 질문에 놀랍도록 우아한 해답을 내놓았습니다. 눈을 가린 3D 조각가(NeRF 또는 3DGS 파라미터 latexmath:[\theta])와 천재 2D 비평가(가중치가 고정된 2D 확산 모델 latexmath:[\hat{\boldsymbol{\epsilon}}_\phi])의 협업을 떠올려 봅시다.
+**DreamFusion**(Poole et al. 2023)은 이 질문에 크게 우아한 해답을 내놓았습니다. 눈을 가린 3D 조각가(NeRF 또는 3DGS 파라미터 latexmath:[\theta])와 천재 2D 비평가(가중치가 고정된 2D 확산 모델 latexmath:[\hat{\boldsymbol{\epsilon}}_\phi])의 협업을 떠올려 봅시다.
 
 . 조각가가 현재 만들고 있는 3D 머그컵(또는 다람쥐)을 무작위 카메라 시점에서 미분 가능하게 렌더링해 2D 사진 latexmath:[\mathbf{x} = g(\theta)]를 얻습니다.
 
@@ -204,7 +204,7 @@ def ddpm_training_loss(denoiser: nn.Module, scheduler: SimpleDDPMScheduler,
 
 이 과정을 **Score Distillation Sampling(SDS)**이라고 부릅니다. 초기 DreamFusion은 3D 표현으로 NeRF(Mildenhall et al. 2020)를 사용해 객체 하나를 생성하는 데 GPU로 수십 분에서 한 시간 이상 걸렸습니다. 이후 3D 표현을 3D Gaussian Splatting(3DGS)(Kerbl et al. 2023)으로 교체한 **DreamGaussian**(Tang et al. 2024) 등은 래스터화 렌더링 속도 이점을 살려 최적화 시간을 약 10배 이상(수 분 이내)으로 단축했습니다.
 
-하지만 텍스트만으로 3D를 깎는 SDS에는 치명적인 한계가 있습니다. 첫째, SDS는 학습이 끝나면 즉시 샘플을 뽑는 “확률적 생성기”가 아니라, 프롬프트마다 매번 처음부터 경사 하강법을 돌리는 **단일 인스턴스 최적화** 입니다. 둘째, 2D 확산 모델은 3D 카메라 각도를 정확히 모르기 때문에 정면에서나 뒷면에서나 모두 “잘생긴 정면 얼굴”을 그리려 드는 **야누스(Janus) 문제**가 발생합니다.
+하지만 텍스트만으로 3D를 깎는 SDS에는 심각한 한계가 있습니다. 첫째, SDS는 학습이 끝나면 즉시 샘플을 뽑는 “확률적 생성기”가 아니라, 프롬프트마다 매번 처음부터 경사 하강법을 돌리는 **단일 인스턴스 최적화** 입니다. 둘째, 2D 확산 모델은 3D 카메라 각도를 정확히 모르기 때문에 정면에서나 뒷면에서나 모두 “잘생긴 정면 얼굴”을 그리려 드는 **야누스(Janus) 문제**가 발생합니다.
 
 이 한계를 단일 이미지 입력으로 정면 돌파한 아이디어가 **Zero-1-to-3**(Liu et al. 2023)입니다. 연구진은 Objaverse 데이터셋의 약 80만 개 3D 객체를 각각 12개 시점에서 렌더링한 다중 시점 쌍을 이용해, 사전 학습된 Stable Diffusion을 __입력 이미지 latexmath:[I]와 상대 카메라 포즈 latexmath:[(R, T)]__에 조건부로 미세 조정했습니다. 이제 모델에 “머그컵 정면 사진 + 오른쪽으로 latexmath:[90^\circ] 회전”을 입력하면 측면 사진을, “latexmath:[180^\circ] 회전”을 입력하면 뒷면 사진을 생성해 줍니다. 이렇게 시점 제어 능력을 얻은 2D 확산 모델을 SDS 비평가로 쓰거나 생성된 여러 시점 이미지로 NeRF/3DGS를 복원하면 단일 사진에서 3D 객체를 얻을 수 있습니다.
 
@@ -328,7 +328,7 @@ DreamFusion(Poole et al. 2023)의 핵심 발견은 이 U-Net 야코비안 항을
 
 ==== 3단계 [코드 구현]: U-Net 야코비안을 생략하는 PyTorch SDS 손실 구현
 
-PyTorch에서 위 식을 구현할 때 가장 많이 쓰는 우아한 트릭은 `detach()` 기반 대리 손실(surrogate loss)입니다. 임의의 벡터 latexmath:[\mathbf{g} = w(t)(\hat{\boldsymbol{\epsilon}}_\phi - \boldsymbol{\epsilon})]에 대해
+PyTorch에서 위 식을 구현할 때 가장 많이 쓰는 우아한 트릭은 ``detach()`` 기반 대리 손실(surrogate loss)입니다. 임의의 벡터 latexmath:[\mathbf{g} = w(t)(\hat{\boldsymbol{\epsilon}}_\phi - \boldsymbol{\epsilon})]에 대해
 [stem]
 ++++
 \begin{equation}
@@ -339,7 +339,7 @@ PyTorch에서 위 식을 구현할 때 가장 많이 쓰는 우아한 트릭은 
 \end{equation}
 ++++
 
-가 성립하므로, U-Net 내부로 역전파하지 않고도 latexmath:[\mathbf{g}]를 정확히 latexmath:[\frac{\partial \mathbf{x}}{\partial \theta}]에 곱해 전달할 수 있습니다. 아래 코드는 이 `detach()` 트릭과 명시적 `torch.autograd.Function` 구현을 나란히 작성하고, 두 방식의 기울기가 수치적으로 완전히 일치함을 검증합니다.
+가 성립하므로, U-Net 내부로 역전파하지 않고도 latexmath:[\mathbf{g}]를 정확히 latexmath:[\frac{\partial \mathbf{x}}{\partial \theta}]에 곱해 전달할 수 있습니다. 아래 코드는 이 ``detach()`` 트릭과 명시적 ``torch.autograd.Function`` 구현을 나란히 작성하고, 두 방식의 기울기가 수치적으로 완전히 일치함을 검증합니다.
 
 [source,python]
 ----
@@ -422,11 +422,11 @@ Score Distillation Sampling(SDS) 기반 2D 증류 최적화 루프(왼쪽)와 �
 2D 이미지 모델을 여러 각도에서 돌려 3D를 억지로 깎는 SDS 방식은 시간이 오래 걸리고, 앞뒤 구분을 못 해 얼굴이 두 개 생기는 **야누스(Janus) 문제**가 잦습니다. **네이티브 3D 생성 모델(예: TRELLIS)**은 처음부터 3D 공간의 희소 복셀·잠재 표현 위에서 확산 모델을 직접 학습하므로, 몇 초 만에 앞뒤가 완벽히 일관된 고품질 메쉬·3DGS·NeRF를 생성합니다.
 ====
 
-==== 1단계 [핵심 직관]: 3D 공간을 직접 학습하는 생성 모델의 진화
+==== 핵심 직관: 3D 공간을 직접 학습하는 생성 모델의 진화
 
 2D 확산 모델을 빌려 쓰는 대신, 아예 3D 데이터 위에서 직접 “그럴듯한 3D 물체의 분포 latexmath:[p(S)]”를 학습하는 네이티브 3D 생성 모델은 어떻게 진화해 왔을까요(L17–L18)?
 
-첫 번째 세대는 **3D-GAN**(Wu 등)입니다. 2D GAN의 합성곱을 3D 전치 합성곱(3D transposed convolution)으로 바꿔 잠재 벡터 latexmath:[\mathbf{z} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})]에서 latexmath:[64^3] 복셀 격자를 생성했습니다. 놀랍게도 3D 잠재 공간에서도 “팔걸이 있는 의자 latexmath:[-] 팔걸이 없는 의자 latexmath:[+] 회전의자 latexmath:[=] 팔걸이 있는 회전의자” 같은 벡터 산술 연산이 성립했습니다. 하지만 3D-GAN은 학습 불안정성과 **모드 붕괴(mode collapse)**에 취약했고, 밀집 복셀 격자의 latexmath:[O(N^3)] 메모리 폭발 때문에 해상도를 높이기 어려웠습니다.
+첫 번째 세대는 **3D-GAN**(Wu 등)입니다. 2D GAN의 합성곱을 3D 전치 합성곱(3D transposed convolution)으로 바꿔 잠재 벡터 latexmath:[\mathbf{z} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})]에서 latexmath:[64^3] 복셀 격자를 생성했습니다. 놀랍게도 3D 잠재 공간에서도 “팔걸이 있는 의자 latexmath:[{}-{}] 팔걸이 없는 의자 latexmath:[{}+{}] 회전의자 latexmath:[=] 팔걸이 있는 회전의자” 같은 벡터 산술 연산이 성립했습니다. 하지만 3D-GAN은 학습 불안정성과 **모드 붕괴(mode collapse)**에 취약했고, 밀집 복셀 격자의 latexmath:[O(N^3)] 메모리 폭발 때문에 해상도를 높이기 어려웠습니다.
 
 두 번째 세대는 언어 모델(GPT)의 성공을 3D로 가져온 **자기회귀 3D 모델**입니다. 대표 주자인 **AutoSDF**(Mittal et al. 2022)는 3D SDF 볼륨을 작은 3D 패치(예: latexmath:[8 \times 8 \times 8] 격자)로 쪼개고, 각 패치를 VQ-VAE의 이산 코드북 토큰 latexmath:[q_i \in \{1, \dots, V\}]로 압축합니다. 그런 다음 트랜스포머가 이 토큰들을 하나씩 생성합니다. 특히 AutoSDF는 3D에는 “왼쪽에서 오른쪽” 같은 절대적인 순서가 없다는 점에 착안하여, **임의 순서(non-sequential)**로 토큰을 생성하도록 학습했습니다. 덕분에 머그컵의 앞쪽 절반이 주어졌을 때 나머지 뒤쪽 절반 토큰만 조건부로 채워 넣는 **3D 형상 완성(shape completion)**을 매우 자연스럽게 수행합니다.
 
@@ -497,7 +497,7 @@ TRELLIS는 1단계(희소 구조 생성)와 2단계(SLAT 특징 생성) 모두�
 
 ==== 3단계 [코드 구현]: 희소 구조화 3D 잠재 표현(SLAT)의 흐름 매칭 손실
 
-아래 코드는 머그컵 표면의 활성 복셀 좌표 `coords` (`[M, 3]`)와 각 복셀의 잠재 특징 `feats` (`[M, D]`)로 구성된 희소 3D 텐서에 대해, 위 식–위 수식의 조건부 흐름 매칭(Rectified Flow) 노이즈 주입, 속도 예측, 그리고 ODE 샘플링 스텝을 실행 가능한 PyTorch 코드로 보여 줍니다.
+아래 코드는 머그컵 표면의 활성 복셀 좌표 ``coords`` (``[M, 3]``)와 각 복셀의 잠재 특징 ``feats`` (``[M, D]``)로 구성된 희소 3D 텐서에 대해, 위 식–위 수식의 조건부 흐름 매칭(Rectified Flow) 노이즈 주입, 속도 예측, 그리고 ODE 샘플링 스텝을 실행 가능한 PyTorch 코드로 보여 줍니다.
 
 [source,python]
 ----
@@ -631,6 +631,6 @@ if __name__ == "__main__":
 [TIP]
 .10분 집중 드릴 & 직접성 연결 (Drill & Directness)
 ====
-* **병목 드릴:** PyTorch에서 `loss = 0.5 * F.mse_loss(z, (z - grad).detach(), reduction='sum')` 트릭이 왜 정확히 `grad`를 `z`로 역전파(gradient surrogate)시키는지 직접 `.backward()`로 확인하십시오.
+* **병목 드릴:** PyTorch에서 ``loss = 0.5 * F.mse_loss(z, (z - grad).detach(), reduction='sum')`` 트릭이 왜 정확히 ``grad``를 ``z``로 역전파(gradient surrogate)시키는지 직접 ``.backward()``로 확인하십시오.
 * **실습 연결:** 이제 바로 <<lab-04-3dgs-and-sds, 실습 4 (Assignment 4): 3DGS & SDS 구현>>으로 이동해 3D 가우시안 래스터화와 Score Distillation Sampling을 직접 코드로 완성하십시오!
 ====

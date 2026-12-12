@@ -12,10 +12,10 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 * Linux(CUDA GPU), macOS(Apple Silicon), Google Colab 환경에서 PyTorch와 PyTorch3D를 깔끔하게 설치하고 동작을 확인합니다.
 * 3D 비전 전체에서 수백 번 반복되는 4가지 선형대수 도구(내적, 외적, 직교 회전 행렬, 동차 좌표)의 기하학적 직관을 잡습니다.
-* 3D 딥러닝 코드에서 가장 잦은 버그 원인인 텐서 차원(`[B, N, 3]`), 브로드캐스팅, `torch.bmm`·`einsum` 연산을 직접 실행해 검증합니다.
+* 3D 딥러닝 코드에서 가장 잦은 버그 원인인 텐서 차원(``[B, N, 3]``), 브로드캐스팅, ``torch.bmm``·``einsum`` 연산을 직접 실행해 검증합니다.
 ====
 
-=== 1. PyTorch & PyTorch3D 실습 환경 구축
+=== PyTorch & PyTorch3D 실습 환경 구축
 
 CMU 16-825의 실습 과제는 **PyTorch**와 Meta가 공개한 3D 딥러닝 라이브러리 **PyTorch3D**를 기반으로 합니다. 입문자가 가장 먼저 겪는 장벽이 바로 PyTorch3D 설치이므로, 자신의 컴퓨터 환경에 맞는 경로 하나를 선택하십시오.
 
@@ -24,16 +24,16 @@ CMU 16-825의 실습 과제는 **PyTorch**와 Meta가 공개한 3D 딥러닝 라
 |===
 | 환경 | 추천 설치 방식 | 참고 사항
 
-| **Google Colab (입문자 최우선 추천)**
-| 무료 T4 GPU 런타임에서 사전 빌드된 wheel 설치
-| 로컬 환경 충돌 없이 3분 만에 Assignment 1–5 전체 실습 가능
+| **Google Colab (입문자 추천)**
+| 무료 T4 GPU 런타임에서 검증된 PyTorch(2.1–2.4) + PyTorch3D 설치
+| 로컬 CUDA 충돌 없이 시작 가능(단, 데이터셋 다운로드와 NeRF/SDS 학습은 과제별 수십 분~수 시간 소요)
 
 | **Linux + NVIDIA GPU**
-| `conda` 가상환경 + CUDA 버전에 맞는 PyTorch3D wheel 설치
+| ``conda`` 가상환경 + CUDA 버전에 맞는 PyTorch3D wheel 설치
 | NeRF(실습 3), 3DGS·SDS(실습 4) 학습 속도가 가장 빠름
 
 | **macOS (Apple Silicon M1/M2/M3/M4)**
-| `conda`/`venv` + CPU/MPS PyTorch + 소스 빌드(또는 순수 PyTorch 드릴 실행)
+| ``conda``/``venv`` + CPU/MPS PyTorch + 소스 빌드(또는 순수 PyTorch 드릴 실행)
 | PyTorch3D의 일부 CUDA 커널은 CPU 모드로 동작; 대용량 학습은 Colab 병행 권장
 |===
 
@@ -55,7 +55,7 @@ pip install "git+https://github.com/facebookresearch/pytorch3d.git@stable"
 [TIP]
 .PyTorch3D 설치가 오래 걸리거나 에러가 날 때의 울트라 러닝 우회 전략
 ====
-설치 문제로 첫날부터 의욕을 잃지 마십시오! 이 책의 이론 코드와 `examples/assignments/verify_all_drills.py`는 **PyTorch3D 없이도 순수 PyTorch와 NumPy만으로 100% 실행**되도록 설계되어 있습니다. 로컬에서는 순수 PyTorch 드릴로 수식과 텐서를 먼저 검증하고, PyTorch3D 렌더링(실습 1·2)과 GPU 학습(실습 3·4)은 Google Colab 무료 GPU에서 바로 돌리는 조합이 입문자에게 가장 효율적입니다.
+설치 문제로 첫날부터 의욕을 잃지 마십시오! 이 책의 이론 코드와 ``examples/assignments/verify_all_drills.py``는 **PyTorch3D 없이도 순수 PyTorch와 NumPy만으로 100% 실행**되도록 설계되어 있습니다. 로컬에서는 순수 PyTorch 드릴로 수식과 텐서를 먼저 검증하고, PyTorch3D 렌더링(실습 1·2)과 GPU 학습(실습 3·4)은 Google Colab 무료 GPU에서 바로 돌리는 조합이 입문자에게 가장 효율적입니다.
 ====
 
 ==== 설치 확인 및 디바이스 선택 스니펫
@@ -75,7 +75,7 @@ device = get_device()
 print(f"PyTorch {torch.__version__} | Active device: {device}")
 ----
 
-=== 2. 3D 비전에서 매일 쓰는 선형대수 4대 도구
+=== 3D 비전에서 매일 쓰는 선형대수 4대 도구
 
 선형대수 교과서 한 권을 다 복습할 필요는 없습니다. CMU 16-825 전체에서 실제로 반복 등장하는 연산은 딱 네 가지입니다.
 
@@ -96,7 +96,7 @@ print(f"PyTorch {torch.__version__} | Active device: {device}")
 
 * **어디에 쓰이나요?** 삼각형의 세 정점 latexmath:[\mathbf{v}_0, \mathbf{v}_1, \mathbf{v}_2]에서 두 변 latexmath:[\mathbf{e}_1 = \mathbf{v}_1 - \mathbf{v}_0], latexmath:[\mathbf{e}_2 = \mathbf{v}_2 - \mathbf{v}_0]을 외적하면 **삼각형 면의 법선 방향**과 **면적**(latexmath:[\frac{1}{2}\|\mathbf{e}_1 \times \mathbf{e}_2\|_2])을 한 번에 얻습니다(2장, 실습 1).
 
-==== 도구 3: 직교 회전 행렬(Rotation Matrix, latexmath:[SO(3)])
+==== 도구 3: 직교 회전 행렬(Rotation Matrix, SO(3))
 
 3D 회전을 나타내는 latexmath:[3 \times 3] 행렬 latexmath:[R]은 길이나 각도를 찌그러뜨리지 않으므로, 역행렬이 곧 전치 행렬(transpose)입니다.
 
@@ -109,7 +109,7 @@ R^\top R = I, \qquad R^{-1} = R^\top, \qquad \det(R) = +1
 
 ==== 도구 4: 동차 좌표(Homogeneous Coordinates)
 
-3D 점 latexmath:[(x, y, z)^\top] 끝에 숫자 `1`을 하나 붙여 4차원 벡터 latexmath:[(x, y, z, 1)^\top]로 표현하면, **회전과 평행이동을 단 하나의 latexmath:[4 \times 4] 행렬 곱셈으로 합칠 수 있습니다.**
+3D 점 latexmath:[(x, y, z)^\top] 끝에 숫자 ``1``을 하나 붙여 4차원 벡터 latexmath:[(x, y, z, 1)^\top]로 표현하면, **회전과 평행이동을 단 하나의 latexmath:[4 \times 4] 행렬 곱셈으로 합칠 수 있습니다.**
 
 [stem]
 ++++
@@ -121,14 +121,14 @@ R^\top R = I, \qquad R^{-1} = R^\top, \qquad \det(R) = +1
 \begin{bmatrix} R\mathbf{X}_w + \mathbf{t} \\ 1 \end{bmatrix}
 ++++
 
-=== 3. PyTorch 3D 텐서 감각 워밍업
+=== PyTorch 3D 텐서 감각 워밍업
 
 3D 비전 코드를 읽고 쓸 때 텐서 차원(shape)을 주석으로 달아 두는 습관은 디버깅 시간을 절반 이하로 줄여 줍니다. 이 책 전체에서 사용하는 표준 텐서 차원 규약은 다음과 같습니다.
 
-* **배치 포인트 클라우드 / 메쉬 정점:** `[B, N, 3]` (`B`: 배치 크기, `N`: 점 개수, `3`: `(x, y, z)`)
-* **배치 회전 행렬 / 카메라 내부 행렬:** `[B, 3, 3]`
-* **배치 평행이동 벡터:** `[B, 3]`
-* **광선 원점과 단위 방향:** `[R, 3]` (`R`: 광선 개수), 광선 위 샘플 점: `[R, S, 3]` (`S`: 광선당 샘플 수)
+* **배치 포인트 클라우드 / 메쉬 정점:** ``[B, N, 3]`` (``B``: 배치 크기, ``N``: 점 개수, ``3``: ``(x, y, z)``)
+* **배치 회전 행렬 / 카메라 내부 행렬:** ``[B, 3, 3]``
+* **배치 평행이동 벡터:** ``[B, 3]``
+* **광선 원점과 단위 방향:** ``[R, 3]`` (``R``: 광선 개수), 광선 위 샘플 점: ``[R, S, 3]`` (``S``: 광선당 샘플 수)
 
 [source,python]
 ----
@@ -155,5 +155,5 @@ print("3D 텐서 워밍업 통과!", pts_c.shape, dist_matrix.shape)
 [TIP]
 .워밍업 완료 체크 (1분 점검)
 ====
-위 스니펫에서 `t.unsqueeze(1)` 대신 `t`를 그대로 더하면 어떤 에러가 나는지, 그리고 `torch.bmm(pts_w, R.transpose(1, 2))` 대신 `torch.einsum("bij,bnj->bni", R, pts_w)`를 써도 완전히 같은 결과가 나오는지 직접 확인해 보십시오. 준비가 끝났다면 이제 <<ch-01-introduction-to-3d-vision, 1장>>으로 출발합시다!
+위 스니펫에서 ``t.unsqueeze(1)`` 대신 ``t``를 그대로 더하면 어떤 에러가 나는지, 그리고 ``torch.bmm(pts_w, R.transpose(1, 2))`` 대신 ``torch.einsum("bij,bnj->bni", R, pts_w)``를 써도 완전히 같은 결과가 나오는지 직접 확인해 보십시오. 준비가 끝났다면 이제 <<ch-01-introduction-to-3d-vision, 1장>>으로 출발합시다!
 ====

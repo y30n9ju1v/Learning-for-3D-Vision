@@ -19,7 +19,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 * 3D 복원 평가 지표(3D IoU, Chamfer Distance, F-Score)의 기하학적 의미와 한계를 정확히 해석할 수 있습니다.
 ====
 
-**학습 가이드:** 이 장은 각 절마다 `[핵심 직관]` latexmath:[\rightarrow] `[심화 수학]` latexmath:[\rightarrow] `[코드 구현]`의 3단계 리듬으로 구성되어 있습니다. 개념 흐름을 빠르게 훑고 싶다면 각 절의 `[핵심 직관]`과 그림·표를 먼저 읽고, 실무 구현이 급하다면 `[코드 구현]`의 텐서 shape 주석을 따라가며 실행해 봅시다. 수식의 엄밀한 유도까지 완전히 내 것으로 만들고 싶다면 `[심화 수학]`의 유도 과정과 수치 예제를 직접 손으로 검산해 보시기 바랍니다.
+**학습 가이드:** 이 장은 각 절마다 ``[핵심 직관]`` latexmath:[\rightarrow] ``[심화 수학]`` latexmath:[\rightarrow] ``[코드 구현]``의 3단계 리듬으로 구성되어 있습니다. 개념 흐름을 빠르게 훑고 싶다면 각 절의 ``[핵심 직관]``과 그림·표를 먼저 읽고, 실무 구현이 급하다면 ``[코드 구현]``의 텐서 shape 주석을 따라가며 실행해 봅시다. 수식의 엄밀한 유도까지 완전히 내 것으로 만들고 싶다면 ``[심화 수학]``의 유도 과정과 수치 예제를 직접 손으로 검산해 보시기 바랍니다.
 
 사진 단 한 장을 보고 그 안에 담긴 의자나 머그컵의 3D 모델을 만들어 내라는 요구는 언뜻 마법처럼 들립니다. 1부에서 배웠듯 핀홀 카메라 투영은 3차원 공간을 2차원 평면으로 납작하게 눌러 버리면서 깊이 정보를 영구히 잃어버리기 때문입니다. 실제로 3D 좌표를 카메라 기준으로 예측할지, 물체 정면(Canonical) 기준으로 예측할지 한 가지 선택만 잘못해도 신경망은 엉뚱한 위치에 뭉개진 형상을 내놓습니다. 이 장에서는 CMU 16-825 강의(L05–L07a)의 흐름을 따라, 단일 이미지로부터 2.5D 깊이·법선 맵을 거쳐 완전한 3D 복셀·포인트·메쉬를 복원하는 핵심 설계 원칙을 차근차근 뜯어봅시다.
 
@@ -33,7 +33,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 ==== 핵심 직관: 왜 사진 한 장으로 3D를 추정할 수 있을까요?
 
-잠시 눈을 한쪽만 감고 책상 위에 놓인 머그컵과 방 안의 의자를 바라봅시다. 양안 시차(Stereo Disparity)가 사라졌는데도 우리는 머그컵이 벽보다 가까이 있고, 의자의 등받이가 바닥에 수직으로 서 있다는 사실을 놀라울 만큼 정확하게 알아차립니다. 기하학적으로는 광선 위의 어느 거리에 물체가 있어도 카메라 센서에 맺히는 2D 투영 이미지는 완전히 같기 때문에, 단일 이미지 3D 복원은 수학적으로 해가 무수히 많은 **불량 설정 문제(Ill-Posed Problem)**입니다.
+잠시 눈을 한쪽만 감고 책상 위에 놓인 머그컵과 방 안의 의자를 바라봅시다. 양안 시차(Stereo Disparity)가 사라졌는데도 우리는 머그컵이 벽보다 가까이 있고, 의자의 등받이가 바닥에 수직으로 서 있다는 사실을 상당할 만큼 정확하게 알아차립니다. 기하학적으로는 광선 위의 어느 거리에 물체가 있어도 카메라 센서에 맺히는 2D 투영 이미지는 완전히 같기 때문에, 단일 이미지 3D 복원은 수학적으로 해가 무수히 많은 **불량 설정 문제(Ill-Posed Problem)**입니다.
 
 초기 컴퓨터 비전의 시발점으로 꼽히는 로렌스 로버츠(Lawrence Roberts, 1963)의 고전 연구에서는 블록으로 이루어진 단순한 장면에 미리 알고 있는 3D 기하 모델(직육면체, 쐐기 등)을 선분 단위로 피팅(Model-based Fitting)하여 이 문제를 풀려 했습니다. 하지만 현실 세계의 의자, 머그컵, 어지러운 실내는 몇 개의 정다면체로 표현할 수 없습니다. 현대 3D 비전은 이 한계를 **데이터 기반 학습(Data-Driven Learning)**으로 돌파합니다. 딥러닝 모델(CNN 또는 Vision Transformer)은 수많은 실내·실외 이미지와 깊이 센서(Kinect, LiDAR) 쌍을 학습하며 원근감, 그림자, 텍스처 기울기, 가림(Occlusion), 그리고 “의자는 보통 바닥에 놓여 있다”는 강력한 통계적 사전 지식(Prior)을 내재화합니다 (Eigen and Fergus 2015; Ranftl et al. 2021).
 
@@ -125,7 +125,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 ==== PyTorch 구현: 스케일 불변 깊이 손실과 표면 법선 코사인 손실
 
-아래 해당 코드 리스팅은 위 식과 위 식을 PyTorch로 구현하고, 예측 깊이에 상수 배율 latexmath:[2.0]을 곱했을 때 latexmath:[\lambda=1.0]에서 손실이 정확히 불변임을 확인하는 실습 코드입니다. 유효 깊이 마스크(`valid_mask`)를 두어 센서가 측정하지 못한 0 깊이 픽셀에서 latexmath:[\log(0)]이 폭발하는 문제를 방지하는 습관이 중요합니다.
+아래 해당 코드 리스팅은 위 식과 위 식을 PyTorch로 구현하고, 예측 깊이에 상수 배율 latexmath:[2.0]을 곱했을 때 latexmath:[\lambda=1.0]에서 손실이 정확히 불변임을 확인하는 실습 코드입니다. 유효 깊이 마스크(``valid_mask``)를 두어 센서가 측정하지 못한 0 깊이 픽셀에서 latexmath:[\log(0)]이 폭발하는 문제를 방지하는 습관이 중요합니다.
 
 [source,python]
 ----
@@ -368,7 +368,7 @@ if __name__ == "__main__":
 
 이제 세 가지 표현을 학습하고 평가하기 위한 핵심 수식을 하나씩 엄밀히 정리해 봅시다.
 
-===== 1. 복셀 이진 교차 엔트로피(BCE)와 3D IoU
+===== 복셀 이진 교차 엔트로피(BCE)와 3D IoU
 
 해상도 latexmath:[R^3]의 복셀 격자에서 각 칸 latexmath:[i \in \{1, \dots, R^3\}]의 예측 점유 확률을 latexmath:[\hat{p}_i \in (0, 1)], 정답 점유 여부를 latexmath:[y_i \in \{0, 1\}]이라 하면 복셀 손실은 다음과 같습니다.
 [stem]
@@ -391,7 +391,7 @@ if __name__ == "__main__":
 \end{equation}
 ++++
 
-===== 2. Chamfer Distance와 Earth Mover’s Distance (EMD)
+===== Chamfer Distance와 Earth Mover’s Distance (EMD)
 
 예측 포인트 클라우드 latexmath:[S_1 \subset \mathbb{R}^3]와 정답 포인트 클라우드 latexmath:[S_2 \subset \mathbb{R}^3] 사이의 **Chamfer Distance(CD)**는 각 집합의 모든 점에서 상대 집합의 가장 가까운 점(최근접 이웃)까지의 제곱 거리 평균을 양방향으로 더한 값입니다 (Fan et al. 2017).
 [stem]
@@ -421,7 +421,7 @@ if __name__ == "__main__":
 
 EMD는 모든 예측 점이 서로 다른 정답 점과 1:1로 짝지어져야 하므로 포인트 밀도 분포까지 균일하게 맞추지만, 정확한 선형 할당 문제(Linear Assignment Problem, 헝가리안 알고리즘)를 푸는 데 latexmath:[O(N^3)]이 소요되어 대규모 배치 학습에서는 Sinkhorn 반복 근사나 auction 알고리즘을 사용합니다.
 
-===== 3. 메쉬 변형 손실: 미분 가능 표면 샘플링과 라플라시안 평활화
+===== 메쉬 변형 손실: 미분 가능 표면 샘플링과 라플라시안 평활화
 
 메쉬 latexmath:[(V, F)]를 학습할 때 정점 latexmath:[V]에만 Chamfer 손실을 걸면 정점 분포가 불균일해져 삼각형 면이 찌그러집니다. 대신 각 삼각형 면 latexmath:[f = (\mathbf{v}_a, \mathbf{v}_b, \mathbf{v}_c)]의 넓이에 비례해 면을 뽑고, 무작위 무게중심 좌표(Barycentric Coordinates)로 표면 위의 점 latexmath:[\mathbf{p}]를 미분 가능하게 샘플링합니다 (Gkioxari et al. 2019; Ravi et al. 2020). 균일 난수 latexmath:[r_1, r_2 \sim \mathcal{U}(0, 1)]에 대해
 [stem]
@@ -465,7 +465,7 @@ EMD는 모든 예측 점이 서로 다른 정답 점과 1:1로 짝지어져야 �
 
 여기서 latexmath:[\|\cdot\|_F]는 프로베니우스 노름(Frobenius Norm), latexmath:[E]는 메쉬의 모든 간선(Edge) 집합, latexmath:[w_{\mathrm{lap}}, w_{\mathrm{edge}} \ge 0]는 정규화 가중치입니다.
 
-===== 4. 3D 복원 평가 지표: F-Score@latexmath:[\tau]
+===== 3D 복원 평가 지표: F-Score@τ
 
 Chamfer Distance는 제곱 거리를 평균 내므로 단 몇 개의 극단적인 이상치(Outlier) 점만 있어도 점수가 크게 왜곡됩니다. 이를 보완하기 위해 실전 벤치마크(예: Mesh R-CNN (Gkioxari et al. 2019))에서는 거리 임계값 latexmath:[\tau > 0]를 기준으로 **F-Score@latexmath:[\tau]**를 함께 보고합니다.
 [stem]
@@ -498,7 +498,7 @@ Chamfer Distance는 제곱 거리를 평균 내므로 단 몇 개의 극단적�
 
 ==== PyTorch 구현: 배치 단위 Chamfer Distance, F-Score 및 메쉬 라플라시안 손실
 
-해당 코드 리스팅은 PyTorch의 `torch.cdist`를 이용해 배치 단위(`[B, N, 3]`) Chamfer Distance와 F-Score@latexmath:[\tau], 그리고 균일 그래프 라플라시안 행렬 latexmath:[L] 기반의 메쉬 평활화 손실을 외부 라이브러리 없이 직접 구현한 실행 가능한 코드입니다.
+해당 코드 리스팅은 PyTorch의 ``torch.cdist``를 이용해 배치 단위(``[B, N, 3]``) Chamfer Distance와 F-Score@latexmath:[\tau], 그리고 균일 그래프 라플라시안 행렬 latexmath:[L] 기반의 메쉬 평활화 손실을 외부 라이브러리 없이 직접 구현한 실행 가능한 코드입니다.
 
 [source,python]
 ----
@@ -584,7 +584,7 @@ if __name__ == "__main__":
 
 단일 시점 3D 복원 모델을 처음 학습할 때 가장 자주 마주치는 세 가지 실패 패턴과 점검 방법을 정리했습니다.
 
-. **깊이 추정 중 `NaN` 폭발:** 신경망의 깊이 출력 헤드에 활성화 함수를 두지 않아 latexmath:[\hat{d}_i \le 0]이 나오면 latexmath:[\log \hat{d}_i]에서 즉시 `NaN`이 발생합니다. 출력단에 `Softplus`나 `exp`를 적용하거나 하한(`clamp(min=1e-4)`)을 두고, 데이터셋의 무효 픽셀(latexmath:[d_i^* = 0])을 반드시 `valid_mask`로 제외하십시오.
+. **깊이 추정 중 ``NaN`` 폭발:** 신경망의 깊이 출력 헤드에 활성화 함수를 두지 않아 latexmath:[\hat{d}_i \le 0]이 나오면 latexmath:[\log \hat{d}_i]에서 즉시 ``NaN``이 발생합니다. 출력단에 ``Softplus``나 ``exp``를 적용하거나 하한(``clamp(min=1e-4)``)을 두고, 데이터셋의 무효 픽셀(latexmath:[d_i^* = 0])을 반드시 ``valid_mask``로 제외하십시오.
 
 . **모든 입력에 똑같은 뭉개진 평균 의자(Mean Shape Collapse) 출력:** 정규 좌표계로 학습하면서 정답 메쉬들의 정렬 방향(예: latexmath:[+Z] 앞 vs latexmath:[-Z] 앞)이 뒤섞여 있거나, 카메라 중심 좌표계에서 위치 오차가 형상 오차를 압도할 때 발생합니다. 배치 첫 샘플의 입력 이미지와 정답 3D 모델을 투영해 2D 실루엣이 정확히 겹치는지 시각화부터 확인하십시오.
 
@@ -608,13 +608,13 @@ if __name__ == "__main__":
 ==== 연습문제
 
 . **(스케일 불변 손실 증명)** 단일 이미지 깊이 추정에서 절대 L2 손실 대신 위 식의 스케일 불변 로그 손실(latexmath:[\lambda=1])을 사용하는 이유를 설명하고, 임의의 양수 latexmath:[s > 0]에 대해 latexmath:[\mathcal{L}_{\mathrm{SI}}(s\hat{d}, d^*; 1) = \mathcal{L}_{\mathrm{SI}}(\hat{d}, d^*; 1)]이 성립함을 직접 대수적으로 증명해 봅시다.\
-    __힌트:__ latexmath:[\tilde{g}_i = g_i + \log s]를 위 식의 분산 형태 latexmath:[\frac{1}{n}\sum_i (g_i - \bar{g})^2]에 대입하면 상수 latexmath:[\log s]가 어떻게 소거되는지 확인해 보세요.
+__힌트:__ latexmath:[\tilde{g}_i = g_i + \log s]를 위 식의 분산 형태 latexmath:[\frac{1}{n}\sum_i (g_i - \bar{g})^2]에 대입하면 상수 latexmath:[\log s]가 어떻게 소거되는지 확인해 보세요.
 
 . **(Chamfer Distance 대 EMD 반례)** 2D 평면 위에 정답 점 4개가 정사각형 꼭짓점 latexmath:[(0,0), (1,0), (0,1), (1,1)]에 놓여 있다고 합시다. 예측 점 4개 중 3개가 latexmath:[(0,0)] 근처에 몰려 있고 1개만 latexmath:[(1,1)]에 놓인 경우와, 4개가 각 꼭짓점에 고르게 놓인 경우의 Chamfer Distance와 EMD를 각각 손으로 계산해 비교하고, 계산 복잡도(latexmath:[O(N^2)] 대 latexmath:[O(N^3)]) 트레이드오프를 정리해 봅시다.\
-    __힌트:__ latexmath:[(0,0)]에 몰린 3개의 예측 점은 모두 latexmath:[(0,0)]으로 최근접 매칭되어 첫 번째 항에 0을 기여하지만, EMD에서는 두 점이 반드시 latexmath:[(1,0)]과 latexmath:[(0,1)]로 이동해야 합니다.
+__힌트:__ latexmath:[(0,0)]에 몰린 3개의 예측 점은 모두 latexmath:[(0,0)]으로 최근접 매칭되어 첫 번째 항에 0을 기여하지만, EMD에서는 두 점이 반드시 latexmath:[(1,0)]과 latexmath:[(0,1)]로 이동해야 합니다.
 
 . **(메쉬 정규화와 위상 제약)** 초기 구(Sphere) 메쉬를 변형해 머그컵을 예측할 때, (a) Chamfer 손실만 쓰고 라플라시안 평활화 항을 빼면 어떤 기하학적 결함이 발생하는지, (b) 반대로 라플라시안 가중치를 너무 크게 주면 어떤 현상이 일어나는지 설명하고, (c) Sphere GCN이 머그컵 손잡이의 구멍을 표현할 수 없는 근본적 이유와 Mesh R-CNN (Gkioxari et al. 2019)이 이를 어떻게 해결하는지 논의해 봅시다.\
-    __힌트:__ 종수(Genus)가 0인 구와 종수가 1인 토러스는 정점 이동(연속 변형)만으로 서로 바꿀 수 없습니다.
+__힌트:__ 종수(Genus)가 0인 구와 종수가 1인 토러스는 정점 이동(연속 변형)만으로 서로 바꿀 수 없습니다.
 === 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
 
 [IMPORTANT]
@@ -628,6 +628,6 @@ if __name__ == "__main__":
 [TIP]
 .10분 집중 드릴 & 직접성 연결 (Drill & Directness)
 ====
-* **병목 드릴:** 두 점군 `P [B, N, 3]`, `Q [B, M, 3]` 사이의 양방향 챔퍼 거리를 `torch.cdist`로 5줄 안에 구현하고, `P == Q`일 때 정확히 `0.0`이 나오며 `P`에 대한 기울기가 유한한지 `assert`로 확인하십시오.
+* **병목 드릴:** 두 점군 ``P [B, N, 3]``, ``Q [B, M, 3]`` 사이의 양방향 챔퍼 거리를 ``torch.cdist``로 5줄 안에 구현하고, ``P == Q``일 때 정확히 ``0.0``이 나오며 ``P``에 대한 기울기가 유한한지 ``assert``로 확인하십시오.
 * **실습 연결:** 복셀 BCE 손실, 포인트 클라우드 Chamfer 손실, 메쉬 라플라시안 손실 피팅과 단일 이미지 디코더 학습은 <<lab-02-single-view-to-3d, 실습 2 (Assignment 2): Single-View to 3D>>에서 직접 구현합니다.
 ====

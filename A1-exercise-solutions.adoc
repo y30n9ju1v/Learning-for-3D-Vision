@@ -72,7 +72,7 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 === 참고문헌 (Bibliography)
 
-* [[ref-Anguelov2005ScapeShape]] Anguelov, Dragomir, Praveen Srinivasan, Daphne Koller, Sebastian Thrun, Jim Rodgers, and James Davis. 2005. “SCAPE: Shape Completion and Animation of People.” __ACM Transactions on Graphics (Proceedings of ACM SIGGRAPH 2005), Vol. 24, No. 3, Pp. 408–416__, ahead of print. <https://doi.org/10.1145/1073204.1073207>.
+* [[ref-Anguelov2005ScapeShape]] Anguelov, Dragomir, Praveen Srinivasan, Daphne Koller, Sebastian Thrun, Jim Rodgers, and James Davis. 2005. “SCAPE: Shape Completion and Animation of People.” __ACM Transactions on Graphics (Proceedings of ACM SIGGRAPH 2005), Vol. 24, No. 3, Pp. 408–416__. <https://doi.org/10.1145/1073204.1073207>.
 
 * [[ref-Armandpour2023ReimagineNegative]] Armandpour, Mohammadreza, Ali Sadeghian, Huangjie Zheng, Amir Sadeghian, and Mingyuan Zhou. 2023. “Re-Imagine the Negative Prompt Algorithm: Transform 2D Diffusion into 3D, Alleviate Janus Problem and Beyond.” __arXiv Preprint__. <https://arxiv.org/abs/2304.04968>.
 
@@ -82,11 +82,11 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Chen2024Survey3d]] Chen, Guikun, and Wenguan Wang. 2024. “A Survey on 3D Gaussian Splatting.” __ACM Computing Surveys, Vol. 58, No. 12, Pp. 1–39__. <https://doi.org/10.1145/3807511>.
 
-* [[ref-Chen2021NeuralMarching]] Chen, Zhiqin, and Hao Zhang. 2021. “Neural Marching Cubes.” __ACM Transactions on Graphics (SIGGRAPH Asia)__, ahead of print. <https://doi.org/10.1145/3478513.3480518>.
+* [[ref-Chen2021NeuralMarching]] Chen, Zhiqin, and Hao Zhang. 2021. “Neural Marching Cubes.” __ACM Transactions on Graphics (SIGGRAPH Asia)__. <https://doi.org/10.1145/3478513.3480518>.
 
 * [[ref-Deng2021VectorNeurons]] Deng, Congyue, Or Litany, Yueqi Duan, Adrien Poulenard, Andrea Tagliasacchi, and Leonidas J. Guibas. 2021. “Vector Neurons: A General Framework for SO(3)-Equivariant Networks.” __Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV), Pp. 12200–12209__. <https://doi.org/10.1109/ICCV48922.2021.01198>.
 
-* [[ref-Duckworth2024SmerfStreamable]] Duckworth, Daniel, Peter Hedman, Christian Reiser, et al. 2024. “SMERF: Streamable Memory Efficient Radiance Fields for Real-Time Large-Scene Exploration.” __ACM Transactions on Graphics (SIGGRAPH 2024)__, ahead of print. <https://doi.org/10.1145/3658193>.
+* [[ref-Duckworth2024SmerfStreamable]] Duckworth, Daniel, Peter Hedman, Christian Reiser, et al. 2024. “SMERF: Streamable Memory Efficient Radiance Fields for Real-Time Large-Scene Exploration.” __ACM Transactions on Graphics (SIGGRAPH 2024)__. <https://doi.org/10.1145/3658193>.
 
 * [[ref-Eigen2015PredictingDepth]] Eigen, David, and Rob Fergus. 2015. “Predicting Depth, Surface Normals and Semantic Labels with a Common Multi-Scale Convolutional Architecture.” __IEEE International Conference on Computer Vision (ICCV)__. <https://doi.org/10.1109/ICCV.2015.304>.
 
@@ -100,7 +100,7 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Gropp2020ImplicitGeometric]] Gropp, Amos, Lior Yariv, Niv Haim, Matan Atzmon, and Yaron Lipman. 2020. “Implicit Geometric Regularization for Learning Shapes.” __International Conference on Machine Learning (ICML 2020)__. <https://arxiv.org/abs/2002.10099>.
 
-* [[ref-Hanocka2019MeshcnnNetwork]] Hanocka, Rana, Amir Hertz, Noa Fish, Raja Giryes, Shachar Fleishman, and Daniel Cohen-Or. 2019. “MeshCNN: A Network with an Edge.” __ACM Transactions on Graphics (TOG)__, ahead of print. <https://doi.org/10.1145/3306346.3322959>.
+* [[ref-Hanocka2019MeshcnnNetwork]] Hanocka, Rana, Amir Hertz, Noa Fish, Raja Giryes, Shachar Fleishman, and Daniel Cohen-Or. 2019. “MeshCNN: A Network with an Edge.” __ACM Transactions on Graphics (TOG)__. <https://doi.org/10.1145/3306346.3322959>.
 
 * [[ref-Hanocka2021IntroductionDeep]] Hanocka, Rana, and Hsueh-Ti Derek Liu. 2021. “An Introduction to Deep Learning on Meshes.” __SIGGRAPH Asia 2021 Courses (SA ’21)__. <https://doi.org/10.1145/3476117.3483439>.
 
@@ -110,13 +110,13 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Kajiya1986RenderingEquation]] Kajiya, James T. 1986. “The Rendering Equation.” __ACM SIGGRAPH Computer Graphics (Proceedings of SIGGRAPH ’86), Vol. 20, No. 4, Pp. 143–150__. <https://doi.org/10.1145/15886.15902>.
 
-* [[ref-Kanazawa2018LearningCategoryspecific]] Kanazawa, Angjoo, Shubham Tulsiani, Alexei A. Efros, and Jitendra Malik. 2018. “Learning Category-Specific Mesh Reconstruction from Image Collections.” __Systems & Engineering Literature__. <https://doi.org/10.1007/978-3-030-01267-0_23>.
+* [[ref-Kanazawa2018LearningCategoryspecific]] Kanazawa, Angjoo, Shubham Tulsiani, Alexei A. Efros, and Jitendra Malik. 2018. “Learning Category-Specific Mesh Reconstruction from Image Collections.” __Proceedings of the European Conference on Computer Vision (ECCV 2018)__. <https://doi.org/10.1007/978-3-030-01267-0_23>.
 
 * [[ref-Kato2020DifferentiableRendering]] Kato, Hiroharu, Deniz Beker, Mihai Morariu, et al. 2020. “Differentiable Rendering: A Survey.” __arXiv Preprint__. <https://arxiv.org/abs/2006.12057>.
 
 * [[ref-Katzir2024NoisefreeScore]] Katzir, Oren, Or Patashnik, Daniel Cohen-Or, and Dani Lischinski. 2024. “Noise-Free Score Distillation.” __ICLR 2024__. <https://arxiv.org/abs/2310.17590>.
 
-* [[ref-Kerbl20233dGaussian]] Kerbl, Bernhard, Georgios Kopanas, Thomas Leimkühler, and George Drettakis. 2023. “3D Gaussian Splatting for Real-Time Radiance Field Rendering.” __ACM Transactions on Graphics (SIGGRAPH 2023), Vol. 42, No. 4__, ahead of print. <https://doi.org/10.1145/3592433>.
+* [[ref-Kerbl20233dGaussian]] Kerbl, Bernhard, Georgios Kopanas, Thomas Leimkühler, and George Drettakis. 2023. “3D Gaussian Splatting for Real-Time Radiance Field Rendering.” __ACM Transactions on Graphics (SIGGRAPH 2023), Vol. 42, No. 4__. <https://doi.org/10.1145/3592433>.
 
 * [[ref-Lang2019PointpillarsFast]] Lang, Alex H., Sourabh Vora, Holger Caesar, Lubing Zhou, Jiong Yang, and Oscar Beijbom. 2019. “PointPillars: Fast Encoders for Object Detection from Point Clouds.” __IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)__. <https://doi.org/10.1109/CVPR.2019.01298>.
 
@@ -132,13 +132,13 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Liu2024SyncdreamerGenerating]] Liu, Yuan, Cheng Lin, Zijiao Zeng, et al. 2024. “SyncDreamer: Generating Multiview-Consistent Images from a Single-View Image.” __International Conference on Learning Representations (ICLR, Spotlight)__. <https://arxiv.org/abs/2309.03453>.
 
-* [[ref-Loper2015SmplSkinned]] Loper, Matthew, Naureen Mahmood, Javier Romero, Gerard Pons-Moll, and Michael J. Black. 2015. “SMPL: A Skinned Multi-Person Linear Model.” __ACM Transactions on Graphics (Proc. SIGGRAPH Asia 2015), Vol. 34, No. 6, Article 248__, ahead of print. <https://doi.org/10.1145/2816795.2818013>.
+* [[ref-Loper2015SmplSkinned]] Loper, Matthew, Naureen Mahmood, Javier Romero, Gerard Pons-Moll, and Michael J. Black. 2015. “SMPL: A Skinned Multi-Person Linear Model.” __ACM Transactions on Graphics (Proc. SIGGRAPH Asia 2015), Vol. 34, No. 6, Article 248__. <https://doi.org/10.1145/2816795.2818013>.
 
 * [[ref-Lorensen1987MarchingCubes]] Lorensen, William E., and Harvey E. Cline. 1987. “Marching Cubes: A High Resolution 3D Surface Construction Algorithm.” __Proceedings of the 14th Annual Conference on Computer Graphics and Interactive Techniques (SIGGRAPH ’87) / ACM SIGGRAPH Computer Graphics, Vol. 21, No. 4, Pp. 163-169__. <https://doi.org/10.1145/37401.37422>.
 
 * [[ref-Masci2015GeodesicConvolutional]] Masci, Jonathan, Davide Boscaini, Michael M. Bronstein, and Pierre Vandergheynst. 2015. “Geodesic Convolutional Neural Networks on Riemannian Manifolds.” __IEEE International Conference on Computer Vision Workshops (ICCVW)__. <https://doi.org/10.1109/ICCVW.2015.112>.
 
-* [[ref-Max1995OpticalModels]] Max, Nelson. 1995. “Optical Models for Direct Volume Rendering.” __IEEE Transactions on Visualization and Computer Graphics, Vol. 1, No. 2, Pp. 99-108__, ahead of print. <https://doi.org/10.1109/2945.468400>.
+* [[ref-Max1995OpticalModels]] Max, Nelson. 1995. “Optical Models for Direct Volume Rendering.” __IEEE Transactions on Visualization and Computer Graphics, Vol. 1, No. 2, Pp. 99-108__. <https://doi.org/10.1109/2945.468400>.
 
 * [[ref-Mescheder2019OccupancyNetworks]] Mescheder, Lars, Michael Oechsle, Michael Niemeyer, Sebastian Nowozin, and Andreas Geiger. 2019. “Occupancy Networks: Learning 3D Reconstruction in Function Space.” __IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)__. <https://doi.org/10.1109/CVPR.2019.00459>.
 
@@ -148,13 +148,13 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Mittal2022AutosdfShape]] Mittal, Paritosh, Yen-Chi Cheng, Maneesh Singh, and Shubham Tulsiani. 2022. “AutoSDF: Shape Priors for 3D Completion, Reconstruction and Generation.” __Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)__. <https://doi.org/10.1109/CVPR52688.2022.00040>.
 
-* [[ref-Mller2022InstantNeural]] Müller, Thomas, Alex Evans, Christoph Schied, and Alexander Keller. 2022. “Instant Neural Graphics Primitives with a Multiresolution Hash Encoding.” __ACM Transactions on Graphics (SIGGRAPH 2022)__, ahead of print. <https://doi.org/10.1145/3528223.3530127>.
+* [[ref-Mller2022InstantNeural]] Müller, Thomas, Alex Evans, Christoph Schied, and Alexander Keller. 2022. “Instant Neural Graphics Primitives with a Multiresolution Hash Encoding.” __ACM Transactions on Graphics (SIGGRAPH 2022)__. <https://doi.org/10.1145/3528223.3530127>.
 
 * [[ref-Newcombe2015DynamicfusionReconstruction]] Newcombe, Richard A., Dieter Fox, and Steven M. Seitz. 2015. “DynamicFusion: Reconstruction and Tracking of Non-Rigid Scenes in Real-Time.” __Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)__. <https://doi.org/10.1109/CVPR.2015.7298631>.
 
 * [[ref-Osher2003LevelSet]] Osher, Stanley, and Ronald Fedkiw. 2003. __Level Set Methods and Dynamic Implicit Surfaces__. Springer (Applied Mathematical Sciences, Vol. 153). <https://doi.org/10.1007/b98879>.
 
-* [[ref-Ovsjanikov2012FunctionalMaps]] Ovsjanikov, Maks, Mirela Ben-Chen, Justin Solomon, Adrian Butscher, and Leonidas Guibas. 2012. “Functional Maps: A Flexible Representation of Maps Between Shapes.” __ACM Transactions on Graphics (TOG), Vol. 31, No. 4, Article 30 (SIGGRAPH 2012)__, ahead of print. <https://doi.org/10.1145/2185520.2185526>.
+* [[ref-Ovsjanikov2012FunctionalMaps]] Ovsjanikov, Maks, Mirela Ben-Chen, Justin Solomon, Adrian Butscher, and Leonidas Guibas. 2012. “Functional Maps: A Flexible Representation of Maps Between Shapes.” __ACM Transactions on Graphics (TOG), Vol. 31, No. 4, Article 30 (SIGGRAPH 2012)__. <https://doi.org/10.1145/2185520.2185526>.
 
 * [[ref-Park2019DeepsdfLearning]] Park, Jeong Joon, Peter R. Florence, Julian Straub, Richard A. Newcombe, and Steven Lovegrove. 2019. “DeepSDF: Learning Continuous Signed Distance Functions for Shape Representation.” __CVPR__. <https://doi.org/10.1109/CVPR.2019.00025>.
 
@@ -182,11 +182,11 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Schnberger2016StructurefrommotionRevisited]] Schönberger, Johannes L., and Jan-Michael Frahm. 2016. “Structure-from-Motion Revisited.” __Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR 2016), Pp. 4104-4113__. <https://doi.org/10.1109/CVPR.2016.445>.
 
-* [[ref-Sharp2022DiffusionnetDiscretization]] Sharp, Nicholas, Souhaib Attaiki, Keenan Crane, and Maks Ovsjanikov. 2022. “DiffusionNet: Discretization Agnostic Learning on Surfaces.” __ACM Transactions on Graphics (TOG)__, ahead of print. <https://doi.org/10.1145/3507905>.
+* [[ref-Sharp2022DiffusionnetDiscretization]] Sharp, Nicholas, Souhaib Attaiki, Keenan Crane, and Maks Ovsjanikov. 2022. “DiffusionNet: Discretization Agnostic Learning on Surfaces.” __ACM Transactions on Graphics (TOG)__. <https://doi.org/10.1145/3507905>.
 
 * [[ref-Shi2024MvdreamMultiview]] Shi, Yichun, Peng Wang, Jianglong Ye, Long Mai, Kejie Li, and Xiao Yang. 2024. “MVDream: Multi-View Diffusion for 3D Generation.” __ICLR 2024__. <https://arxiv.org/abs/2308.16512>.
 
-* [[ref-Snavely2006PhotoTourism]] Snavely, Noah, Steven M. Seitz, and Richard Szeliski. 2006. “Photo Tourism: Exploring Photo Collections in 3D.” __ACM Transactions on Graphics (Proceedings of ACM SIGGRAPH 2006), Vol. 25, No. 3, Pp. 835-846__, ahead of print. <https://doi.org/10.1145/1141911.1141964>.
+* [[ref-Snavely2006PhotoTourism]] Snavely, Noah, Steven M. Seitz, and Richard Szeliski. 2006. “Photo Tourism: Exploring Photo Collections in 3D.” __ACM Transactions on Graphics (Proceedings of ACM SIGGRAPH 2006), Vol. 25, No. 3, Pp. 835-846__. <https://doi.org/10.1145/1141911.1141964>.
 
 * [[ref-Song2016DeepSliding]] Song, Shuran, and Jianxiong Xiao. 2016. “Deep Sliding Shapes for Amodal 3D Object Detection in RGB-d Images.” __Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR), Pp. 808–816__. <https://doi.org/10.1109/CVPR.2016.94>.
 
@@ -196,61 +196,35 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Tang2024DreamgaussianGenerative]] Tang, Jiaxiang, Jiawei Ren, Hang Zhou, Ziwei Liu, and Gang Zeng. 2024. “DreamGaussian: Generative Gaussian Splatting for Efficient 3D Content Creation.” __International Conference on Learning Representations (ICLR, Oral)__. <https://arxiv.org/abs/2309.16653>.
 
-* [[ref-Tulsiani2023Cmu16825]] Tulsiani, Shubham. 2023a. __CMU 16-825: Learning for 3D Vision — Lecture 1: Introduction / Overview__. Carnegie Mellon University, Robotics Institute (Course 16-825). <https://learning3d.github.io/>.
+* [[ref-TulsianiCmu16825]] Tulsiani, Shubham. 2023–2026. __CMU 16-825: Learning for 3D Vision (Course Website, Lecture Slides, and PyTorch3D Assignments)__. Carnegie Mellon University, Robotics Institute. https://learning3d.github.io/[https://learning3d.github.io/].
 
-* [[ref-Tulsiani2023Cmu16825a]] Tulsiani, Shubham. 2023b. __CMU 16-825: Learning for 3D Vision — Lecture 4: Image Formation__. Carnegie Mellon University, Robotics Institute (16-825: Learning for 3D Vision). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani2023Cmu16825b]] Tulsiani, Shubham. 2023c. __CMU 16-825: Learning for 3D Vision — Lecture 6: Single-View 3D: Objects__. Carnegie Mellon University (CMU 16-825 Course Materials). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2023Cmu16825c]] Tulsiani, Shubham. 2023d. __CMU 16-825: Learning for 3D Vision — Point Cloud Processing II (Lecture 21)__. Carnegie Mellon University, Robotics Institute (16-825). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani2024Cmu16825a]] Tulsiani, Shubham. 2024a. __CMU 16-825: Learning for 3D Vision — Lecture 10: Neural Radiance Fields__. Carnegie Mellon University (CMU 16-825). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani2024Cmu16825b]] Tulsiani, Shubham. 2024b. __CMU 16-825: Learning for 3D Vision — Lecture 19: Processing Point Clouds i: Classification and Segmentation__. Carnegie Mellon University (CMU 16-825: Learning for 3D Vision). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani2024Cmu16825]] Tulsiani, Shubham. 2024c. __CMU 16-825: Learning for 3D Vision — Single-View 3D Objects i & II (Lectures 6 & 7a)__. Carnegie Mellon University (CMU 16-825). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani202516825Learning]] Tulsiani, Shubham. 2025a. __16-825: Learning for 3D Vision — Lecture 5: Single-View 3D: Depth__. Carnegie Mellon University, Robotics Institute (Course 16-825). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2025Cmu16825]] Tulsiani, Shubham. 2025b. __CMU 16-825: Learning for 3D Vision — Lecture 13: Relightable 3D Representations__. Carnegie Mellon University (CMU 16-825 Course Website). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2025Cmu16825a]] Tulsiani, Shubham. 2025c. __CMU 16-825: Learning for 3D Vision — Lecture 14: Modeling 3D in Time (Dynamic 3D Representations)__. Carnegie Mellon University, Robotics Institute (Course 16-825: Learning for 3D Vision). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2025Cmu16825b]] Tulsiani, Shubham. 2025d. __CMU 16-825: Learning for 3D Vision — Lecture 22: Mesh Processing (Course Schedule & Materials)__. Carnegie Mellon University (CMU 16-825). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani202616825Learninga]] Tulsiani, Shubham. 2026a. __16-825: Learning for 3D Vision — Image Formation (Course Lecture Schedule & Materials)__. Carnegie Mellon University (CMU 16-825). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani202616825Learningc]] Tulsiani, Shubham. 2026b. __16-825: Learning for 3D Vision — Lecture 12: Differentiable Primitive Rendering (Meshes, Gaussians)__. Carnegie Mellon University (CMU 16-825: Learning for 3D Vision). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani202616825Learning]] Tulsiani, Shubham. 2026c. __16-825: Learning for 3D Vision — Lecture 2 & Lecture 3: 3D Representations i & II__. Carnegie Mellon University, Robotics Institute (Course 16-825). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani202616825Learningb]] Tulsiani, Shubham. 2026d. __16-825: Learning for 3D Vision — Lecture 8: Single-View 3D: Humans and Animals__. Carnegie Mellon University (CMU 16-825). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani2026Cmu16825g]] Tulsiani, Shubham. 2026e. __CMU 16-825 Lecture 15: Multi-View Transformers: View Synthesis__. Carnegie Mellon University, 16-825: Learning for 3D Vision (Fall 2026). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825f]] Tulsiani, Shubham. 2026f. __CMU 16-825 Lecture 16: Multi-View Transformers: Reconstruction__. Carnegie Mellon University, 16-825: Learning for 3D Vision (Fall 2026). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825e]] Tulsiani, Shubham. 2026g. __CMU 16-825: Learning for 3D Vision — Lecture 11: Neural Implicit Rendering__. Carnegie Mellon University (CMU 16-825: Learning for 3D Vision). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825h]] Tulsiani, Shubham. 2026h. __CMU 16-825: Learning for 3D Vision — Lecture 17 (Generative 3D Modeling) & Lecture 18 (Single-View 3D: A Generative Approach / Revisited)__. Carnegie Mellon University (Robotics Institute, CMU 16-825). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825a]] Tulsiani, Shubham. 2026i. __CMU 16-825: Learning for 3D Vision — Lecture 2: Representations for 3D (3D Representations i)__. Carnegie Mellon University, Robotics Institute (Course 16-825). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825i]] Tulsiani, Shubham. 2026j. __CMU 16-825: Learning for 3D Vision — Lecture 22: Mesh Processing__. Carnegie Mellon University (16-825 Course Materials). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825j]] Tulsiani, Shubham. 2026k. __CMU 16-825: Learning for 3D Vision — Lecture 23: Conclusion__. Carnegie Mellon University (CMU 16-825, Fall 2026). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825b]] Tulsiani, Shubham. 2026l. __CMU 16-825: Learning for 3D Vision — Lecture 3: 3D Representations II__. Carnegie Mellon University, Robotics Institute (16-825). <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825d]] Tulsiani, Shubham. 2026m. __CMU 16-825: Learning for 3D Vision — Lecture 9: Volume Rendering__. Carnegie Mellon University (CMU 16-825). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani2026Cmu16825]] Tulsiani, Shubham. 2026n. __CMU 16-825: Learning for 3D Vision (Fall 2026 Lecture Slides & Course Materials)__. Carnegie Mellon University, Robotics Institute. <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825k]] Tulsiani, Shubham. 2026o. __CMU 16-825: Learning for 3D Vision (Fall 2026) Course Website and Lecture Series__. Carnegie Mellon University, School of Computer Science / The Robotics Institute. <https://learning3d.github.io/>.
 
-* [[ref-Tulsiani2026Cmu16825c]] Tulsiani, Shubham. 2026p. __CMU 16-825: Learning for 3D Vision (Lecture 4: Image Formation & Lecture 12: Differentiable Primitive Rendering)__. Carnegie Mellon University (16-825 Course Portal). <https://learning3d.github.io/schedule.html>.
 
-* [[ref-Tulsiani2017MultiviewSupervision]] Tulsiani, Shubham, Tinghui Zhou, Alexei A. Efros, and Jitendra Malik. 2017. “Multi-View Supervision for Single-View Reconstruction via Differentiable Ray Consistency.” __Systems & Engineering Literature__. <https://doi.org/10.1109/CVPR.2017.30>.
+* [[ref-Tulsiani2017MultiviewSupervision]] Tulsiani, Shubham, Tinghui Zhou, Alexei A. Efros, and Jitendra Malik. 2017. “Multi-View Supervision for Single-View Reconstruction via Differentiable Ray Consistency.” __Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR 2017)__. <https://doi.org/10.1109/CVPR.2017.30>.
 
 * [[ref-Wang2025VggtVisual]] Wang, Jianyuan, Minghao Chen, Nikita Karaev, Andrea Vedaldi, Christian Rupprecht, and David Novotny. 2025. “VGGT: Visual Geometry Grounded Transformer.” __Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR 2025, Best Paper Award)__. <https://doi.org/10.1109/CVPR52734.2025.00499>.
 
@@ -262,7 +236,7 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Wang2026PermutationequivariantVisual]] Wang, Yifan, Jianjun Zhou, Haoyi Zhu, et al. 2026. “latexmath:[\pi]³: Permutation-Equivariant Visual Geometry Learning.” __International Conference on Learning Representations (ICLR)__. <https://arxiv.org/abs/2507.13347>.
 
-* [[ref-Wang2019DynamicGraph]] Wang, Yue, Yongbin Sun, Ziwei Liu, Sanjay E. Sarma, Michael M. Bronstein, and Justin M. Solomon. 2019. “Dynamic Graph CNN for Learning on Point Clouds.” __ACM Transactions on Graphics (TOG)__, ahead of print. <https://doi.org/10.1145/3326362>.
+* [[ref-Wang2019DynamicGraph]] Wang, Yue, Yongbin Sun, Ziwei Liu, Sanjay E. Sarma, Michael M. Bronstein, and Justin M. Solomon. 2019. “Dynamic Graph CNN for Learning on Point Clouds.” __ACM Transactions on Graphics (TOG)__. <https://doi.org/10.1145/3326362>.
 
 * [[ref-Wang2023ProlificdreamerHighfidelity]] Wang, Zhengyi, Cheng Lu, Yikai Wang, et al. 2023. “ProlificDreamer: High-Fidelity and Diverse Text-to-3D Generation with Variational Score Distillation.” __NeurIPS 2023__. <https://arxiv.org/abs/2305.16213>.
 
@@ -292,4 +266,4 @@ latexmath:[\alpha_i], latexmath:[T_i], latexmath:[w_i]의 범위와 latexmath:[\
 
 * [[ref-Zhou2019ContinuityRotation]] Zhou, Yi, Connelly Barnes, Jingwan Lu, Jimei Yang, and Hao Li. 2019. “On the Continuity of Rotation Representations in Neural Networks.” __IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)__. <https://doi.org/10.1109/CVPR.2019.00589>.
 
-* [[ref-Zwicker2002EwaSplatting]] Zwicker, Matthias, Hanspeter Pfister, Jeroen van Baar, and Markus Gross. 2002. “EWA Splatting.” __IEEE Transactions on Visualization and Computer Graphics__, ahead of print. <https://doi.org/10.1109/TVCG.2002.1021576>.
+* [[ref-Zwicker2002EwaSplatting]] Zwicker, Matthias, Hanspeter Pfister, Jeroen van Baar, and Markus Gross. 2002. “EWA Splatting.” __IEEE Transactions on Visualization and Computer Graphics__. <https://doi.org/10.1109/TVCG.2002.1021576>.

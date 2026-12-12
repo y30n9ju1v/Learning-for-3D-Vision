@@ -1,0 +1,36 @@
+<style>
+@media print {
+  body {
+    font-family: "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", sans-serif !important;
+    font-size: 10.5pt;
+    line-height: 1.6;
+  }
+  #toc.toc2 {
+    display: none !important;
+  }
+  body.toc2 {
+    padding-left: 0 !important;
+  }
+  pre, code {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    font-size: 8.8pt !important;
+  }
+  table {
+    page-break-inside: auto;
+    font-size: 9pt;
+    table-layout: auto;
+    width: 100%;
+  }
+  tr, .admonitionblock, .imageblock, .listingblock {
+    page-break-inside: avoid;
+  }
+  h1, h2, h3, h4 {
+    page-break-after: avoid;
+  }
+  @page {
+    size: A4;
+    margin: 18mm 16mm 18mm 16mm;
+  }
+}
+</style>

@@ -1,3 +1,8 @@
-numpy>=1.26,<3
-matplotlib>=3.8,<4
-torch>=2.2,<3
+# Core dependencies for CPU drills, mug case study, and pure-PyTorch book listings
+# PyTorch upper bound <=2.4.1 keeps compatibility with official PyTorch3D release matrix
+numpy>=1.24.0,<2.0.0
+matplotlib>=3.8.0,<4.0.0
+torch>=2.1.0,<=2.4.1
+torchvision>=0.16.0,<=0.19.1
+imageio>=2.31.0,<3.0.0
+PyMCubes>=0.1.4,<0.2.0

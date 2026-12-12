@@ -3,21 +3,22 @@ ifndef::stem[:stem: latexmath]
 ifndef::xrefstyle[:xrefstyle: short]
 
 [[lab-04-3dgs-and-sds]]
-== [실습 4] 3D 가우시안 스플래팅(3DGS)과 Score Distillation Sampling(SDS) 구현 (Assignment 4)
+== [실습 4] 3D 가우시안 스플래팅(3DGS)과 Score Distillation Sampling(SDS) 구현 (Assignment 4 — 3DGS·SDS 트랙)
 
 [IMPORTANT]
-.울트라 러닝 실습 목표 (CMU 16-825 Assignment 4 대응)
+.울트라 러닝 실습 목표 및 과제 판본 안내
 ====
-이 실습 장은 <<ch-07-neural-surfaces-and-3dgs, 7장(3DGS)>>과 <<ch-10-generative-3d, 10장(생성형 3D·SDS)>>에서 배운 최신 실시간 렌더링과 2D 확산 증류(Score Distillation)를 직접 구현합니다.
+이 실습 장은 CMU 16-825의 **Assignment 4 (Spring 2025 / 3DGS & Diffusion Guided Optimization 트랙, `learning3d/assignment4`)**를 기준으로 <<ch-07-neural-surfaces-and-3dgs, 7장(3DGS)>>과 <<ch-10-generative-3d, 10장(생성형 3D·SDS)>>의 핵심 알고리즘을 직접 구현합니다.
 
-* **3D 가우시안 스플래팅 래스터화(Task 1):** 3D 가우시안의 공분산 분해(latexmath:[\Sigma = R S S^\top R^\top]), 원근 투영 야코비안(latexmath:[J]), 2D 공분산 투영(latexmath:[\Sigma' = J W \Sigma W^\top J^\top]), 깊이 정렬 알파 블렌딩을 직접 PyTorch로 구현합니다.
+* **2026년 최신 Assignment 4와의 관계:** 2026년 가을 학기 공식 일정의 Assignment 4(`learning3d/assignment4_f26`)는 Multi-View Transformers(mini-LVSM / mini-VGGT) 구현으로 개편되었습니다. 해당 주제의 이론과 다중 시점 트랜스포머 핵심 코드는 <<ch-09-multi-view-synthesis-and-reconstruction, 9장(다중 시점 합성과 복원)>>에서 다루며, 본 실습 장은 입문자가 3DGS와 SDS를 직접 구현해 볼 수 있도록 3DGS·SDS 판본을 보존해 수록합니다.
+* **3D 가우시안 스플래팅 래스터화(Task 1):** 3D 가우시안의 공분산 분해(latexmath:[\Sigma = R S S^\top R^\top]), 원근 투영 야코비안(latexmath:[J]), 카메라 뒤쪽(`z <= near_plane`) 프러스텀 컬링, 2D 공분산 투영(latexmath:[\Sigma' = J W \Sigma W^\top J^\top]), 깊이 정렬 알파 블렌딩을 직접 PyTorch로 구현합니다.
 * **구면 조화 함수(SH)와 다중 시점 3DGS 최적화(Task 2):** 차수 0→3 구면 조화 함수로 시점 의존 색상을 표현하고, 다중 시점 이미지에서 L1 + SSIM 손실로 가우시안 파라미터를 최적화합니다.
 * **Score Distillation Sampling(Task 3):** 사전 학습된 2D Diffusion 모델(Stable Diffusion)의 노이즈 예측 잔차를 이용해 텍스트 프롬프트만으로 3D 형상/이미지를 최적화하고, CFG 가중치와 시점 프롬프트 증강의 효과를 실험합니다.
 ====
 
 === 과제 4-1: 3D 가우시안 공분산 투영과 알파 스플래팅
 
-3D 공간의 각 가우시안 latexmath:[k]는 중심 latexmath:[\boldsymbol{\mu}_k \in \mathbb{R}^3], 단위 사원수 latexmath:\mathbf{q}_k \in \mathbb{R}^4, 로그 스케일 latexmath:[\mathbf{s}_k \in \mathbb{R}^3], 로짓 불투명도 latexmath:[\tilde{\alpha}_k \in \mathbb{R}], 그리고 색상(또는 SH 계수)으로 정의됩니다. 카메라 좌표계에서 3D 공분산을 2D 이미지 평면의 공분산 latexmath:[\Sigma'_{2\times 2}]으로 투영하는 EWA(Elliptical Weighted Average) 스플래팅 공식은 다음과 같습니다.
+3D 공간의 각 가우시안 latexmath:[k]는 중심 latexmath:[\boldsymbol{\mu}_k \in \mathbb{R}^3], 단위 사원수 latexmath:[\mathbf{q}_k \in \mathbb{R}^4], 로그 스케일 latexmath:[\mathbf{s}_k \in \mathbb{R}^3], 로짓 불투명도 latexmath:[\tilde{\alpha}_k \in \mathbb{R}], 그리고 색상(또는 SH 계수)으로 정의됩니다. 카메라 좌표계에서 3D 공분산을 2D 이미지 평면의 공분산 latexmath:[\Sigma'_{2\times 2}]으로 투영하는 EWA(Elliptical Weighted Average) 스플래팅 공식은 다음과 같습니다.
 
 [stem]
 ++++
@@ -29,7 +30,7 @@ J = \begin{bmatrix}
 \Sigma' = J W \Sigma W^\top J^\top + \epsilon I_2
 ++++
 
-여기서 latexmath:[W]는 월드-카메라 회전 행렬이고, latexmath:[\epsilon I_2] (보통 `0.3` 픽셀 분산)는 아주 작은 가우시안이 앨리어싱이나 역행렬 특이점을 일으키지 않도록 막아 주는 저역통과 필터입니다.
+여기서 latexmath:[W]는 월드-카메라 회전 행렬이고, latexmath:[\epsilon I_2] (보통 ``0.3`` 픽셀 분산)는 아주 작은 가우시안이 앨리어싱이나 역행렬 특이점을 일으키지 않도록 막아 주는 저역통과 필터입니다.
 
 [source,python]
 ----
@@ -53,30 +54,36 @@ def project_3d_gaussians_to_2d(
     W_rot: torch.Tensor,        # [3, 3] W2C 회전
     t_vec: torch.Tensor,        # [3]    W2C 이동
     fx: float, fy: float, cx: float, cy: float,
+    near_plane: float = 0.1,
 ):
-    """3D 가우시안을 2D 이미지 중심 [N, 2], 2D 공분산 [N, 2, 2], 깊이 [N]으로 투영."""
-    N = means_w.shape[0]
-    R = quat_to_rotmat(quats)                     # [N, 3, 3]
-    S = torch.diag_embed(torch.exp(log_scales))   # [N, 3, 3]
-    M = R @ S                                     # [N, 3, 3]
-    Sigma_w = M @ M.transpose(-1, -2)             # [N, 3, 3] (양의 정부호 보장)
+    """카메라 앞쪽(z > near_plane) 가우시안만 필터링한 뒤 2D 중심, 2D 공분산, 깊이, 유효 마스크를 반환."""
+    means_c_all = means_w @ W_rot.T + t_vec       # [N, 3]
+    valid = means_c_all[:, 2] > near_plane        # 카메라 뒤쪽·근평면 앞 가우시안 컬링
 
-    means_c = means_w @ W_rot.T + t_vec           # [N, 3]
-    x, y, z = means_c[:, 0], means_c[:, 1], means_c[:, 2].clamp(min=1e-4)
+    means_c = means_c_all[valid]                  # [M, 3]
+    quats_v = quats[valid]                        # [M, 4]
+    log_scales_v = log_scales[valid]              # [M, 3]
+    M = means_c.shape[0]
 
-    means_2d = torch.stack([fx * x / z + cx, fy * y / z + cy], dim=-1)  # [N, 2]
+    R = quat_to_rotmat(quats_v)                   # [M, 3, 3]
+    S = torch.diag_embed(torch.exp(log_scales_v)) # [M, 3, 3]
+    RS = R @ S                                    # [M, 3, 3]
+    Sigma_w = RS @ RS.transpose(-1, -2)           # [M, 3, 3] (양의 정부호 보장)
 
-    # 아핀 투영 야코비안 J: [N, 2, 3]
-    J = torch.zeros(N, 2, 3, device=means_w.device, dtype=means_w.dtype)
+    x, y, z = means_c[:, 0], means_c[:, 1], means_c[:, 2]
+    means_2d = torch.stack([fx * x / z + cx, fy * y / z + cy], dim=-1)  # [M, 2]
+
+    # 아핀 투영 야코비안 J: [M, 2, 3]
+    J = torch.zeros(M, 2, 3, device=means_w.device, dtype=means_w.dtype)
     J[:, 0, 0] = fx / z
     J[:, 0, 2] = -fx * x / (z * z)
     J[:, 1, 1] = fy / z
     J[:, 1, 2] = -fy * y / (z * z)
 
-    JW = J @ W_rot.unsqueeze(0)                   # [N, 2, 3]
-    Sigma_2d = JW @ Sigma_w @ JW.transpose(-1, -2)  # [N, 2, 2]
+    JW = J @ W_rot.unsqueeze(0)                   # [M, 2, 3]
+    Sigma_2d = JW @ Sigma_w @ JW.transpose(-1, -2)  # [M, 2, 2]
     Sigma_2d = Sigma_2d + 0.3 * torch.eye(2, device=means_w.device).unsqueeze(0)
-    return means_2d, Sigma_2d, z
+    return means_2d, Sigma_2d, z, valid
 
 def splat_render_tile(
     means_2d: torch.Tensor,     # [N, 2]
@@ -145,24 +152,24 @@ def sds_loss_surrogate(
 [TIP]
 .10분 집중 병목 드릴 (Drill) & 자동 검증
 ====
-`examples/assignments/verify_all_drills.py --lab 4`를 실행해 다음 세 가지 핵심 불변량을 즉시 확인하십시오.
+``examples/assignments/verify_all_drills.py --lab 4``를 실행해 다음 세 가지 핵심 불변량을 즉시 확인하십시오.
 
-. **공분산 양의 정부호성(PSD) 검증:** 임의의 사원수와 로그 스케일로 만든 모든 `Sigma_w`와 투영된 `Sigma_2d`가 대칭이며 최소 고유값이 `> 0`인지 확인합니다.
-. **스플래팅 가림 순서(Occlusion) 검증:** 같은 픽셀에 투영되는 앞쪽(빨강, `z=2.0`)과 뒤쪽(파랑, `z=4.0`) 불투명 가우시안을 렌더링했을 때 빨강이 우세하게 출력되는지 확인합니다.
-. **SDS 대리 손실 기울기 검증:** `sds_loss_surrogate`에 `.backward()`를 호출했을 때 `latents.grad`가 `weight * (noise_pred - noise) / B`와 수치 오차 `1e-5` 이내로 일치하는지 확인합니다.
+. **공분산 양의 정부호성(PSD) 검증:** 임의의 사원수와 로그 스케일로 만든 모든 ``Sigma_w``와 투영된 ``Sigma_2d``가 대칭이며 최소 고유값이 ``> 0``인지 확인합니다.
+. **스플래팅 가림 순서(Occlusion) 검증:** 같은 픽셀에 투영되는 앞쪽(빨강, ``z=2.0``)과 뒤쪽(파랑, ``z=4.0``) 불투명 가우시안을 렌더링했을 때 빨강이 우세하게 출력되는지 확인합니다.
+. **SDS 대리 손실 기울기 검증:** ``sds_loss_surrogate``에 ``.backward()``를 호출했을 때 ``latents.grad``가 ``weight * (noise_pred - noise) / B``와 수치 오차 ``1e-5`` 이내로 일치하는지 확인합니다.
 ====
 
 [WARNING]
 .실패 사례 즉각 진단표
 ====
-* **3DGS 렌더링이 깨지거나 `NaN`이 발생함:** 카메라 뒤쪽(`z <= 0`) 가우시안을 필터링하지 않았거나, `Sigma_2d`에 저역통과 항 `0.3 * I`를 더하지 않아 역행렬이 폭발했을 가능성이 높습니다.
-* **SDS 생성 3D 객체가 모든 면에 얼굴이 달림(Janus Problem):** 카메라 방위각(`azim`)에 따라 프롬프트에 `", front view"`, `", side view"`, `", back view"`, `", overhead view"`를 덧붙이는 **시점 의존 프롬프트 증강(View-Dependent Prompting)**을 반드시 적용하십시오.
-* **SDS 색상이 지나치게 쨍하고 타버림:** CFG(Classifier-Free Guidance) 가중치 `guidance_scale`이 과도합니다(`100` 대신 `20 ~ 50`으로 낮추거나, 네거티브 프롬프트를 추가해 비교하십시오).
+* **3DGS 렌더링이 깨지거나 ``NaN``이 발생함:** 카메라 뒤쪽(``z <= 0``) 가우시안을 필터링하지 않았거나, ``Sigma_2d``에 저역통과 항 ``0.3 * I``를 더하지 않아 역행렬이 폭발했을 가능성이 높습니다.
+* **SDS 생성 3D 객체가 모든 면에 얼굴이 달림(Janus Problem):** 카메라 방위각(``azim``)에 따라 프롬프트에 ``", front view"``, ``", side view"``, ``", back view"``, ``", overhead view"``를 덧붙이는 **시점 의존 프롬프트 증강(View-Dependent Prompting)**을 반드시 적용하십시오.
+* **SDS 색상이 지나치게 쨍하고 타버림:** CFG(Classifier-Free Guidance) 가중치 ``guidance_scale``이 과도합니다(``100`` 대신 ``20 ~ 50``으로 낮추거나, 네거티브 프롬프트를 추가해 비교하십시오).
 ====
 
 [NOTE]
 .확장 실험 과제 (Experimentation)
 ====
 * **실험 A (등방성 vs. 이방성 3DGS):** 스케일을 스칼라 1개(구형 가우시안)로 제한한 모델과 3축 스케일 + 사원수 회전(타원체 가우시안)을 허용한 모델의 PSNR 및 엣지 선명도를 비교해 보십시오.
-* **실험 B (CFG & 타임스텝 스케줄링):** SDS에서 타임스텝 latexmath:[t]를 전체 구간 `[0.02, 0.98]`에서 뽑을 때와 학습 후반부에 낮은 노이즈 구간 `[0.02, 0.50]`으로 어닐링(annealing)할 때 디테일 차이를 비교하십시오.
+* **실험 B (CFG & 타임스텝 스케줄링):** SDS에서 타임스텝 latexmath:[t]를 전체 구간 ``[0.02, 0.98]``에서 뽑을 때와 학습 후반부에 낮은 노이즈 구간 ``[0.02, 0.50]``으로 어닐링(annealing)할 때 디테일 차이를 비교하십시오.
 ====

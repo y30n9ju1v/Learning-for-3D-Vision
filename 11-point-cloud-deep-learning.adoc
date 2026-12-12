@@ -28,7 +28,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 * **[심화 수학]** 트랙은 대칭 함수의 보편 근사 정리, 핵심 점(Critical Points) 해석, 역거리 가중 보간, 동적 그래프 엣지 합성곱, 벡터 어텐션, 3D 절두체(Frustum) 투영 수식을 기호 하나 빠짐없이 전개합니다.
 
-* **[코드 구현]** 트랙은 우리의 통합 실습 대상인 **회전하는 의자·머그컵**과 **실내 장면** 포인트 클라우드를 동일한 PyTorch 텐서 규약(`[B, N, 3]` 및 `[B, C, N]`) 위에서 처리하며, 순열 불변성 검증부터 FPS·EdgeConv·절두체 필터링까지 직접 실행해 봅니다.
+* **[코드 구현]** 트랙은 우리의 통합 실습 대상인 **회전하는 의자·머그컵**과 **실내 장면** 포인트 클라우드를 동일한 PyTorch 텐서 규약(``[B, N, 3]`` 및 ``[B, C, N]``) 위에서 처리하며, 순열 불변성 검증부터 FPS·EdgeConv·절두체 필터링까지 직접 실행해 봅니다.
 ====
 
 앞 장들에서 어렵게 3D 포인트 클라우드를 복원했거나, 자율주행 라이다(LiDAR)나 실내 RGB-D 센서로 수만 개의 3D 점을 얻었다고 해 봅시다. 이제 화면 속 점 구름을 바라보며 다음과 같은 질문을 던질 차례입니다. “이 점 구름은 우리가 계속 다뤄 온 의자인가, 머그컵인가?”, “수천 개의 점 가운데 어느 점들이 의자 등받이이고 어느 점들이 다리인가?”, “실내 장면 전체에서 의자가 정확히 어디에 어떤 방향으로 놓여 있는가?”
@@ -55,7 +55,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 만약 입문자 입장에서 가장 단순한 아이디어를 떠올려, latexmath:[N \times 3] 행렬을 길이 latexmath:[3N]짜리 1차원 벡터로 길게 펼쳐서 일반 다층 퍼셉트론(MLP)에 넣으면 어떻게 될까요? 배열 순서를 살짝만 섞어도 입력 벡터의 성분이 완전히 뒤바뀌어 전혀 엉뚱한 가중치와 곱해집니다. latexmath:[N]개의 점을 나열하는 순서는 latexmath:[N!]가지나 되므로, 데이터 증강만으로 모든 순열을 외우게 하는 것은 불가능에 가깝습니다.
 
-그렇다면 반대로, 각 점 latexmath:[\mathbf{x}_i \in \mathbb{R}^3]에 __똑같은__ MLP latexmath:[h(\cdot)]를 독립적으로 적용해 각 점의 범주를 예측하면 어떨까요? 순서를 섞어도 출력이 똑같이 따라 섞이므로 순열 문제는 해결되는 것처럼 보입니다. 하지만 치명적인 결함이 있습니다. 점 latexmath:[\mathbf{x}_i]가 자기 자신의 latexmath:[(x, y, z)] 좌표만 보고 다른 점들의 존재를 전혀 알지 못한다는 뜻입니다. 예를 들어 좌표 latexmath:[(0, 0, 0.4)]에 놓인 한 점만 떼어 놓고 보면, 이 점이 의자 좌판의 일부인지 머그컵 바닥인지 도무지 알 수 없습니다. **순서에 휘둘리지 않으면서도 모든 점이 서로의 문맥(context)을 공유하는 구조**가 반드시 필요합니다.
+그렇다면 반대로, 각 점 latexmath:[\mathbf{x}_i \in \mathbb{R}^3]에 __똑같은__ MLP latexmath:[h(\cdot)]를 독립적으로 적용해 각 점의 범주를 예측하면 어떨까요? 순서를 섞어도 출력이 똑같이 따라 섞이므로 순열 문제는 해결되는 것처럼 보입니다. 하지만 심각한 결함이 있습니다. 점 latexmath:[\mathbf{x}_i]가 자기 자신의 latexmath:[(x, y, z)] 좌표만 보고 다른 점들의 존재를 전혀 알지 못한다는 뜻입니다. 예를 들어 좌표 latexmath:[(0, 0, 0.4)]에 놓인 한 점만 떼어 놓고 보면, 이 점이 의자 좌판의 일부인지 머그컵 바닥인지 도무지 알 수 없습니다. **순서에 휘둘리지 않으면서도 모든 점이 서로의 문맥(context)을 공유하는 구조**가 반드시 필요합니다.
 
 ==== 수학적 원리: 대칭 함수, 보편 근사 정리, 그리고 T-Net
 
@@ -84,7 +84,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 각 기호의 의미는 다음과 같습니다.
 
-* latexmath:[h: \mathbb{R}^3 \to \mathbb{R}^K]는 모든 점에 __가중치를 공유하여__ 독립적으로 적용되는 점별 MLP(구현상 커널 크기 1인 `Conv1d`)입니다. 통상 latexmath:[K = 1{,}024] 차원의 고차원 특징으로 각 점을 끌어올립니다.
+* latexmath:[h: \mathbb{R}^3 \to \mathbb{R}^K]는 모든 점에 __가중치를 공유하여__ 독립적으로 적용되는 점별 MLP(구현상 커널 크기 1인 ``Conv1d``)입니다. 통상 latexmath:[K = 1{,}024] 차원의 고차원 특징으로 각 점을 끌어올립니다.
 
 * latexmath:[\operatorname*{MAX}_{i=1,\dots,N}]는 채널(특징 차원) latexmath:[k \in \{1, \dots, K\}]마다 latexmath:[N]개 점 중 최댓값 하나를 고르는 원소별 최대 풀링(element-wise max pooling)입니다. 덧셈이나 평균과 마찬가지로 최댓값 연산은 입력 순서에 완전히 무관합니다.
 
@@ -92,7 +92,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 단순해 보이는 위 식이 과연 복잡한 3D 형상 함수를 충분히 표현할 수 있을까요? PointNet 논문 (Qi, Su, et al. 2017)의 **보편 근사 정리(Universal Approximation Theorem)**는 하우스도르프 거리(Hausdorff distance)에 대해 연속인 임의의 집합 함수 latexmath:[f]와 임의의 오차 허용치 latexmath:[\epsilon > 0]에 대해, 충분히 큰 병목 차원 latexmath:[K]와 연속 함수 latexmath:[h, \gamma]가 존재하여 latexmath:[|f(S) - \gamma(\operatorname*{MAX}_{\mathbf{x}_i \in S} h(\mathbf{x}_i))| < \epsilon]을 만족함을 증명합니다. 단, 이 정리는 latexmath:[K]가 충분히 커야 한다는 점근적 보장이므로, 실제 유한 차원 latexmath:[K=1{,}024]에서는 세밀한 지역 기하를 얼마나 효율적으로 압축하는지가 관건이 됩니다.
 
-또한 위 식의 Max Pooling은 매우 흥미로운 기하학적 성질을 낳습니다. 채널 latexmath:[k]의 최댓값을 달성하는 점은 latexmath:[N]개 중 단 하나(동점 제외)이므로, 전체 latexmath:[K]개 채널의 최댓값에 실제로 기여하는 점들의 부분집합인 **핵심 점 집합(Critical Point Set)** latexmath:[C_S \subseteq S]의 크기는 많아야 latexmath:[|C_S| \le K]입니다. 어떤 새로운 집합 latexmath:[T]가 핵심 점들을 포함하면서 상한 형상(upper-bound shape) latexmath:[N_S] 안에 머문다면(latexmath:[C_S \subseteq T \subseteq N_S]), 전역 특징 latexmath:[\mathbf{g}]는 __단 한 비트도 변하지 않습니다__. 즉, 의자의 윤곽과 모서리를 이루는 핵심 점들만 살아남아도, 내부 평면의 점들이 일부 누락되거나 경미한 노이즈 점이 추가될 때 PointNet이 놀라울 만큼 강인한 이유를 수학적으로 설명해 줍니다.
+또한 위 식의 Max Pooling은 매우 흥미로운 기하학적 성질을 낳습니다. 채널 latexmath:[k]의 최댓값을 달성하는 점은 latexmath:[N]개 중 단 하나(동점 제외)이므로, 전체 latexmath:[K]개 채널의 최댓값에 실제로 기여하는 점들의 부분집합인 **핵심 점 집합(Critical Point Set)** latexmath:[C_S \subseteq S]의 크기는 많아야 latexmath:[|C_S| \le K]입니다. 어떤 새로운 집합 latexmath:[T]가 핵심 점들을 포함하면서 상한 형상(upper-bound shape) latexmath:[N_S] 안에 머문다면(latexmath:[C_S \subseteq T \subseteq N_S]), 전역 특징 latexmath:[\mathbf{g}]는 __단 한 비트도 변하지 않습니다__. 즉, 의자의 윤곽과 모서리를 이루는 핵심 점들만 살아남아도, 내부 평면의 점들이 일부 누락되거나 경미한 노이즈 점이 추가될 때 PointNet이 상당할 만큼 강인한 이유를 수학적으로 설명해 줍니다.
 
 ===== 분할(Segmentation)을 위한 전역–지역 특징 결합.
 
@@ -130,7 +130,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 ==== PyTorch 구현: PointNet 분류·분할 네트워크와 순열 대칭성 검증
 
-이제 우리의 통합 실습 대상인 의자/머그컵 포인트 클라우드(`[B, N, 3]`)를 입력받아 분류와 분할을 모두 수행하는 PointNet을 PyTorch로 구현해 봅시다. 코드의 마지막 부분에서는 입력 점들의 순서를 무작위로 섞었을 때 분류 로짓이 완전히 동일하고(불변성), 분할 로짓이 정확히 같은 순열로 재배열됨(등변성)을 `assert`로 직접 검증합니다.
+이제 우리의 통합 실습 대상인 의자/머그컵 포인트 클라우드(``[B, N, 3]``)를 입력받아 분류와 분할을 모두 수행하는 PointNet을 PyTorch로 구현해 봅시다. 코드의 마지막 부분에서는 입력 점들의 순서를 무작위로 섞었을 때 분류 로짓이 완전히 동일하고(불변성), 분할 로짓이 정확히 같은 순열로 재배열됨(등변성)을 ``assert``로 직접 검증합니다.
 
 [source,python]
 ----
@@ -254,7 +254,7 @@ PointNet은 각 점을 독립적으로 고차원 특징으로 바꾼 뒤 __단 �
 
 . **PointNet++** (Qi, Yi, et al. 2017): 3D 유클리드 공간에서 대표 중심점을 골라 작은 구(ball) 단위로 이웃을 묶고, 각 구 안에서 미니 PointNet을 반복 적용해 CNN의 수용장(receptive field)처럼 계층적으로 특징을 추상화합니다.
 
-. **DGCNN** (Wang et al. 2019): 처음의 3D 좌표 이웃에만 머무르지 않고, 신경망의 __매 층마다 현재 특징 공간에서 latexmath:[k]-NN 그래프를 동적으로 다시 연결__하여 엣지 단위 메시지 패싱(EdgeConv)을 수행합니다. 덕분에 공간상 멀리 떨어져 있더라도 의미가 비슷한 부위(예: 의자의 네 다리, 비행기의 양쪽 날개)가 깊은 층에서 서로 이웃이 되어 정보를 주고받습니다.
+. **DGCNN** (Wang et al. 2019): 처음의 3D 좌표 이웃에만 머무르지 않고, 신경망의 __매 층마다 현재 특징 공간에서 latexmath:[k]-NN 그래프를 동적으로 다시 연결__하여 엣지 단위 메쉬지 패싱(EdgeConv)을 수행합니다. 덕분에 공간상 멀리 떨어져 있더라도 의미가 비슷한 부위(예: 의자의 네 다리, 비행기의 양쪽 날개)가 깊은 층에서 서로 이웃이 되어 정보를 주고받습니다.
 
 . **Point Transformer** (Zhao et al. 2021): 국소 이웃 점들 사이에 두 점의 상대 3D 위치 차이를 반영한 **벡터 셀프 어텐션(Vector Self-Attention)**을 적용해, 이웃마다 그리고 특징 채널마다 가중치를 세밀하게 조절합니다.
 
@@ -269,7 +269,7 @@ PointNet에서 PointNet++(FPS·Ball Query 기반 Set Abstraction)와 DGCNN(특�
 
 ==== 수학적 원리: Set Abstraction, EdgeConv, 그리고 벡터 어텐션
 
-===== 1. PointNet++의 Set Abstraction과 Feature Propagation.
+===== PointNet++의 Set Abstraction과 Feature Propagation.
 
 PointNet++ (Qi, Yi, et al. 2017)의 핵심 빌딩 블록인 **Set Abstraction(SA)** 계층은 입력 점 집합 latexmath:[\{(\mathbf{p}_i, \mathbf{f}_i)\}_{i=1}^N] (latexmath:[\mathbf{p}_i \in \mathbb{R}^3]은 3D 좌표, latexmath:[\mathbf{f}_i \in \mathbb{R}^C]는 점 특징)을 받아 더 적은 수의 대표 점 latexmath:[N']과 더 풍부한 특징 차원 latexmath:[C']를 출력하며, 다음 세 단계로 동작합니다.
 
@@ -281,7 +281,7 @@ PointNet++ (Qi, Yi, et al. 2017)의 핵심 빌딩 블록인 **Set Abstraction(SA
     \end{equation}
 ++++
 
-    무작위 샘플링은 점이 몰려 있는 평면 영역에 중심점이 편중되지만, FPS는 의자 다리 끝이나 머그컵 손잡이 같은 희소한 부위까지 전체 3D 표면을 균일하게 덮어 줍니다.
+무작위 샘플링은 점이 몰려 있는 평면 영역에 중심점이 편중되지만, FPS는 의자 다리 끝이나 머그컵 손잡이 같은 희소한 부위까지 전체 3D 표면을 균일하게 덮어 줍니다.
 
 . **그룹핑 계층(Ball Query)**: 각 중심점 latexmath:[\mathbf{p}_{c}] 주변의 고정 반경 latexmath:[r] 이내에 있는 점들 중 최대 latexmath:[K]개를 모아 지역 이웃 latexmath:[\mathcal{N}_r(\mathbf{p}_c) = \{j : \|\mathbf{p}_j - \mathbf{p}_c\|_2 \le r\}]을 구성합니다. 고정 개수 latexmath:[k]-NN과 달리 Ball Query는 **물리적 공간 스케일(반경 latexmath:[r])을 일정하게 보장**하므로, 지역 특징이 물체의 실제 크기 변화에 덜 흔들립니다.
 
@@ -303,7 +303,7 @@ PointNet++ (Qi, Yi, et al. 2017)의 핵심 빌딩 블록인 **Set Abstraction(SA
 
 여기서 latexmath:[\varepsilon > 0](예: latexmath:[10^{-8}])은 latexmath:[\mathbf{p} = \mathbf{p}_j]일 때 0으로 나누는 오류를 막는 수치 안정화 상수입니다. 보간된 특징은 스킵 연결(skip connection)로 넘어온 하위 계층 특징과 연결된 뒤 단위 PointNet(latexmath:[1\times 1] Conv)을 통과합니다.
 
-===== 2. DGCNN의 동적 그래프와 EdgeConv.
+===== DGCNN의 동적 그래프와 EdgeConv.
 
 **DGCNN(Dynamic Graph CNN)** (Wang et al. 2019)은 점 구름을 고정된 3D 좌표 그래프로만 보지 않고, 층 latexmath:[l]의 점 특징 latexmath:[\{\mathbf{x}_1^{(l)}, \dots, \mathbf{x}_N^{(l)}\} \subset \mathbb{R}^{C^{(l)}}]에 대해 매 층마다 특징 공간 유클리드 거리 latexmath:[\|\mathbf{x}_j^{(l)} - \mathbf{x}_i^{(l)}\|_2] 기준으로 latexmath:[k]-NN 방향 그래프 latexmath:[\mathcal{G}^{(l)} = (\mathcal{V}, \mathcal{E}^{(l)})]를 새로 만듭니다. 그리고 각 엣지 latexmath:[(i, j) \in \mathcal{E}^{(l)}]의 특징을 다음과 같이 계산하고 집계합니다.
 [stem]
@@ -315,7 +315,7 @@ PointNet++ (Qi, Yi, et al. 2017)의 핵심 빌딩 블록인 **Set Abstraction(SA
 
 위 식에서 latexmath:[\mathbf{x}_i^{(l)}]은 중심 점의 전역 위치·의미 정보를, latexmath:[\mathbf{x}_j^{(l)} - \mathbf{x}_i^{(l)}]은 이웃과의 국소 기하 차이(방향과 변화율)를 담습니다. 만약 latexmath:[\mathbf{x}_j - \mathbf{x}_i]만 쓰면 평행이동 불변성은 완벽하지만 전역 위치 맥락을 잃고, 반대로 latexmath:[\mathbf{x}_i]만 쓰면 PointNet과 같아져 지역 기하를 잃습니다. 두 항을 나란히 연결한 비대칭 엣지 함수 덕분에 EdgeConv는 전역 형상과 국소 기하를 동시에 포착합니다.
 
-===== 3. Point Transformer의 지역 벡터 어텐션.
+===== Point Transformer의 지역 벡터 어텐션.
 
 트랜스포머의 전역 셀프 어텐션은 점 개수 latexmath:[N]에 대해 latexmath:[O(N^2)] 메모리를 쓰므로 latexmath:[N=10{,}000] 이상의 3D 장면에는 적용하기 어렵습니다. **Point Transformer** (Zhao et al. 2021)는 각 점 latexmath:[i]의 latexmath:[k]-NN 지역 이웃 latexmath:[\mathcal{X}(i)] 안에서만 어텐션을 계산하되, 스칼라 내적 대신 **벡터 어텐션(Vector Attention)**과 학습 가능한 상대 위치 인코딩 latexmath:[\boldsymbol{\delta}_{ij} = \theta(\mathbf{p}_i - \mathbf{p}_j)]를 결합합니다.
 [stem]
@@ -354,9 +354,9 @@ PointNet++ (Qi, Yi, et al. 2017)의 핵심 빌딩 블록인 **Set Abstraction(SA
 | Point Trans. (Zhao et al. 2021) | 3D latexmath:[k]-NN | 벡터 어텐션 | 우수 (위치 인코딩) | 높은 분할 정확도 / 메모리 사용 큼
 |===
 
-==== PyTorch 구현: Farthest Point Sampling(FPS), latexmath:[k]-NN, 그리고 EdgeConv
+==== PyTorch 구현: Farthest Point Sampling(FPS), k-NN, 그리고 EdgeConv
 
-이제 PointNet++의 핵심인 Farthest Point Sampling(FPS)과 DGCNN의 핵심인 동적 latexmath:[k]-NN 기반 `EdgeConv` 블록을 외부 CUDA 확장 없이 순수 PyTorch 텐서 연산만으로 구현해 봅시다.
+이제 PointNet++의 핵심인 Farthest Point Sampling(FPS)과 DGCNN의 핵심인 동적 latexmath:[k]-NN 기반 ``EdgeConv`` 블록을 외부 CUDA 확장 없이 순수 PyTorch 텐서 연산만으로 구현해 봅시다.
 
 [source,python]
 ----
@@ -498,7 +498,7 @@ Frustum PointNets (Qi et al. 2018)는 이 절두체 점 집합을 다음 **3단�
     \end{equation}
 ++++
 
-    여기서 latexmath:[(c_x, c_y, c_z)]는 3D 중심, latexmath:[(l, w, h)]는 길이·너비·높이, latexmath:[\theta]는 바닥면 기준 요(yaw) 회전각입니다. 방향각 latexmath:[\theta]와 크기 latexmath:[(l, w, h)]는 단순 L2 회귀 대신 **구간 분류 + 잔차 회귀(hybrid classification-regression)** 방식으로 학습해, latexmath:[0^\circ]와 latexmath:[360^\circ]의 불연속성 문제를 피하고 수렴 안정성을 높입니다.
+여기서 latexmath:[(c_x, c_y, c_z)]는 3D 중심, latexmath:[(l, w, h)]는 길이·너비·높이, latexmath:[\theta]는 바닥면 기준 요(yaw) 회전각입니다. 방향각 latexmath:[\theta]와 크기 latexmath:[(l, w, h)]는 단순 L2 회귀 대신 **구간 분류 + 잔차 회귀(hybrid classification-regression)** 방식으로 학습해, latexmath:[0^\circ]와 latexmath:[360^\circ]의 불연속성 문제를 피하고 수렴 안정성을 높입니다.
 
 ===== 순수 포인트 클라우드 기반 3D 탐지로의 확장: VoteNet과 PointPillars.
 
@@ -606,7 +606,7 @@ if __name__ == "__main__":
 
 . **카메라 뒷면 점(latexmath:[Z \le 0]) 필터링 누락**: Frustum PointNets처럼 3D 점을 2D 이미지로 투영할 때 latexmath:[Z \le 0] 조건을 빠뜨리면, 카메라 뒤쪽에 있는 점들이 음수 나눗셈으로 이미지 상에 거꾸로 투영되어 엉뚱한 절두체에 섞여 들어갑니다.
 
-. **BatchNorm 평가 모드와 순열 검증**: PointNet의 순열 불변성을 테스트할 때 `model.eval()`을 호출하지 않거나 배치 크기를 1로 두면, 배치 통계 업데이트나 부동소수점 누적 오차로 인해 테스트가 실패할 수 있습니다.
+. **BatchNorm 평가 모드와 순열 검증**: PointNet의 순열 불변성을 테스트할 때 ``model.eval()``을 호출하지 않거나 배치 크기를 1로 두면, 배치 통계 업데이트나 부동소수점 누적 오차로 인해 테스트가 실패할 수 있습니다.
 ====
 
 === 핵심 요약 및 연습문제
@@ -627,7 +627,7 @@ if __name__ == "__main__":
 
 . **(3D 객체 탐지 파이프라인)** 자율주행 라이다 포인트 클라우드에서 3D CNN 슬라이딩 윈도우(Deep Sliding Shapes)가 비효율적인 이유를 2D 이미지의 밀집도와 3D 포인트의 희소성 관점에서 설명하고, Frustum PointNets가 2D 탐지기와 3D 포인트 분할을 어떻게 결합해 이 문제를 풀었는지 3단계로 정리해 봅시다. __힌트: 위 식–위 수식의 절두체 투영, 전경 마스크 세그멘테이션, T-Net 중심 잔차 보정의 역할을 연결해 보세요.__
 
-. **(코드 확장 실습)** 해당 코드 리스팅의 `EdgeConv` 블록 두 개를 직렬로 연결해 2층 DGCNN 인코더를 구성하고, 첫 번째 층(latexmath:[\mathbb{R}^3])과 두 번째 층(latexmath:[\mathbb{R}^{64}])에서 특정 점(예: 의자 앞다리 끝점)의 latexmath:[k]-NN 이웃이 어떻게 달라지는지 관찰해 봅시다. __힌트: 1층에서는 물리적으로 인접한 같은 다리의 점들이 선택되지만, 2층에서는 특징 유사도가 높은 다른 다리의 점들이 이웃으로 선택될 수 있습니다.__
+. **(코드 확장 실습)** 해당 코드 리스팅의 ``EdgeConv`` 블록 두 개를 직렬로 연결해 2층 DGCNN 인코더를 구성하고, 첫 번째 층(latexmath:[\mathbb{R}^3])과 두 번째 층(latexmath:[\mathbb{R}^{64}])에서 특정 점(예: 의자 앞다리 끝점)의 latexmath:[k]-NN 이웃이 어떻게 달라지는지 관찰해 봅시다. __힌트: 1층에서는 물리적으로 인접한 같은 다리의 점들이 선택되지만, 2층에서는 특징 유사도가 높은 다른 다리의 점들이 이웃으로 선택될 수 있습니다.__
 === 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
 
 [IMPORTANT]
@@ -641,6 +641,6 @@ if __name__ == "__main__":
 [TIP]
 .10분 집중 드릴 & 직접성 연결 (Drill & Directness)
 ====
-* **병목 드릴:** 1,024개 점군 `x [B, 1024, 3]`에 무작위 순열 인덱스 `perm = torch.randperm(1024)`를 적용했을 때, 본인이 구현한 PointNet 분류 로짓의 최대 절댓값 차이 `max(|f(x) - f(x[:, perm])|)`가 `1e-5` 미만인지 테스트하십시오.
+* **병목 드릴:** 1,024개 점군 ``x [B, 1024, 3]``에 무작위 순열 인덱스 ``perm = torch.randperm(1024)``를 적용했을 때, 본인이 구현한 PointNet 분류 로짓의 최대 절댓값 차이 ``max(|f(x) - f(x[:, perm])|)``가 ``1e-5`` 미만인지 테스트하십시오.
 * **실습 연결:** 지금 바로 <<lab-05-point-cloud-learning, 실습 5 (Assignment 5): PointNet 분류·분할 및 강건성 실험>>으로 이동해 분류/부품 분할 네트워크와 회전·점 수 감소 강건성 분석을 완주하십시오!
 ====

@@ -1,0 +1,11 @@
+# Optional PyTorch3D environment for CMU 16-825 Assignment 1-5 full rendering labs
+# Install requirements.txt first, then install PyTorch3D matching your PyTorch (2.1.0-2.4.1) & CUDA version.
+# Official installation matrix: https://github.com/facebookresearch/pytorch3d/blob/main/INSTALL.md
+#
+# Example (Linux CUDA / Google Colab):
+#   pip install -r requirements.txt
+#   pip install "git+https://github.com/facebookresearch/pytorch3d.git@stable"
+-r requirements.txt
+fvcore>=0.1.5
+iopath>=0.1.10
+tqdm>=4.66.0

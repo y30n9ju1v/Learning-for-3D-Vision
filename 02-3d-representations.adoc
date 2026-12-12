@@ -43,13 +43,13 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 세 번째는 **삼각형 메쉬(Triangular Mesh, 다각형 그물망)**입니다. 점 구름의 점들을 정점(Vertex)으로 삼고, 이웃한 세 정점을 이어 작은 삼각형 면(Face)으로 덮어 컵의 껍질을 종이접기처럼 촘촘히 감싼 표현입니다. 3D 게임 엔진과 그래픽스 파이프라인이 가장 사랑하는 표준 표현이며, 매끈한 평면이나 곡면을 적은 메모리로 매우 정교하게 나타낼 수 있습니다. 다만 정점들의 연결 구조가 불규칙하므로 2D CNN처럼 규칙적인 합성곱을 적용하기 까다롭고, 컵에 구멍을 새로 뚫거나 두 물체를 합치는 등 **위상(topology)**을 바꾸는 작업이 어렵습니다. 참고로 CAD 분야에서는 제어점(control point)과 다항식 패치로 매끈한 곡면을 정의하는 파라메트릭 곡면(Parametric Surface, 예: Bézier, NURBS)도 쓰이지만, 3D 딥러닝에서는 단순하고 범용적인 삼각형 메쉬가 압도적으로 많이 쓰입니다.
 
-네 번째는 **복셀(Voxel, Volume Pixel)**입니다. 머그컵이 들어 있는 3차원 정육면체 공간을 일정한 간격의 작은 큐브들로 잘게 나눈 뒤, 각 칸이 컵으로 차 있으면 latexmath:[1], 비어 있으면 latexmath:[0]을 적는 방식입니다. 레고(LEGO) 블록으로 머그컵을 조립하는 모습을 떠올리면 정확합니다. 3차원 규칙 격자이므로 2D CNN을 그대로 확장한 3D CNN을 즉시 적용할 수 있습니다. 하지만 해상도를 조금만 높여도 가로 latexmath:[\times]세로 latexmath:[\times]높이 세 축으로 칸 수가 동시에 폭증하여 메모리와 연산량이 세제곱으로 치솟는 치명적인 단점이 있습니다.
+네 번째는 **복셀(Voxel, Volume Pixel)**입니다. 머그컵이 들어 있는 3차원 정육면체 공간을 일정한 간격의 작은 큐브들로 잘게 나눈 뒤, 각 칸이 컵으로 차 있으면 latexmath:[1], 비어 있으면 latexmath:[0]을 적는 방식입니다. 레고(LEGO) 블록으로 머그컵을 조립하는 모습을 떠올리면 정확합니다. 3차원 규칙 격자이므로 2D CNN을 그대로 확장한 3D CNN을 즉시 적용할 수 있습니다. 하지만 해상도를 조금만 높여도 가로 latexmath:[\times]세로 latexmath:[\times]높이 세 축으로 칸 수가 동시에 폭증하여 메모리와 연산량이 세제곱으로 치솟는 심각한 단점이 있습니다.
 
 ==== 수학적 원리: 명시적 표현의 수학적 정의와 복잡도
 
 이제 네 가지 명시적 표현을 엄밀한 수학 기호로 정리해 봅시다.
 
-===== 1. 2.5D 깊이·법선 맵 (Depth & Normal Maps)
+===== 2.5D 깊이·법선 맵 (Depth & Normal Maps)
 
 이미지 해상도가 latexmath:[H \times W]일 때, 깊이 맵 latexmath:[D]와 법선 맵 latexmath:[N]은 픽셀 격자 위의 함수로 정의됩니다.
 [stem]
@@ -64,7 +64,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 여기서 latexmath:[D_{u,v}]는 픽셀 latexmath:[(u,v)]에 투영된 표면점까지의 깊이(카메라 광축 거리 또는 광선 거리)이며, latexmath:[\mathbf{n}_{u,v} \in \mathbb{S}^2]는 해당 표면점의 단위 법선 벡터, latexmath:[\Omega_{\mathrm{valid}}]는 유효한 표면이 관측된 픽셀 집합입니다.
 
-===== 2. 포인트 클라우드 (Point Cloud)
+===== 포인트 클라우드 (Point Cloud)
 
 포인트 클라우드는 연결 정보 없이 latexmath:[N]개의 3차원 점으로 이루어진 순서 없는 집합(unordered set)입니다.
 [stem]
@@ -77,7 +77,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 메모리에는 행렬 latexmath:[\mathbf{P} \in \mathbb{R}^{N \times 3}]로 저장하지만, 임의의 latexmath:[N \times N] 순열 행렬(permutation matrix) latexmath:[\boldsymbol{\Pi}]에 대해 latexmath:[\boldsymbol{\Pi}\mathbf{P}]와 latexmath:[\mathbf{P}]는 기하학적으로 완전히 동일한 물체를 나타냅니다. 각 점에 표면 법선 latexmath:[\mathbf{n}_i \in \mathbb{S}^2]를 함께 저장하면 **방향성 포인트 클라우드(Oriented Point Cloud)** latexmath:[\{(\mathbf{p}_i, \mathbf{n}_i)\}_{i=1}^{N}]가 됩니다.
 
-===== 3. 삼각형 메쉬 (Triangular Mesh)
+===== 삼각형 메쉬 (Triangular Mesh)
 
 삼각형 메쉬 latexmath:[\mathcal{M} = (V, F)]는 정점 좌표 행렬 latexmath:[V]와 각 삼각형을 구성하는 정점 인덱스 행렬 latexmath:[F]의 쌍으로 정의됩니다 (Botsch et al. 2010).
 [stem]
@@ -101,9 +101,9 @@ latexmath:[m]번째 삼각형 면의 세 정점이 반시계 방향(CCW)으로 l
 
 단, 세 정점이 한 직선 위에 놓이는 퇴화 삼각형(degenerate triangle, latexmath:[A_m = 0])에서는 법선이 정의되지 않으므로 전처리나 손실 설계 시 주의해야 합니다.
 
-===== 4. 복셀 격자 (Voxel Grid)
+===== 복셀 격자 (Voxel Grid)
 
-한 변의 해상도가 latexmath:[R]인 정육면체 복셀 격자는 3차원 텐서 latexmath:[G \in [0, 1\]^{R \times R \times R}] (또는 이진 점유 격자 latexmath:[\{0, 1\}^{R \times R \times R}])로 표현됩니다. 한 칸의 메모리 크기가 latexmath:[b]바이트(예: `float32`는 latexmath:[b=4])일 때 총 메모리는 latexmath:[\mathcal{O}(R^3)]으로 증가합니다. 예를 들어 단일 객체(배치 크기 latexmath:[1])의 `float32` 복셀 격자 메모리를 계산해 보면 다음과 같습니다.
+한 변의 해상도가 latexmath:[R]인 정육면체 복셀 격자는 3차원 텐서 latexmath:[G \in [0, 1\]^{R \times R \times R}] (또는 이진 점유 격자 latexmath:[\{0, 1\}^{R \times R \times R}])로 표현됩니다. 한 칸의 메모리 크기가 latexmath:[b]바이트(예: ``float32``는 latexmath:[b=4])일 때 총 메모리는 latexmath:[\mathcal{O}(R^3)]으로 증가합니다. 예를 들어 단일 객체(배치 크기 latexmath:[1])의 ``float32`` 복셀 격자 메모리를 계산해 보면 다음과 같습니다.
 
 * latexmath:[R = 32]: latexmath:[32^3 \times 4\,\text{B} = 131\,\text{KB}] (매우 가볍지만 머그컵 손잡이가 뭉개짐)
 
@@ -239,7 +239,7 @@ image::fig_l3dv_ch02_representations.png[동일한 3D 토러스 형상을 네 �
 
 * **점유 함수(Occupancy Function) latexmath:[o(\mathbf{x}) \in [0, 1\]]:** “이 점 latexmath:[\mathbf{x}]가 머그컵 안쪽인가요, 바깥쪽인가요?”에 대해 내부면 latexmath:[1], 외부면 latexmath:[0](또는 내부일 확률)을 답합니다 (Mescheder et al. 2019).
 
-* **부호 있는 거리 함수(Signed Distance Function, SDF) latexmath:[f(\mathbf{x}) \in \mathbb{R}]:** 단순히 안/밖만 알려주는 것이 아니라, “이 점 latexmath:[\mathbf{x}]에서 머그컵 표면까지 가장 가까운 직선 거리가 얼마인가요?”를 알려줍니다 (Osher and Fedkiw 2003; Park et al. 2019). 내부는 음수(latexmath:[-]), 외부는 양수(latexmath:[+]), 정확히 표면 위는 latexmath:[0]이 됩니다.
+* **부호 있는 거리 함수(Signed Distance Function, SDF) latexmath:[f(\mathbf{x}) \in \mathbb{R}]:** 단순히 안/밖만 알려주는 것이 아니라, “이 점 latexmath:[\mathbf{x}]에서 머그컵 표면까지 가장 가까운 직선 거리가 얼마인가요?”를 알려줍니다 (Osher and Fedkiw 2003; Park et al. 2019). 내부는 음수(latexmath:[{}-{}]), 외부는 양수(latexmath:[{}+{}]), 정확히 표면 위는 latexmath:[0]이 됩니다.
 
 이 방식은 실수 좌표 latexmath:[\mathbf{x} \in \mathbb{R}^3] 어디든 원하는 만큼 정밀하게 질의할 수 있으므로 **이론상 무한한 해상도**를 가지며, 머그컵 손잡이처럼 구멍이 뚫린 형상이나 여러 부품이 떨어진 장면도 함수 값의 부호 변화만으로 자연스럽게 표현합니다. 물론 공짜는 아닙니다. 화면에 그리거나 메쉬로 내보내려면 공간의 수많은 점에서 함수를 평가해 latexmath:[f(\mathbf{x})=0]인 표면을 __찾아내는__ 추가 연산(예: Marching Cubes, Sphere Tracing)이 필요합니다.
 
@@ -247,7 +247,7 @@ image::fig_l3dv_ch02_representations.png[동일한 3D 토러스 형상을 네 �
 
 닫힌 3D 물체의 내부 영역을 latexmath:[\Omega \subset \mathbb{R}^3], 경계 표면을 latexmath:[\partial\Omega]라 합시다.
 
-===== 1. Occupancy와 SDF의 엄밀한 정의
+===== Occupancy와 SDF의 엄밀한 정의
 
 이상적인 이진 점유 함수는 지시 함수(indicator function) latexmath:[o^*(\mathbf{x}) = \mathbb{I}[\mathbf{x} \in \Omega\] \in \{0, 1\}]이며, 신경망 latexmath:[o_\theta: \mathbb{R}^3 \to [0, 1\]]은 시그모이드 출력을 통해 이를 연속 확률장으로 근사하고 등위면 latexmath:[\{\mathbf{x} \mid o_\theta(\mathbf{x}) = \tau\}] (보통 latexmath:[\tau = 0.5])로 표면을 정의합니다 (Mescheder et al. 2019).
 
@@ -277,7 +277,7 @@ image::fig_l3dv_ch02_representations.png[동일한 3D 토러스 형상을 네 �
 
 여기서 첫째 항은 외부 점의 최근접 모서리·면까지의 거리를, 둘째 항은 내부 점의 가장 가까운 면까지의 음수 거리를 계산합니다.
 
-===== 2. CSG(Constructive Solid Geometry) 불리언 조합
+===== CSG(Constructive Solid Geometry) 불리언 조합
 
 두 암시적 형상 latexmath:[A, B]의 SDF가 latexmath:[f_A, f_B]일 때, 단순한 latexmath:[\min/\max] 연산만으로 합집합·교집합·차집합을 조합할 수 있습니다.
 [stem]
@@ -291,7 +291,7 @@ image::fig_l3dv_ch02_representations.png[동일한 3D 토러스 형상을 네 �
 
 우리 실습의 머그컵을 생각해 보면, 바깥 원기둥(latexmath:[A])에서 안쪽 원기둥(latexmath:[B])을 빼고(latexmath:[A \setminus B]), 손잡이 원환체(latexmath:[C])를 합치면(latexmath:[(A \setminus B) \cup C]) 단 세 줄의 수식으로 구멍 뚫린 머그컵이 완성됩니다! 다만 주의할 수학적 사실이 있습니다. 위 식–위 수식의 결과는 0-등위면의 __부호__는 정확히 보존하지만, 결합 경계 바깥쪽 일부 영역에서는 실제 최단 거리보다 작거나 큰 __근사 거리장__(exact SDF가 아님)이 될 수 있습니다.
 
-===== 3. 표면 법선과 Eikonal 방정식 유도
+===== 표면 법선과 Eikonal 방정식 유도
 
 표면 latexmath:[\mathcal{S} = \{\mathbf{x} \mid f(\mathbf{x}) = 0\}] 위의 매끄러운 곡선 latexmath:[\mathbf{x}(s) \in \mathcal{S}]를 따라 연쇄 법칙(chain rule)으로 미분해 봅시다.
 [stem]
@@ -332,7 +332,7 @@ image::fig_l3dv_ch02_representations.png[동일한 3D 토러스 형상을 네 �
 
 ==== PyTorch 구현: 해석적 SDF, CSG 머그컵, 자동 미분 법선 및 Eikonal 검증
 
-PyTorch의 `torch.autograd.grad`를 이용해 구, 박스, 그리고 CSG 차집합으로 만든 속이 빈 컵 모양의 SDF를 정의하고, 공간 기울기(법선)와 Eikonal 잔차를 직접 계산해 봅시다.
+PyTorch의 ``torch.autograd.grad``를 이용해 구, 박스, 그리고 CSG 차집합으로 만든 속이 빈 컵 모양의 SDF를 정의하고, 공간 기울기(법선)와 Eikonal 잔차를 직접 계산해 봅시다.
 
 [source,python]
 ----
@@ -395,7 +395,7 @@ if __name__ == "__main__":
     print(f"Sample grad shape  : {tuple(grad_s.shape)}")
 ----
 
-무작위 표본 `pts`는 두 SDF가 같아지는 좁은 이음부(seam)를 거의 정확히 찍지 못하므로 두 `Eikonal MSE` 모두 수치 오차 수준(latexmath:[\approx 10^{-15}])으로 나타납니다. 대신 `+y` 개구부 오목 테두리 바깥의 `seam_pt = (0, 0.7, 0.45)`를 확인해 보면, latexmath:[\max(f_A, -f_B)]의 값은 `0.1000`인 반면 가장 가까운 실제 림 모서리 `(0, 0.6, 0.38)`까지의 유클리드 거리는 latexmath:[\sqrt{0.1^2 + 0.07^2} \approx \texttt{0.1221}]입니다. 즉 latexmath:[\max(f_A, -f_B)]는 0-등위면(표면)은 정확히 보존하지만 오목 모서리 바깥쪽에서 실제 유클리드 거리의 하계(lower bound)만 제공하는 유사-SDF임을 수치로 명확히 입증할 수 있습니다!
+무작위 표본 ``pts``는 두 SDF가 같아지는 좁은 이음부(seam)를 거의 정확히 찍지 못하므로 두 ``Eikonal MSE`` 모두 수치 오차 수준(latexmath:[\approx 10^{-15}])으로 나타납니다. 대신 ``+y`` 개구부 오목 테두리 바깥의 ``seam_pt = (0, 0.7, 0.45)``를 확인해 보면, latexmath:[\max(f_A, -f_B)]의 값은 ``0.1000``인 반면 가장 가까운 실제 림 모서리 ``(0, 0.6, 0.38)``까지의 유클리드 거리는 latexmath:[\sqrt{0.1^2 + 0.07^2} \approx \texttt{0.1221}]입니다. 즉 latexmath:[\max(f_A, -f_B)]는 0-등위면(표면)은 정확히 보존하지만 오목 모서리 바깥쪽에서 실제 유클리드 거리의 하계(lower bound)만 제공하는 유사-SDF임을 수치로 명확히 입증할 수 있습니다!
 
 [[fig-ch02_3d_representations_and_conversions]]
 [NOTE]
@@ -409,7 +409,7 @@ if __name__ == "__main__":
 [NOTE]
 .입문자 직관 먼저 잡기: Marching Cubes는 “부호가 바뀌는 모서리 찾기”다
 ====
-SDF(함수)를 게임 엔진이 그릴 수 있는 삼각형 메쉬로 바꿀 때 쓰는 대표 알고리즘이 **Marching Cubes**입니다. 작은 정육면체(큐브) 8개 꼭짓점의 SDF 부호를 확인했을 때, 한쪽 끝은 안쪽(latexmath:[-])이고 다른 끝은 바깥쪽(latexmath:[+])이라면 **그 모서리 사이 어딘가에 반드시 표면(latexmath:[0])이 지나갑니다!** 8개 꼭짓점의 latexmath:[+]/latexmath:[-] 조합(latexmath:[2^8 = 256]가지)을 미리 표로 만들어 두고 삼각형을 척척 끼워 넣는 것이 원리의 전부입니다.
+SDF(함수)를 게임 엔진이 그릴 수 있는 삼각형 메쉬로 바꿀 때 쓰는 대표 알고리즘이 **Marching Cubes**입니다. 작은 정육면체(큐브) 8개 꼭짓점의 SDF 부호를 확인했을 때, 한쪽 끝은 안쪽(음수, ``-``)이고 다른 끝은 바깥쪽(양수, ``{plus}``)이라면 **그 모서리 사이 어딘가에 반드시 표면(latexmath:[0])이 지나갑니다!** 8개 꼭짓점의 부호(``{plus}``/``-``) 조합(latexmath:[2^8 = 256]가지)을 미리 표로 만들어 두고 삼각형을 차례로 끼워 넣는 것이 원리의 전부입니다.
 ====
 
 <<fig-ch02_3d_representations_and_conversions>>은 우리가 다룰 3D 표현들의 지도이자 변환 도로망입니다. 이제 각 화살표가 수학적으로, 그리고 코드상에서 어떻게 작동하는지 하나씩 파헤쳐 봅시다.
@@ -430,7 +430,7 @@ SDF(함수)를 게임 엔진이 그릴 수 있는 삼각형 메쉬로 바꿀 때
 
 ==== 수학적 원리: 네 가지 핵심 변환 알고리즘
 
-===== 1. 이산 latexmath:[\to] 연속: 삼선형 보간 (Trilinear Interpolation)
+===== 이산 → 연속: 삼선형 보간 (Trilinear Interpolation)
 
 이산 복셀 격자 latexmath:[G]의 꼭짓점 값들만 주어졌을 때, 격자 사이의 임의의 연속 좌표 latexmath:[\mathbf{p} = (x, y, z)]에서의 함수 값 latexmath:[f(\mathbf{p})]를 근사해 봅시다. 1D 선형 보간 latexmath:[f(u) = (1-u)c_0 + u c_1]을 latexmath:[x, y, z] 세 축에 순차적으로 적용하면 3D 삼선형 보간이 됩니다.
 
@@ -455,7 +455,7 @@ SDF(함수)를 게임 엔진이 그릴 수 있는 삼각형 메쉬로 바꿀 때
 
 로 닫힌 형태(closed-form)로 주어집니다. 예를 들어 한 단위 셀에서 latexmath:[(u,v,w) = (0.5, 0.5, 0.5)]인 정중앙 점은 8개 꼭짓점에 모두 동일한 가중치 latexmath:[0.5^3 = 0.125]를 부여하며, 역전파 시 기울기도 8개 꼭짓점에 latexmath:[0.125]씩 고르게 분배됩니다. 참고로 셀 내부에서는 매끄럽게 미분 가능하지만 셀 경계(latexmath:[u \in \{0, 1\}] 등)에서는 1차 도함수가 점프하는 latexmath:[C^0] 연속 함수입니다.
 
-===== 2. 연속 latexmath:[\to] 이산: 메쉬 면적 가중 균일 샘플링과 FPS
+===== 연속 → 이산: 메쉬 면적 가중 균일 샘플링과 FPS
 
 삼각형 메쉬 latexmath:[\mathcal{M}=(V, F)]에서 포인트 클라우드를 추출할 때, 단순히 정점 latexmath:[V] 중 일부를 무작위로 뽑으면 어떤 일이 벌어질까요? 머그컵 손잡이처럼 작은 삼각형이 빽빽한 곳에는 점이 과도하게 몰리고, 컵 옆면처럼 큰 삼각형으로 이루어진 곳은 텅 비게 됩니다. 표면 전체에서 **면적에 대해 균일하게(uniformly by surface area)** 점을 뽑으려면 2단계를 거쳐야 합니다.
 
@@ -491,7 +491,7 @@ SDF(함수)를 게임 엔진이 그릴 수 있는 삼각형 메쉬로 바꿀 때
 
 FPS는 단순 무작위 서브샘플링보다 물체 전체의 기하학적 외곽(예: 머그컵 손잡이 끝단과 바닥 모서리)을 빠짐없이 덮어 주므로 4부에서 다룰 PointNet++의 핵심 빌딩 블록으로 활약합니다.
 
-===== 3. 체적 latexmath:[\to] 표면: Marching Cubes
+===== 체적 → 표면: Marching Cubes
 
 복셀 격자나 연속 SDF latexmath:[f(\mathbf{x})]에서 삼각형 메쉬를 추출하는 가장 대표적인 알고리즘이 **Marching Cubes**입니다 (Lorensen and Cline 1987). 먼저 2D 버전인 __Marching Squares__를 떠올려 봅시다. 사각형 셀의 4개 꼭짓점이 각각 내부(latexmath:[f < 0])인지 외부(latexmath:[f \ge 0])인지 표시하면 총 latexmath:[2^4 = 16]가지 부호 조합이 생깁니다. 부호가 서로 다른 꼭짓점을 잇는 모서리마다 0-등위면이 한 번 통과하므로, 이 교점들을 선분으로 이으면 2D 윤곽선이 완성됩니다.
 
@@ -506,7 +506,7 @@ FPS는 단순 무작위 서브샘플링보다 물체 전체의 기하학적 외�
 
 표준 Marching Cubes는 해상도에 따라 계단 현상이나 날카로운 모서리 뭉개짐이 생길 수 있고, 256가지 테이블 조회 자체가 불연속입니다. 최근에는 신경망으로 교점과 위상을 직접 예측하여 날카로운 특징을 복원하는 Neural Marching Cubes 같은 연구로 발전했습니다 (Chen and Zhang 2021).
 
-===== 4. 표면(포인트) latexmath:[\to] 체적 latexmath:[\to] 메쉬: Poisson 복원과 신경 암시적 복원
+===== 표면(포인트) → 체적 → 메쉬: Poisson 복원과 신경 암시적 복원
 
 반대로 스캐너에서 얻은 방향성 포인트 클라우드 latexmath:[\{(\mathbf{p}_i, \mathbf{n}_i)\}_{i=1}^{N}]에서 깔끔한 닫힌 메쉬를 복원하려면 어떻게 해야 할까요? 카즈단(Kazhdan) 등이 제안한 **푸아송 표면 복원(Poisson Surface Reconstruction)**은 내부에서 latexmath:[1], 외부에서 latexmath:[0]인 매끄러운 지시 함수 latexmath:[\chi(\mathbf{x})]의 기울기 latexmath:[\nabla \chi]가 표면 위에서는 안쪽(또는 바깥쪽) 법선 벡터장 latexmath:[\mathbf{V}(\mathbf{x})]와 일치한다는 통찰에서 출발합니다. 양변에 발산(divergence) 연산자 latexmath:[\nabla \cdot]를 취하면 표준 푸아송 방정식이 됩니다.
 [stem]
@@ -521,7 +521,7 @@ FPS는 단순 무작위 서브샘플링보다 물체 전체의 기하학적 외�
 
 ==== PyTorch 구현: 삼선형 보간과 메쉬 면적 가중 균일 샘플링
 
-직접 수위 식대로 구현한 삼선형 보간이 PyTorch 내장 함수 `F.grid_sample`과 수치적으로 일치하는지 검증하고, 위 식–위 수식의 메쉬 표면 균일 샘플링을 구현해 봅시다.
+직접 수위 식대로 구현한 삼선형 보간이 PyTorch 내장 함수 ``F.grid_sample``과 수치적으로 일치하는지 검증하고, 위 식–위 수식의 메쉬 표면 균일 샘플링을 구현해 봅시다.
 
 [source,python]
 ----
@@ -602,7 +602,7 @@ if __name__ == "__main__":
     print(f"Sampled surface points : {tuple(sampled.shape)}")
 ----
 
-=== 3D 공간의 자세와 회전 표현: latexmath:[SO(3)], 로드리게스, 쿼터니언, 6D 연속 표현
+=== 3D 공간의 자세와 회전 표현: SO(3), 로드리게스, 쿼터니언, 6D 연속 표현
 
 [NOTE]
 .입문자 직관 먼저 잡기: 왜 3D 회전은 숫자 3개(오일러 각)로 끝나지 않을까?
@@ -618,9 +618,9 @@ if __name__ == "__main__":
 
 그렇다면 쿼터니언(Quaternion)은 어떨까요? 쿼터니언은 짐벌 락이 없고 그래픽스에서 회전 보간에 매우 훌륭하지만, 단위 쿼터니언 latexmath:[\mathbf{q}]와 그 부호를 뒤집은 latexmath:[-\mathbf{q}]가 완전히 같은 3D 회전을 뜻하는 **이중 피복(Double Cover)** 성질을 가집니다. 결국 3D 회전 공간 latexmath:[SO(3)] 자체의 위상적 구조 때문에, 4차원 이하의 유클리드 공간에서는 latexmath:[SO(3)]를 __전역적으로 연속적이고 일대일인(위상동형인) 신경망 출력 표현으로 매장(embedding)할 수 없어__ 어느 지점에서는 반드시 불연속성이나 중복 표현(이중 피복)이 발생한다는 사실이 수학적으로 증명되어 있습니다 (Zhou et al. 2019). 이 문제를 명쾌하게 해결한 것이 바로 현대 3D 딥러닝의 사실상 표준이 된 **6D 연속 회전 표현**입니다.
 
-==== 수학적 원리: latexmath:[SO(3)], 로드리게스 공식, 쿼터니언, 6D Gram-Schmidt 직교화
+==== 수학적 원리: SO(3), 로드리게스 공식, 쿼터니언, 6D Gram-Schmidt 직교화
 
-===== 1. 특수 직교군 latexmath:[SO(3)]
+===== 특수 직교군 SO(3)
 
 3D 공간에서 길이와 방향성(오른손 좌표계)을 보존하는 모든 회전 변환의 집합은 **특수 직교군(Special Orthogonal Group)** latexmath:[SO(3)]를 이룹니다.
 [stem]
@@ -633,7 +633,7 @@ if __name__ == "__main__":
 
 latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 latexmath:[R^\top R = I_3]이 6개의 독립 제약 조건(각 열의 단위 길이 3개 + 열 간 직교성 3개)을 부과하므로 실제 자유도는 latexmath:[9 - 6 = 3] (3 DoF)입니다. 또한 latexmath:[\det(R) = +1] 조건은 거울 반사(latexmath:[\det(R) = -1])를 배제합니다.
 
-===== 2. 축-각 표현과 로드리게스(Rodrigues) 회전 공식
+===== 축-각 표현과 로드리게스(Rodrigues) 회전 공식
 
 오일러의 회전 정리에 따르면, 3D 공간의 모든 회전은 어떤 단위 회전축 latexmath:[\mathbf{k} = (k_x, k_y, k_z)^\top \in \mathbb{S}^2] 주위로 각도 latexmath:[\theta \in [0, \pi\]]만큼 회전하는 단일 변환으로 나타낼 수 있습니다. 벡터 latexmath:[\mathbf{k}]와의 외적을 행렬 곱으로 바꾸는 반대칭 행렬(skew-symmetric matrix) latexmath:[ [\mathbf{k}\]_\times]를 정의합시다.
 [stem]
@@ -676,11 +676,11 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 
 이 되어, latexmath:[x]축 단위 벡터 latexmath:[(1,0,0)^\top]를 정확히 latexmath:[y]축 단위 벡터 latexmath:[(0,1,0)^\top]로 보냅니다. 축-각 벡터 latexmath:[\boldsymbol{\omega} = \theta \mathbf{k} \in \mathbb{R}^3]는 3차원 최적화(예: 카메라 미세 정렬)에는 좋지만, latexmath:[\|\boldsymbol{\omega}\|_2 = \pi] 경계에서 latexmath:[+\pi\mathbf{k}]와 latexmath:[-\pi\mathbf{k}]가 같은 회전을 가리키는 불연속성이 남습니다.
 
-===== 3. 단위 쿼터니언 (Unit Quaternion)
+===== 단위 쿼터니언 (Unit Quaternion)
 
 단위 쿼터니언 latexmath:[\mathbf{q} = (w, x, y, z)^\top \in \mathbb{S}^3] (latexmath:[\|\mathbf{q}\|_2 = 1])는 축-각 latexmath:[(\mathbf{k}, \theta)]와 latexmath:[\mathbf{q} = (\cos\frac{\theta}{2},\, \sin\frac{\theta}{2}\mathbf{k})]로 연결됩니다. 두 회전의 합성이 쿼터니언 곱셈으로 간결하고 짐벌 락이 없지만, latexmath:[\theta]를 latexmath:[\theta + 2\pi]로 바꾸면 latexmath:[\mathbf{q} \mapsto -\mathbf{q}]가 되어 latexmath:[\mathbf{q}]와 latexmath:[-\mathbf{q}]가 동일한 latexmath:[R \in SO(3)]에 대응합니다(이중 피복).
 
-===== 4. 6D 연속 회전 표현 (Gram-Schmidt 직교화)
+===== 6D 연속 회전 표현 (Gram-Schmidt 직교화)
 
 신경망이 예측한 6차원 벡터 latexmath:[\mathbf{a} = (\mathbf{a}_1, \mathbf{a}_2) \in \mathbb{R}^3 \times \mathbb{R}^3]를 회전 행렬의 첫 두 열 후보로 삼고, **Gram-Schmidt 직교화**로 유효한 회전 행렬 latexmath:[R = [\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_3\] \in SO(3)]를 복원하는 Zhou 등의 6D 표현 (Zhou et al. 2019)은 다음과 같이 정의됩니다.
 [stem]
@@ -715,7 +715,7 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 **오일러 각 회귀와 쿼터니언 L2 손실의 함정!** 신경망 출력층에서 오일러 각 3개를 바로 예측하고 L2 손실로 학습하면, 물체가 특정 각도(latexmath:[\pm 180^\circ] 경계나 짐벌 락 근방)를 지날 때마다 손실이 급등하며 예측이 심하게 진동합니다. 쿼터니언 역시 latexmath:[\mathbf{q}]와 latexmath:[-\mathbf{q}]가 같은 회전인데 단순 latexmath:[\|\hat{\mathbf{q}} - \mathbf{q}\|_2^2]를 쓰면 부호가 반대인 정답에 거대한 페널티를 매깁니다. 특별한 이유가 없다면 신경망의 회전 출력에는 **6D 연속 표현**을 쓰고, 손실 함수는 복원된 회전 행렬 사이의 측지선 거리(geodesic loss)나 프로베니우스 노름 latexmath:[\|\hat{R} - R\|_F^2]으로 계산하는 것이 가장 안전합니다 (Zhou et al. 2019).
 ====
 
-==== PyTorch 구현: 로드리게스 공식과 6D 연속 회전 표현(latexmath:[SO(3)] 검증)
+==== PyTorch 구현: 로드리게스 공식과 6D 연속 회전 표현(SO(3) 검증)
 
 배치 단위 텐서에 대해 로드리게스 공식(축-각 latexmath:[\to SO(3)])과 6D 연속 표현(Gram-Schmidt latexmath:[\to SO(3)])을 PyTorch로 구현하고, 출력이 latexmath:[R^\top R = I_3]과 latexmath:[\det(R) = +1]을 정확히 만족하는지 검증해 봅시다.
 
@@ -779,13 +779,13 @@ if __name__ == "__main__":
 
 3D 비전 코드를 처음 작성할 때 가장 자주 맞닥뜨리는 네 가지 버그와 디버깅 체크리스트를 정리했습니다.
 
-. **`F.grid_sample`의 축 순서 혼동:** PyTorch 5D 입력 텐서의 공간 축 순서는 `(D, H, W)` 즉 `(z, y, x)`이지만, 질의 좌표 `grid`의 마지막 차원 3개는 반대로 `(x, y, z)` 순서입니다! 이 순서를 뒤바꾸면 물체가 90도씩 뒤집혀 보간됩니다. 항상 비대칭 점 하나(예: `(0.5, -0.2, 0.8)`)를 넣어 직접 구현한 삼선형 보간과 값이 일치하는지 단위 테스트로 확인하세요.
+. **``F.grid_sample``의 축 순서 혼동:** PyTorch 5D 입력 텐서의 공간 축 순서는 ``(D, H, W)`` 즉 ``(z, y, x)``이지만, 질의 좌표 ``grid``의 마지막 차원 3개는 반대로 ``(x, y, z)`` 순서입니다! 이 순서를 뒤바꾸면 물체가 90도씩 뒤집혀 보간됩니다. 항상 비대칭 점 하나(예: ``(0.5, -0.2, 0.8)``)를 넣어 직접 구현한 삼선형 보간과 값이 일치하는지 단위 테스트로 확인하세요.
 
-. **메쉬 정점 단순 무작위 샘플링 편향:** 메쉬에서 포인트 클라우드를 뽑을 때 `verts[torch.randperm(N)[:K]]`를 쓰면 큰 평면은 비어 있고 곡면 모서리에만 점이 쏠립니다. 반드시 위 식–위 수식처럼 면적 가중 무게중심 샘플링을 사용해야 합니다.
+. **메쉬 정점 단순 무작위 샘플링 편향:** 메쉬에서 포인트 클라우드를 뽑을 때 ``verts[torch.randperm(N)[:K]]``를 쓰면 큰 평면은 비어 있고 곡면 모서리에만 점이 쏠립니다. 반드시 위 식–위 수식처럼 면적 가중 무게중심 샘플링을 사용해야 합니다.
 
-. **신경망 SDF의 `create_graph=True` 누락:** `torch.autograd.grad`로 Eikonal 손실을 계산할 때 `create_graph=True`를 빠뜨리면, Eikonal 손실의 기울기가 네트워크 가중치 latexmath:[\theta]로 역전파되지 않아 정규화가 전혀 작동하지 않습니다.
+. **신경망 SDF의 ``create_graph=True`` 누락:** ``torch.autograd.grad``로 Eikonal 손실을 계산할 때 ``create_graph=True``를 빠뜨리면, Eikonal 손실의 기울기가 네트워크 가중치 latexmath:[\theta]로 역전파되지 않아 정규화가 전혀 작동하지 않습니다.
 
-. **6D 회전 직교화의 `NaN` 기울기:** 초기화 직후 우연히 latexmath:[\mathbf{a}_1 \approx \mathbf{0}]이거나 latexmath:[\mathbf{a}_1 \parallel \mathbf{a}_2]에 가까워지면 `F.normalize`나 `torch.linalg.norm`의 역전파에서 `0/0`이 발생합니다. `eps=1e-6` 이상을 명시하고, 회전 예측 헤드의 편향(bias)을 항등 회전 `[1, 0, 0, 0, 1, 0]`으로 초기화하면 학습 초기 안정성이 크게 높아집니다.
+. **6D 회전 직교화의 ``NaN`` 기울기:** 초기화 직후 우연히 latexmath:[\mathbf{a}_1 \approx \mathbf{0}]이거나 latexmath:[\mathbf{a}_1 \parallel \mathbf{a}_2]에 가까워지면 ``F.normalize``나 ``torch.linalg.norm``의 역전파에서 ``0/0``이 발생합니다. ``eps=1e-6`` 이상을 명시하고, 회전 예측 헤드의 편향(bias)을 항등 회전 ``[1, 0, 0, 0, 1, 0]``으로 초기화하면 학습 초기 안정성이 크게 높아집니다.
 
 === 핵심 요약 및 연습문제
 
@@ -801,11 +801,11 @@ if __name__ == "__main__":
 
 . **(수학 — 구 SDF의 Eikonal 조건 증명)** 반지름 latexmath:[r > 0]이고 중심이 원점인 구의 SDF latexmath:[f(\mathbf{x}) = \|\mathbf{x}\|_2 - r]에 대해, 원점(latexmath:[\mathbf{x} = \mathbf{0}])을 제외한 모든 점 latexmath:[\mathbf{x} \in \mathbb{R}^3 \setminus \{\mathbf{0}\}]에서 기울기 latexmath:[\nabla_{\mathbf{x}} f(\mathbf{x})]를 계산하고 Eikonal 방정식 latexmath:[\|\nabla_{\mathbf{x}} f(\mathbf{x})\|_2 = 1]이 성립함을 증명해 봅시다. __(힌트: latexmath:[\|\mathbf{x}\|_2 = (x^2 + y^2 + z^2)^{1/2}]를 각 성분으로 편미분하세요.)__
 
-. **(구현 — 면적 가중 메쉬 샘플링 비교)** 해당 코드 리스팅의 UV 구 메쉬(극지방에 삼각형이 빽빽하고 적도 부근에 삼각형이 넓게 분포함)에 대해, (a) 정점 latexmath:[V]에서 무작위로 2,048개를 고르는 방식과 (b) 해당 코드 리스팅의 `sample_mesh_surface`로 2,048개를 뽑는 방식의 latexmath:[z]좌표 히스토그램을 비교해 봅시다. __(힌트: 균일한 구 표면 점의 latexmath:[z \in [-r, r\]] 분포는 이론적으로 균일 분포(Archimedes’ hat-box theorem)를 따릅니다.)__
+. **(구현 — 면적 가중 메쉬 샘플링 비교)** 해당 코드 리스팅의 UV 구 메쉬(극지방에 삼각형이 빽빽하고 적도 부근에 삼각형이 넓게 분포함)에 대해, (a) 정점 latexmath:[V]에서 무작위로 2,048개를 고르는 방식과 (b) 해당 코드 리스팅의 ``sample_mesh_surface``로 2,048개를 뽑는 방식의 latexmath:[z]좌표 히스토그램을 비교해 봅시다. __(힌트: 균일한 구 표면 점의 latexmath:[z \in [-r, r\]] 분포는 이론적으로 균일 분포(Archimedes’ hat-box theorem)를 따릅니다.)__
 
 . **(회전 표현 — 짐벌 락과 6D 직교화)** latexmath:[Z]-latexmath:[Y]-latexmath:[X] 오일러 각 회전 latexmath:[R = R_z(\psi) R_y(\theta) R_x(\phi)]에서 latexmath:[\theta = \pi/2]를 대입해 latexmath:[R]이 latexmath:[\psi - \phi]에만 의존하게 되어 자유도가 1 줄어듦(짐벌 락)을 행렬 곱으로 확인하고, 반대로 6D 표현 위 식–위 수식이 latexmath:[\mathbf{a}_1 \not\parallel \mathbf{a}_2]인 모든 입력에서 항상 latexmath:[R^\top R = I_3, \det(R) = +1]을 만족함을 확인해 봅시다. __(힌트: latexmath:[\det([\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_1 \times \mathbf{b}_2\]) = (\mathbf{b}_1 \times \mathbf{b}_2) \cdot (\mathbf{b}_1 \times \mathbf{b}_2)]를 이용하세요.)__
 
-. **(미분 — 삼선형 보간의 좌표 기울기)** 위 식을 국소 좌표 latexmath:[u]에 대해 편미분하여 latexmath:[\frac{\partial f}{\partial u}]의 닫힌 식을 구하고, 해당 코드 리스팅에서 `pts.requires_grad_(True)`로 설정한 뒤 자동 미분 결과와 비교해 봅시다.
+. **(미분 — 삼선형 보간의 좌표 기울기)** 위 식을 국소 좌표 latexmath:[u]에 대해 편미분하여 latexmath:[\frac{\partial f}{\partial u}]의 닫힌 식을 구하고, 해당 코드 리스팅에서 ``pts.requires_grad_(True)``로 설정한 뒤 자동 미분 결과와 비교해 봅시다.
 === 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
 
 [IMPORTANT]

@@ -1,0 +1,704 @@
+ifndef::imagesdir[:imagesdir: images]
+ifndef::stem[:stem: latexmath]
+ifndef::xrefstyle[:xrefstyle: short]
+
+[[ch-03-camera-geometry-and-rendering]]
+== 카메라 기하학과 영상 형성 — 핀홀 카메라, 동차 좌표, 미분 가능한 래스터화·광선 투사
+
+[IMPORTANT]
+.이 장의 학습 목표
+====
+* 카메라 옵스큐라와 핀홀 카메라 모델로부터 원근 투영 방정식과 동차 좌표 투영 행렬을 스스로 유도할 수 있습니다.
+
+* 카메라 내부 파라미터(latexmath:[K]: 초점거리, 주점, 시야각 FOV, 이미지 크롭·리사이즈 효과)와 외부 파라미터(latexmath:[ [R \mid \mathbf{t}\]]: W2C vs. C2W)를 정확히 구분하고 PyTorch 코드로 다룰 수 있습니다.
+
+* 픽셀이 실제로 측정하는 물리량인 방사휘도(Radiance)와 Kajiya의 렌더링 방정식(조명·재질 BRDF·기하)의 직관적 구조를 이해합니다.
+
+* 광선 투사(Ray Casting)와 미분 가능 래스터화(Differentiable Rasterization)가 2D 픽셀 오차를 3D 파라미터로 역전파하는 원리를 파악하고 직접 구현합니다.
+====
+
+**이 장의 읽기 가이드:** 이 장은 CMU 16-825의 __Image Formation__ 강의(L04–L05)와 미분 가능 렌더링 기초(L12)를 바탕으로 합니다. 각 절은 **[핵심 직관]** latexmath:[\rightarrow] **[심화 수학]** latexmath:[\rightarrow] **[코드 구현]**의 3단계로 구성되어 있습니다. 처음 3D 비전을 접한다면 **[핵심 직관]**과 **[코드 구현]**을 먼저 따라 하며 감을 잡은 뒤, **[심화 수학]**으로 돌아와 수식의 기호를 하나씩 확인해 보시길 권합니다.
+
+3D 공간을 코드로 다루기 시작하면 누구나 가장 먼저 마주치는 당황스러운 버그가 있습니다. 분명히 2장에서 만든 머그컵과 의자를 카메라 바로 앞에 두었는데 렌더링 화면이 새까맣게 나오거나, 카메라를 오른쪽으로 돌렸더니 물체가 엉뚱한 방향으로 날아가 버리는 현상입니다. 원인의 90%는 카메라 내부 행렬 latexmath:[K]와 외부 행렬 latexmath:[ [R \mid \mathbf{t}\]], 그리고 월드 좌표계와 카메라 좌표계 사이의 변환 방향을 헷갈린 데 있습니다.
+
+앞선 2장에서 우리는 3D 물체를 복셀, 포인트 클라우드, 메쉬, SDF로 표현하는 법을 배웠습니다. 이제 질문은 다음 단계로 넘어갑니다. __“그 3D 머그컵과 실내 장면이 어떤 과정을 거쳐 2D 카메라 사진으로 찍히는가?”__ 이 과정을 **영상 형성(Image Formation)**이라고 부릅니다. 영상 형성은 크게 두 기둥으로 이루어집니다. 첫째는 **기하(Geometry)**로, 3D 공간의 한 점이 2D 이미지의 __어느 픽셀 위치__에 찍히는지를 다룹니다. 둘째는 **물리(Physics)**로, 그 픽셀이 __무슨 밝기와 색깔__을 띠는지를 다룹니다. 그리고 마지막으로 이 과정을 미분 가능하게 만들면, 2D 사진으로부터 3D 형상을 거꾸로 학습하는 문이 열립니다. 화이트보드에 카메라 한 대를 그려 놓고 차근차근 따라가 봅시다.
+
+=== 영상 형성의 기하학: 핀홀 카메라, 동차 좌표, latexmath:[K]와 latexmath:[ [R \mid \mathbf{t}\]]
+
+[NOTE]
+.입문자 직관 먼저 잡기: 카메라 행렬(내부 latexmath:[K]와 외부 latexmath:[R, \mathbf{t}])을 두 단계로 쪼개 보기
+====
+3D 세계의 한 점이 사진의 몇 번째 픽셀 latexmath:[(u, v)]에 찍히는지는 딱 두 단계뿐입니다.
+
+. **외부 파라미터 latexmath:[ [R \mid \mathbf{t}\]]**: “카메라가 방 안 어디에 서서 어느 쪽을 보고 있는가?” (세상 좌표를 카메라 기준 좌표로 옮김)
+
+. **내부 파라미터 latexmath:[K]**: “카메라 렌즈가 얼마나 줌인(초점거리 latexmath:[f])되어 있고 사진 중심이 어디인가?” (카메라 좌표를 픽셀 latexmath:[(u, v)]로 투영; 멀수록 작아지므로 latexmath:[Z]로 나눔)
+====
+
+==== 핵심 직관: 바늘구멍 사진기에서 행렬 곱셈까지
+
+어두운 방의 한쪽 벽에 바늘구멍(pinhole) 하나만 뚫어 놓았다고 상상해 봅시다. 이것이 고대부터 알려진 **카메라 옵스큐라(Camera Obscura)**입니다. 만약 벽에 구멍이 너무 크다면 바깥에 놓인 머그컵의 손잡이와 바닥에서 반사된 빛이 사방에서 뒤섞여 반대편 벽에 흐릿한 빛 얼룩만 맺힐 것입니다. 하지만 구멍을 아주 작게 줄이면, 머그컵의 각 점에서 출발한 빛 중 __단 하나의 직선 광선__만이 구멍을 통과해 맞은편 벽(이미지 평면)의 정확한 한 점에 도달합니다.
+
+이 단순한 바늘구멍 모델에서 두 가지 중요한 성질이 자연스럽게 나옵니다.
+
+. **원근 투영(Perspective Projection):** 카메라에서 멀리 떨어진 실내 의자는 이미지 평면에 작게 맺히고, 가까이 놓인 머그컵은 크게 맺힙니다. 물체의 겉보기 크기는 깊이 latexmath:[Z]에 반비례합니다.
+
+. **가상 이미지 평면(Virtual Image Plane):** 실제 카메라 센서는 바늘구멍(광학 중심) 뒤에 놓여 상이 거꾸로 뒤집혀 맺히지만, 수학적으로는 구멍 앞쪽 거리 latexmath:[f] 위치에 가상 이미지 평면을 세워 두면 상이 똑바로 서서 부호 실수를 줄일 수 있습니다.
+
+그런데 3D 머그컵의 좌표는 보통 방 바닥이나 테이블을 기준으로 하는 **월드 좌표계(World Coordinate System)**에 저장되어 있습니다. 반면 바늘구멍 투영 공식은 카메라의 광학 중심을 원점으로 삼는 **카메라 좌표계(Camera Coordinate System)**에서만 성립합니다. 따라서 3D 점을 2D 픽셀로 옮기는 여정은 언제나 두 단계로 나뉩니다.
+
+* **1단계 (외부 변환, Extrinsics):** 월드 좌표계의 머그컵을 카메라가 바라보는 시점(카메라 좌표계)으로 회전(latexmath:[R])하고 평행이동(latexmath:[\mathbf{t}])합니다.
+
+* **2단계 (내부 투영, Intrinsics):** 카메라 좌표계의 3D 점을 깊이 latexmath:[Z_c]로 나누어 2D 평면에 투영한 뒤, 카메라의 초점거리와 센서 해상도에 맞춰 픽셀 좌표 latexmath:[(u, v)]로 바꿉니다.
+
+==== 수학적 원리: 원근 투영, 동차 좌표, 그리고 latexmath:[K]와 latexmath:[ [R \mid \mathbf{t}\]]의 유도
+
+이제 직관을 엄밀한 수식으로 옮겨 봅시다 (Hartley and Zisserman 2004; Szeliski 2022). 카메라의 광학 중심 latexmath:[\mathbf{O}_c]를 원점으로 두고, 오른쪽을 latexmath:[+X_c], 아래쪽을 latexmath:[+Y_c], 카메라가 바라보는 정면 광축 방향을 latexmath:[+Z_c]로 잡는 OpenCV 표준 좌표계를 사용합니다.
+
+===== 1. 닮은꼴 삼각형과 핀홀 투영 방정식
+
+카메라 좌표계 위의 3D 점 latexmath:[\mathbf{X}_c = (X_c, Y_c, Z_c)^T \in \mathbb{R}^3]에서 출발해 원점 latexmath:[\mathbf{O}_c]로 향하는 광선이 거리 latexmath:[f] 앞에 놓인 가상 이미지 평면 latexmath:[Z = f]와 만나는 점 latexmath:[(x, y)]를 구해 봅시다. 원점과 3D 점, 그리고 이미지 평면 위의 점이 이루는 직각삼각형은 서로 닮음(similar triangles)이므로 다음 관계가 성립합니다.
+[stem]
+++++
+\begin{equation}
+    x = f \frac{X_c}{Z_c}, \qquad y = f \frac{Y_c}{Z_c} \qquad (Z_c > 0)
+    \label{eq:ch03_pinhole_basic}
+\end{equation}
+++++
+
+여기서 latexmath:[Z_c > 0]은 해당 점이 카메라 앞쪽에 위치해야 한다는 **유효성 조건**입니다. latexmath:[Z_c = 0]이면 0으로 나누기가 발생하고, latexmath:[Z_c < 0]이면 카메라 뒤쪽의 점이 이미지 평면에 거꾸로 찍히는 유령 투영(ghost projection)이 일어납니다.
+
+실제 디지털 이미지 센서에서는 물리적 미터 단위의 latexmath:[(x, y)] 대신 정수 격자 단위의 픽셀 좌표 latexmath:[(u, v)]를 사용합니다. 픽셀의 가로·세로 크기가 다를 수 있고, 이미지의 원점 latexmath:[(0, 0)]이 보통 중앙이 아니라 왼쪽 위 모서리에 있으므로 축척 변환(latexmath:[s_x, s_y])과 평행이동(latexmath:[c_x, c_y])을 적용합니다. latexmath:[f_x = f s_x], latexmath:[f_y = f s_y]를 픽셀 단위 초점거리, latexmath:[(c_x, c_y)]를 광축이 이미지 평면과 만나는 **주점(Principal Point)**이라 정의하면 최종 핀홀 투영 방정식을 얻습니다.
+[stem]
+++++
+\begin{equation}
+    u = f_x \frac{X_c}{Z_c} + c_x, \qquad v = f_y \frac{Y_c}{Z_c} + c_y
+    \label{eq:ch03_pinhole_pixel}
+\end{equation}
+++++
+
+===== 2. 동차 좌표(Homogeneous Coordinates)와 사영 공간
+
+위 식을 자세히 보면 latexmath:[Z_c]로 나누는 __비선형__ 연산이 들어 있어 행렬 곱셈 하나로 표현하기 까다로워 보입니다. 이를 해결하는 수학적 도구가 바로 **동차 좌표(Homogeneous Coordinates)**입니다. 유클리드 평면 latexmath:[\mathbb{R}^2]의 점 latexmath:[(u, v)^T]에 0이 아닌 스칼라 latexmath:[\lambda \neq 0]을 곱한 3차원 벡터 latexmath:[\tilde{\mathbf{u}} = (\lambda u, \lambda v, \lambda)^T]를 같은 점으로 취급하면, 2차원 사영 공간 latexmath:[\mathbb{P}^2 = (\mathbb{R}^3 \setminus \{\mathbf{0}\}) / \sim]이 정의됩니다. 마찬가지로 3차원 점 latexmath:[\mathbf{X}_w = (X_w, Y_w, Z_w)^T \in \mathbb{R}^3]은 latexmath:[\tilde{\mathbf{X}}_w = (X_w, Y_w, Z_w, 1)^T \in \mathbb{P}^3]으로 씁니다.
+
+이제 latexmath:[\lambda = Z_c]로 두고 위 식의 양변에 latexmath:[Z_c]를 곱해 행렬 형태로 묶으면 놀랍도록 깔끔한 선형식이 탄생합니다.
+[stem]
+++++
+\begin{equation}
+    Z_c \begin{bmatrix} u \\ v \\ 1 \end{bmatrix}
+    = \underbrace{\begin{bmatrix} f_x & s & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}}_{K \in \mathbb{R}^{3 \times 3}}
+    \begin{bmatrix} X_c \\ Y_c \\ Z_c \end{bmatrix}
+    \label{eq:ch03_intrinsics_matrix}
+\end{equation}
+++++
+
+여기서 latexmath:[K]가 바로 **카메라 내부 파라미터 행렬(Camera Intrinsics Matrix)**입니다. 비대칭 계수(skew) latexmath:[s]는 픽셀 격자가 직사각형인 현대 디지털 센서에서는 거의 항상 latexmath:[s = 0]입니다. 동차 좌표에서 스칼라 배수 차이를 무시하는 동치 기호 latexmath:[\sim]를 쓰면 latexmath:[\tilde{\mathbf{u}} \sim K \mathbf{X}_c]로 간략히 적으며, 마지막에 3번째 원소(latexmath:[Z_c])로 앞의 두 원소를 나누는 과정을 **원근 나눗셈(Perspective Division)**이라고 부릅니다.
+
+===== 3. 카메라 외부 파라미터: W2C vs. C2W
+
+이제 월드 좌표계의 점 latexmath:[\mathbf{X}_w \in \mathbb{R}^3]을 카메라 좌표계의 점 latexmath:[\mathbf{X}_c \in \mathbb{R}^3]으로 옮기는 강체 변환(Rigid Transformation)을 살펴봅시다.
+[stem]
+++++
+\begin{equation}
+    \mathbf{X}_c = R \mathbf{X}_w + \mathbf{t}, \qquad
+    \begin{bmatrix} \mathbf{X}_c \\ 1 \end{bmatrix}
+    = \underbrace{\begin{bmatrix} R & \mathbf{t} \\ \mathbf{0}^T & 1 \end{bmatrix}}_{T_{\mathrm{W2C}} \in SE(3)}
+    \begin{bmatrix} \mathbf{X}_w \\ 1 \end{bmatrix}
+    \label{eq:ch03_w2c_c2w}
+\end{equation}
+++++
+
+여기서 회전 행렬 latexmath:[R \in SO(3)]은 직교성(latexmath:[R^T R = I_3])과 오른손 좌표계 보존(latexmath:[\det(R) = +1])을 만족하며, latexmath:[\mathbf{t} \in \mathbb{R}^3]은 평행이동 벡터입니다. 변환 latexmath:[T_{\mathrm{W2C}}]는 **월드-투-카메라(World-to-Camera, W2C)** 행렬이라고 합니다.
+
+여기서 입문자가 가장 자주 헷갈리는 지점이 나타납니다. __“그럼 월드 좌표계에서 카메라가 서 있는 위치 latexmath:[\mathbf{C}]는 latexmath:[\mathbf{t}]인가요?”__ 정답은 **아니오**입니다! 카메라의 광학 중심은 카메라 좌표계의 원점(latexmath:[\mathbf{X}_c = \mathbf{0}])이므로, 위 식에 latexmath:[\mathbf{X}_c = \mathbf{0}]과 latexmath:[\mathbf{X}_w = \mathbf{C}]를 대입하면 다음을 얻습니다.
+[stem]
+++++
+\begin{equation}
+    \mathbf{0} = R \mathbf{C} + \mathbf{t}
+    \implies \mathbf{C} = -R^T \mathbf{t}, \qquad
+    T_{\mathrm{C2W}} = T_{\mathrm{W2C}}^{-1}
+    = \begin{bmatrix} R^T & -R^T \mathbf{t} \\ \mathbf{0}^T & 1 \end{bmatrix}
+    \label{eq:ch03_camera_center}
+\end{equation}
+++++
+
+즉, latexmath:[\mathbf{t} = -R\mathbf{C}]는 __카메라 좌표계에서 바라본 월드 원점의 위치__이며, 실제 월드 공간에서 카메라의 위치와 자세(pose)를 직접 나타내는 행렬은 역행렬인 **카메라-투-월드(Camera-to-World, C2W)** 행렬 latexmath:[T_{\mathrm{C2W}}]입니다.
+
+이제 위 식과 위 식을 하나로 합치면 3D 월드 점에서 2D 픽셀까지의 전체 핀홀 투영 방정식이 완성됩니다.
+[stem]
+++++
+\begin{equation}
+    \lambda \tilde{\mathbf{u}}
+    = K [R \mid \mathbf{t}] \tilde{\mathbf{X}}_w
+    = P \tilde{\mathbf{X}}_w, \qquad P \in \mathbb{R}^{3 \times 4}
+    \label{eq:ch03_full_projection}
+\end{equation}
+++++
+
+<<fig-ch03_pinhole_camera_coordinate_pipeline>>은 이 4단계 기하 파이프라인 전체를 한눈에 보여줍니다.
+
+[[fig-ch03_pinhole_camera_coordinate_pipeline]]
+[NOTE]
+.핵심 구조 도식 요약
+====
+월드 좌표에서 2D 픽셀까지의 핀홀 카메라 투영 파이프라인. 외부 파라미터 latexmath:[[R ∣ \mathbf{t}\]]가 시점을 맞추고, 원근 나눗셈이 3D를 2D 정규화 평면으로 사영하며, 내부 행렬 latexmath:[K]가 초점거리와 주점을 반영해 최종 픽셀 좌표를 결정합니다.
+====
+
+===== 4. 시야각(FOV), NDC, 그리고 리사이즈·크롭 시 latexmath:[K]의 변화
+
+실전 3D 딥러닝에서는 카메라 초점거리 latexmath:[f_x] 대신 가로 **시야각(Field of View, latexmath:[\text{FOV}_x])**이 주어지거나, 데이터 전처리 과정에서 이미지를 리사이즈·크롭하는 일이 매우 흔합니다. 이미지 폭이 latexmath:[W], 높이가 latexmath:[H]이고 주점이 정중앙 latexmath:[(W/2, H/2)]에 있을 때, 카메라 중심에서 이미지 양 끝까지의 각도가 latexmath:[\text{FOV}_x]이므로 삼각비로 다음 관계가 성립합니다.
+[stem]
+++++
+\begin{equation}
+    \tan\!\left(\frac{\text{FOV}_x}{2}\right) = \frac{W / 2}{f_x}
+    \implies f_x = \frac{W}{2 \tan(\text{FOV}_x / 2)}
+    \label{eq:ch03_fov_focal}
+\end{equation}
+++++
+
+만약 이미지를 가로 배율 latexmath:[\alpha_x = W'/W], 세로 배율 latexmath:[\alpha_y = H'/H]로 리사이즈하거나, 왼쪽 위 latexmath:[(x_0, y_0)]에서 크롭(crop)한다면 3D 세계는 변하지 않지만 픽셀 좌표계만 변하므로 내부 행렬 latexmath:[K]도 정확히 같은 아핀 변환을 받아야 합니다.
+[stem]
+++++
+\begin{equation}
+    K_{\mathrm{resize}} = \begin{bmatrix} \alpha_x f_x & 0 & \alpha_x c_x \\ 0 & \alpha_y f_y & \alpha_y c_y \\ 0 & 0 & 1 \end{bmatrix},
+    \qquad
+    K_{\mathrm{crop}} = \begin{bmatrix} f_x & 0 & c_x - x_0 \\ 0 & f_y & c_y - y_0 \\ 0 & 0 & 1 \end{bmatrix}
+    \label{eq:ch03_k_resize_crop}
+\end{equation}
+++++
+
+해상도에 독립적인 표현이 필요할 때는 픽셀 좌표를 latexmath:[ [-1, 1\]] 범위의 **정규화 장치 좌표(Normalized Device Coordinates, NDC)**로 매핑해 두면 리사이즈 시에도 카메라 기하를 일관되게 다룰 수 있습니다.
+
+===== 작은 수치 예제 (머그컵 손잡이 투영):
+
+해상도 latexmath:[W = 640, H = 480], 주점 latexmath:[(c_x, c_y) = (320, 240)], 가로 시야각 latexmath:[\text{FOV}_x = 60^\circ]인 카메라를 생각해 봅시다. 위 식에 의해 latexmath:[f_x = f_y = \frac{640}{2 \tan 30^\circ} \approx 554.26\,\text{px}]입니다. 카메라 좌표계에서 머그컵 손잡이 끝점이 latexmath:[\mathbf{X}_c = (0.2, -0.1, 2.0)^T\,\text{m}]에 있다면 픽셀 위치는
+[stem]
+++++
+u = 554.26 \times \frac{0.2}{2.0} + 320 \approx 375.43, \qquad
+    v = 554.26 \times \frac{-0.1}{2.0} + 240 \approx 212.29
+++++
+
+로 계산됩니다. 이 이미지를 왼쪽 위 latexmath:[(x_0, y_0) = (100, 50)]부터 크롭하면 주점은 latexmath:[(220, 190)]이 되고, 손잡이 픽셀 좌표도 latexmath:[(275.43, 162.29)]로 정확히 평행이동합니다.
+
+[WARNING]
+.주의할 함정과 디버깅
+====
+**W2C vs. C2W 및 라이브러리별 좌표축 규약 혼동 주의보!**\
+오픈소스 3D 비전 코드를 가져다 쓸 때 가장 빈번한 버그는 좌표축 방향과 행렬 방향의 불일치입니다. 예를 들어 COLMAP과 OpenCV는 W2C 행렬과 latexmath:[(+X\text{ 오른쪽}, +Y\text{ 아래}, +Z\text{ 앞})]을 쓰지만, NeRF (Mildenhall et al. 2020)와 Blender(OpenGL 규약)는 C2W 행렬과 latexmath:[(+X\text{ 오른쪽}, +Y\text{ 위}, -Z\text{ 앞})]을 씁니다. PyTorch3D (Ravi et al. 2020)는 행 벡터 규약(latexmath:[\mathbf{X}_c = \mathbf{X}_w R_{\mathrm{p3d}} + \mathbf{t}_{\mathrm{p3d}}])과 latexmath:[(-X\text{ 오른쪽}, +Y\text{ 위}, +Z\text{ 앞})]을 사용하므로 OpenCV/COLMAP에서 변환할 때는 latexmath:[Z]축 기준 latexmath:[180^\circ] 반전 행렬 latexmath:[S = \mathrm{diag}(-1, -1, 1)]을 먼저 적용한 뒤 전치해야 합니다(latexmath:[R_{\mathrm{p3d}} = (S R_{\mathrm{OpenCV}})^\top], latexmath:[\mathbf{t}_{\mathrm{p3d}} = S\mathbf{t}_{\mathrm{OpenCV}}]). 새 데이터셋이나 렌더러를 연동할 때는 위 표를 기준으로 반드시 3D 점 하나를 투영해 시각적으로 검증하세요.
+====
+
+[[tab-ch03_coord_conventions]]
+
+.주요 3D 비전·그래픽스 프레임워크의 카메라 좌표계 및 외부 행렬 규약 비교
+[cols="6*", options="header"]
+|===
+| **프레임워크** | **우** | **상** | **전방** | **기본 행렬** | **실전 주의사항**
+
+| OpenCV / COLMAP | latexmath:[+X] | latexmath:[-Y] | latexmath:[+Z] | W2C | 이미지 행(latexmath:[v])과 latexmath:[+Y] 방향 일치
+| OpenGL / NeRF | latexmath:[+X] | latexmath:[+Y] | latexmath:[-Z] | C2W | OpenCV 변환 시 latexmath:[Y, Z] 부호 반전
+| PyTorch3D (NDC) | latexmath:[-X] | latexmath:[+Y] | latexmath:[+Z] | W2C (행벡터) | latexmath:[S=\mathrm{diag}(-1,-1,1)] 후 latexmath:[R_{\mathrm{p3d}}=(SR)^\top]
+|===
+
+==== PyTorch 구현: PyTorch 핀홀 카메라 투영과 역투영 왕복 검증
+
+아래 코드(해당 코드 리스팅)는 배치 단위로 3D 월드 점(머그컵 핵심 포인트)을 2D 픽셀로 투영(`project_points`)하고, 다시 픽셀과 깊이 값으로부터 3D 월드 점과 광선 방향을 복원(`unproject_pixels`)한 뒤 왕복 오차가 latexmath:[10^{-5}] 미만임을 확인합니다.
+
+[source,python]
+----
+import math
+import torch
+import torch.nn.functional as F
+
+def make_intrinsics(W: int, H: int, fov_x_deg: float) -> torch.Tensor:
+    """가로 시야각(FOV)으로부터 3x3 카메라 내부 행렬 K를 생성합니다."""
+    fx = W / (2.0 * math.tan(math.radians(fov_x_deg) / 2.0))
+    fy = fx
+    cx, cy = W / 2.0, H / 2.0
+    K = torch.tensor([[fx, 0.0, cx],
+                      [0.0, fy, cy],
+                      [0.0, 0.0, 1.0]], dtype=torch.float32)
+    return K  # (3, 3)
+
+def project_points(X_w: torch.Tensor, K: torch.Tensor,
+                   R: torch.Tensor, t: torch.Tensor):
+    """월드 3D 점 X_w (B, N, 3)를 2D 픽셀 (B, N, 2)로 투영합니다."""
+    # 1단계: W2C 변환 X_c = R X_w + t
+    X_c = torch.bmm(R, X_w.transpose(1, 2)) + t     # (B, 3, N)
+    depth = X_c[:, 2, :]                            # (B, N)
+    valid = depth > 1e-6                            # (B, N) 카메라 앞쪽 확인
+    # 2단계: 내부 행렬 곱 및 원근 나눗셈
+    proj = torch.bmm(K, X_c)                        # (B, 3, N)
+    uv = proj[:, :2, :] / depth.unsqueeze(1).clamp(min=1e-6)  # (B, 2, N)
+    return uv.transpose(1, 2), depth, valid         # (B, N, 2), (B, N), (B, N)
+
+def unproject_pixels(uv: torch.Tensor, depth: torch.Tensor,
+                     K: torch.Tensor, R: torch.Tensor, t: torch.Tensor):
+    """픽셀 uv (B, N, 2)와 깊이 (B, N)를 월드 3D 점 및 광선으로 역투영합니다."""
+    ones = torch.ones_like(uv[..., :1])             # (B, N, 1)
+    uv_h = torch.cat([uv, ones], dim=-1).transpose(1, 2)      # (B, 3, N)
+    K_inv = torch.linalg.inv(K)                     # (B, 3, 3)
+    rays_cam = torch.bmm(K_inv, uv_h)               # (B, 3, N), Z=1 평면 광선
+    X_cam = rays_cam * depth.unsqueeze(1)           # (B, 3, N)
+    R_T = R.transpose(1, 2)                         # (B, 3, 3)
+    X_w = torch.bmm(R_T, X_cam - t).transpose(1, 2) # (B, N, 3)
+    cam_pos = -torch.bmm(R_T, t).squeeze(-1)        # (B, 3) 월드 카메라 위치
+    rays_w = F.normalize(torch.bmm(R_T, rays_cam).transpose(1, 2), dim=-1)
+    return X_w, cam_pos, rays_w                     # (B, N, 3), (B, 3), (B, N, 3)
+
+# --- 머그컵 4개 핵심 포인트로 왕복(투영 -> 역투영) 오차 검증 ---
+K = make_intrinsics(640, 480, fov_x_deg=60.0).unsqueeze(0)    # (1, 3, 3)
+theta = math.radians(15.0)
+R = torch.tensor([[math.cos(theta), 0.0, math.sin(theta)],
+                  [0.0, 1.0, 0.0],
+                  [-math.sin(theta), 0.0, math.cos(theta)]]).unsqueeze(0)
+t = torch.tensor([[0.0], [0.0], [2.5]]).unsqueeze(0)          # (1, 3, 1)
+mug_pts = torch.tensor([[[0.0, 0.0, 0.0], [0.2, -0.1, 0.0],
+                         [-0.1, 0.15, 0.05], [0.1, 0.1, -0.1]]])  # (1, 4, 3)
+
+uv, depth, valid = project_points(mug_pts, K, R, t)
+X_rec, cam_pos, rays_w = unproject_pixels(uv, depth, K, R, t)
+max_err = (mug_pts - X_rec).abs().max().item()
+print(f"모두 카메라 앞쪽인가? {valid.all().item()}, 최대 왕복 오차: {max_err:.2e}")
+----
+
+=== 실전 카메라 보정: 렌즈 왜곡, PnP, RANSAC, 번들 조정
+
+핀홀 모델은 출발점이지 실제 카메라의 완성된 모델은 아닙니다. 스마트폰의 광각 렌즈는 영상 가장자리의 직선을 휘게 만들고, 제조 오차 때문에 이상적인 초점거리와 주점도 사양표와 조금씩 다릅니다. 따라서 실제 데이터로 3D를 복원하기 전에 **내부 파라미터와 렌즈 왜곡을 보정**하고, 알려진 3D 점과 관측 2D 점으로 카메라 자세를 구한 뒤(PnP), 오대응을 RANSAC으로 걸러 내고, 마지막에는 모든 카메라와 3D 점을 번들 조정으로 함께 다듬어야 합니다.
+
+==== 핵심 직관: 휜 자를 먼저 펴고, 카메라와 점을 번갈아 맞춘다
+
+체커보드의 반듯한 선이 사진 가장자리에서 휘어 보인다면, 그 좌표를 이상적인 핀홀 투영식에 바로 넣어서는 안 됩니다. 먼저 여러 장의 체커보드 또는 ChArUco 보드 사진으로 latexmath:[K]와 왜곡 계수를 추정하고 영상을 왜곡 보정합니다. 그다음 “이 3D 점이 이 픽셀에 보였다”는 대응으로 카메라 자세를 구합니다. 대응 중 일부가 틀렸다면 RANSAC이 여러 작은 후보 집합을 시험해 가장 많은 점을 설명하는 자세를 고릅니다. 마지막 번들 조정은 카메라 자세와 3D 점을 한꺼번에 조금씩 움직여 전체 재투영 오차를 줄입니다.
+
+==== 수학적 원리: Brown–Conrady 왜곡, PnP 목적 함수, 강건한 번들 조정
+
+정규화 카메라 좌표 latexmath:[(x,y)=(X_c/Z_c,Y_c/Z_c)]와 latexmath:[r^2=x^2+y^2]에 대해, 대표적인 방사·접선 왜곡 모델은 다음과 같습니다.
+[stem]
+++++
+\begin{align}
+L(r) &= 1+k_1r^2+k_2r^4+k_3r^6,\\
+x_d &= xL(r)+2p_1xy+p_2(r^2+2x^2),\\
+y_d &= yL(r)+p_1(r^2+2y^2)+2p_2xy. \label{eq:ch03_distortion}
+\end{align}
+++++
+
+왜곡된 정규 좌표를 latexmath:[u=f_xx_d+c_x], latexmath:[v=f_yy_d+c_y]로 바꾸면 관측 픽셀을 얻습니다. PnP는 latexmath:[K]와 3D–2D 대응 latexmath:[(\mathbf{X}_j,\mathbf{u}_j)]가 주어졌을 때 다음 재투영 오차를 최소화하는 카메라 자세를 찾습니다.
+[stem]
+++++
+\begin{equation}
+(R^*,\mathbf{t}^*)=\arg\min_{R\in SO(3),\mathbf{t}}\sum_j
+\left\|\mathbf{u}_j-\pi\!\left(K,R\mathbf{X}_j+\mathbf{t}\right)\right\|_2^2. \label{eq:ch03_pnp}
+\end{equation}
+++++
+
+RANSAC은 최소 대응 집합으로 후보 자세를 반복 추정하고, 재투영 오차가 임계값(예: 2–4픽셀)보다 작은 인라이어 수가 최대인 후보를 선택합니다. 번들 조정(Bundle Adjustment, BA)은 이를 여러 카메라와 여러 점으로 확장합니다.
+[stem]
+++++
+\begin{equation}
+\min_{\{R_i,\mathbf{t}_i\},\{\mathbf{X}_j\}}
+\sum_{(i,j)\in\mathcal{O}}\rho\!\left(
+\left\|\mathbf{u}_{ij}-\pi(K_i,R_i\mathbf{X}_j+\mathbf{t}_i)\right\|_2^2\right), \label{eq:ch03_ba}
+\end{equation}
+++++
+
+여기서 latexmath:[\mathcal{O}]는 실제로 관측된 카메라–점 쌍이며, latexmath:[\rho]는 Huber나 Cauchy 같은 강건 손실입니다. 모든 점이 모든 카메라에 보이지 않으므로 야코비안은 희소하고, 실무 BA 솔버는 이 희소성을 이용해 수백만 변수를 다룹니다. 또한 전역 좌표계의 게이지 자유도를 없애기 위해 첫 카메라를 고정하거나 스케일을 별도로 고정해야 합니다.
+
+==== PyTorch 구현: PyTorch 방사·접선 왜곡과 반복 역왜곡
+
+다음 코드는 위 식을 구현하고, 작은 왜곡에서 고정점 반복으로 원래 정규 좌표를 복원합니다. 실제 보정에서는 OpenCV의 보정 루틴으로 계수를 추정하되, 학습 파이프라인 안에서 미분 가능한 왜곡이 필요할 때 이 함수를 사용할 수 있습니다.
+
+[source,python]
+----
+import torch
+
+def distort_normalized(xy, k, p):
+    """xy [...,2], k [3]=(k1,k2,k3), p [2]=(p1,p2)."""
+    x, y = xy.unbind(dim=-1)
+    r2 = x.square() + y.square()
+    radial = 1 + k[0] * r2 + k[1] * r2.square() + k[2] * r2.pow(3)
+    x_d = x * radial + 2 * p[0] * x * y + p[1] * (r2 + 2 * x.square())
+    y_d = y * radial + p[0] * (r2 + 2 * y.square()) + 2 * p[1] * x * y
+    return torch.stack((x_d, y_d), dim=-1)
+
+def undistort_fixed_point(xy_d, k, p, steps=12):
+    """왜곡이 크지 않을 때 x <- x + (x_d - distort(x))로 역왜곡합니다."""
+    xy = xy_d.clone()
+    for _ in range(steps):
+        xy = xy + (xy_d - distort_normalized(xy, k, p))
+    return xy
+
+torch.manual_seed(7)
+xy = torch.rand(1024, 2) * 1.2 - 0.6
+k = torch.tensor([-0.18, 0.035, -0.004])
+p = torch.tensor([0.0015, -0.0008])
+xy_d = distort_normalized(xy, k, p)
+xy_rec = undistort_fixed_point(xy_d, k, p)
+err = (xy_rec - xy).abs().max()
+print(f"최대 정규 좌표 왕복 오차: {err.item():.2e}")
+assert err < 1e-4
+----
+
+[NOTE]
+.보정에서 가장 흔한 세 가지 실수
+====
+첫째, 이미지를 리사이즈하거나 크롭한 뒤에는 latexmath:[K]를 같은 비율로 갱신해야 합니다. 둘째, 이미 왜곡 보정된 영상에 왜곡 계수를 다시 적용하면 이중 보정이 됩니다. 셋째, PnP의 낮은 평균 오차만 믿지 말고 인라이어 비율과 영상 전체의 오차 분포를 함께 보십시오. 오차가 한쪽 가장자리에서만 커지면 렌즈 모델이나 주점이 틀렸을 가능성이 큽니다.
+====
+
+=== 영상 형성의 물리학: 방사휘도, 조명·재질, 그리고 렌더링 방정식
+
+[NOTE]
+.입문자 직관 먼저 잡기: 렌더링 방정식은 “들어온 빛 latexmath:[\times] 반사율”의 합이다
+====
+적분 기호가 길게 나오지만 물리 직관은 간단합니다. 어떤 표면이 우리 눈에 보이는 밝기(latexmath:[L_o])는 **“스스로 내는 빛(latexmath:[L_e]) + 하늘과 주변 벽에서 들어온 빛(latexmath:[L_i]) latexmath:[\times] 재질의 반사 특성(BRDF) latexmath:[\times] 빛을 정면으로 받는 정도(latexmath:[\cos\theta])”**를 모든 방향에 대해 더한 값입니다. 빛이 정면(latexmath:[\theta=0^\circ, \cos=1])으로 꽂히면 가장 밝고, 비스듬히 스치면(latexmath:[\theta=90^\circ, \cos=0]) 어두워집니다.
+====
+
+==== 핵심 직관: 픽셀 값은 빛이 표면과 부딪혀 카메라로 들어온 결과입니다
+
+앞 절에서 우리는 머그컵 손잡이가 이미지의 latexmath:[(375, 212)] 픽셀에 찍힌다는 것을 계산했습니다. 그렇다면 이제 두 번째 질문이 남습니다. __“그 픽셀의 RGB 색상은 왜 흰색 하이라이트가 번쩍이거나, 그림자 속에서 어두운 갈색으로 보일까요?”__
+
+이 질문에 답하려면 카메라 픽셀이 실제로 무엇을 측정하는 센서인지 이해해야 합니다 (Pharr et al. 2023). 카메라 센서의 작은 픽셀 하나는 특정 방향 latexmath:[\omega_o]에서 날아오는 빛의 에너지 밀도, 즉 **방사휘도(Radiance)**를 측정합니다. 일상 비유로 말하면, 빗속에서 작은 우산(표면 패치)을 들고 있을 때 특정 방향에서 좁은 깔때기(입체각) 안으로 쏟아지는 빗방울의 밀도가 바로 방사휘도입니다.
+
+머그컵 표면의 한 점 latexmath:[\mathbf{x}]에서 카메라 방향 latexmath:[\omega_o]로 출발하는 빛은 세 가지 물리 요소의 합작품입니다.
+
+. **기하(Geometry):** 표면이 어느 방향을 바라보고 있는가? 즉, 표면 **법선 벡터(Surface Normal)** latexmath:[\mathbf{n}]과 빛이 들어오는 방향 latexmath:[\omega_i]가 이루는 각도입니다. 태양을 정면으로 바라보는 여름 낮이 비스듬히 받는 겨울보다 밝고 따뜻한 이유(코사인 법칙)와 같습니다.
+
+. **조명(Illumination):** 주변의 전등, 창문, 하늘 등 모든 방향 latexmath:[\omega_i]에서 점 latexmath:[\mathbf{x}]로 얼마나 많은 빛 latexmath:[L_i(\mathbf{x}, \omega_i)]가 들어오는가?
+
+. **재질(Material, BRDF):** 머그컵이 무광 도자기인지, 반짝이는 유광 세라믹인지, 거울 같은 금속인지에 따라 들어온 빛을 어느 방향으로 얼마나 반사하는지가 달라집니다.
+
+==== 수학적 원리: 방사휘도, BRDF, 그리고 Kajiya의 렌더링 방정식
+
+물리 기반 렌더링의 기초가 되는 양들을 엄밀하게 정의해 봅시다 (Kajiya 1986; Pharr et al. 2023).
+
+===== 1. 방사휘도(Radiance)와 입체각(Solid Angle)
+
+3D 공간의 한 점 latexmath:[\mathbf{x}]에서 단위 방향 벡터 latexmath:[\omega \in \mathbb{S}^2]로 전파되는 **방사휘도(Radiance)** latexmath:[L(\mathbf{x}, \omega)]는 단위 투영 면적(latexmath:[dA^\perp = dA \cos\theta])당, 단위 **입체각(Solid Angle)** latexmath:[d\omega]당 전달되는 복사 선속(단위 시간당 에너지, Watt)으로 정의됩니다.
+[stem]
+++++
+\begin{equation}
+    L(\mathbf{x}, \omega) = \frac{d^2 \Phi}{dA \, \cos\theta \, d\omega}
+    \qquad \left[\text{W} \cdot \text{m}^{-2} \cdot \text{sr}^{-1}\right]
+    \label{eq:ch03_radiance_def}
+\end{equation}
+++++
+
+방사휘도의 가장 아름다운 성질은 진공(또는 투명한 공기) 속에서는 거리가 멀어져도 광선을 따라 값이 변하지 않는다는 점입니다. 덕분에 표면에서 출발한 표면 방사휘도(Surface Radiance)가 그대로 카메라 센서에 도달하는 장 방사휘도(Field Radiance)와 일치합니다.
+
+===== 2. 양방향 반사 분포 함수(BRDF)
+
+표면의 재질은 입사 방향 latexmath:[\omega_i]로 들어온 빛이 출사 방향 latexmath:[\omega_o]로 얼마나 반사되는지를 나타내는 **BRDF(Bidirectional Reflectance Distribution Function)** latexmath:[f_r(\mathbf{x}, \omega_i, \omega_o)]로 기술합니다. 물리적으로 타당한 BRDF는 다음 세 조건을 만족해야 합니다.
+
+* **비음수성:** latexmath:[f_r(\mathbf{x}, \omega_i, \omega_o) \ge 0] (빛을 음수로 반사할 수 없음).
+
+* **헬름홀츠 상반성(Helmholtz Reciprocity):** latexmath:[f_r(\mathbf{x}, \omega_i, \omega_o) = f_r(\mathbf{x}, \omega_o, \omega_i)] (광원과 카메라의 위치를 바꿔도 반사율은 동일).
+
+* **에너지 보존(Energy Conservation):** 모든 출사 반구 latexmath:[\Omega]에 대해 적분한 총 반사 에너지가 입사 에너지를 넘을 수 없음, 즉 latexmath:[\int_{\Omega} f_r(\mathbf{x}, \omega_i, \omega_o) (\omega_o \cdot \mathbf{n}) \, d\omega_o \le 1].
+
+===== 3. Kajiya(1986)의 렌더링 방정식
+
+이제 점 latexmath:[\mathbf{x}]에서 카메라 방향 latexmath:[\omega_o]로 나가는 총 방사휘도 latexmath:[L_o(\mathbf{x}, \omega_o)]를 표면 자체의 발광 latexmath:[L_e]와 반구 latexmath:[\Omega = \{\omega_i \in \mathbb{S}^2 : \omega_i \cdot \mathbf{n} \ge 0\}] 위 모든 입사광의 합으로 적분하면 컴퓨터 그래픽스 역사상 가장 유명한 **렌더링 방정식(The Rendering Equation)** (Kajiya 1986)을 얻습니다.
+[stem]
+++++
+\begin{equation}
+    L_o(\mathbf{x}, \omega_o)
+    = L_e(\mathbf{x}, \omega_o)
+    + \int_{\Omega} f_r(\mathbf{x}, \omega_i, \omega_o) \, L_i(\mathbf{x}, \omega_i) \, (\omega_i \cdot \mathbf{n}) \, d\omega_i
+    \label{eq:ch03_rendering_equation}
+\end{equation}
+++++
+
+각 기호의 물리적 의미는 다음과 같습니다.
+
+* latexmath:[L_o(\mathbf{x}, \omega_o)]: 점 latexmath:[\mathbf{x}]에서 관찰 방향 latexmath:[\omega_o]로 출사되는 방사휘도 (카메라가 측정하는 색).
+
+* latexmath:[L_e(\mathbf{x}, \omega_o)]: 점 latexmath:[\mathbf{x}] 자체가 광원(전구 등)일 때 스스로 방출하는 방사휘도.
+
+* latexmath:[L_i(\mathbf{x}, \omega_i)]: 방향 latexmath:[\omega_i]로부터 점 latexmath:[\mathbf{x}]로 입사되는 방사휘도 (직접광 + 다른 물체에서 튕겨 온 간접광).
+
+* latexmath:[f_r(\mathbf{x}, \omega_i, \omega_o)]: 표면 재질의 BRDF.
+
+* latexmath:[(\omega_i \cdot \mathbf{n}) = \cos\theta_i]: 입사각에 따른 유효 단면적 축소(Lambert의 코사인 법칙).
+
+===== 4. 실용적 근사: 람베르트 확산 + Blinn-Phong 정반사
+
+위 식의 적분은 간접광까지 포함하면 재귀적이므로 해석적으로 풀기 어렵습니다. 대신 실전 3D 비전 입문과 실시간 셰이딩에서는 무한히 먼 방향성 광원(Directional Light, 입사 방향 latexmath:[\mathbf{l}], 세기 latexmath:[L_{\mathrm{dir}}])을 가정하여 적분을 단순한 합으로 근사합니다. 가장 대표적인 모델은 **람베르트(Lambertian) 확산 반사**와 **Blinn-Phong 정반사(Specular)**의 결합입니다.
+[stem]
+++++
+\begin{equation}
+    L_o(\mathbf{x}, \mathbf{v})
+    = \left( \frac{\boldsymbol{\rho}_d}{\pi} \max(0, \mathbf{n} \cdot \mathbf{l})
+    + k_s \max(0, \mathbf{n} \cdot \mathbf{h})^{\alpha} \cdot \mathbb{I}[\mathbf{n} \cdot \mathbf{l} > 0] \right) L_{\mathrm{dir}},
+    \quad \mathbf{h} = \frac{\mathbf{l} + \mathbf{v}}{\|\mathbf{l} + \mathbf{v}\|_2}
+    \label{eq:ch03_lambert_blinn_phong}
+\end{equation}
+++++
+
+여기서 latexmath:[\boldsymbol{\rho}_d \in [0, 1\]^3]은 표면의 고유 색깔인 **알베도(Albedo)**, latexmath:[k_s]는 정반사 강도, latexmath:[\alpha > 0]은 표면의 광택도(shininess), latexmath:[\mathbf{v} = \omega_o]는 시선 방향, latexmath:[\mathbf{h}]는 광원 방향과 시선 방향의 중간 벡터(halfway vector)입니다. latexmath:[\frac{1}{\pi}] 인자는 람베르트 BRDF latexmath:[f_r = \boldsymbol{\rho}_d / \pi]를 반구 전체에 대해 latexmath:[\int_\Omega \cos\theta \, d\omega = \pi]로 적분했을 때 에너지 보존을 정확히 맞추기 위해 등장합니다.
+
+[TIP]
+.실무 및 구현 팁
+====
+**람베르트(확산) vs. 거울(정반사) BRDF의 두 극단과 8장 재조명의 포석**\
+분필이나 무광 도자기 머그컵처럼 거친 표면은 입사한 빛을 모든 방향으로 균일하게 흩뿌리는 **람베르트 BRDF** (latexmath:[f_r = \boldsymbol{\rho}_d/\pi], 시점 latexmath:[\omega_o]에 무관)에 가깝습니다. 반대로 완벽한 거울은 입사각과 같은 반사 방향 latexmath:[\omega_r = 2(\mathbf{n}\cdot\omega_i)\mathbf{n} - \omega_i]으로만 빛을 반사하는 **디랙 델타 BRDF** (latexmath:[f_r \propto \delta(\omega_o - \omega_r)])입니다. 현실 물체는 이 두 극단 사이에 존재합니다. 2D 사진만 보고 형상(latexmath:[\mathbf{n}]), 재질(latexmath:[f_r]), 조명(latexmath:[L_i])을 거꾸로 분리해 내는 **역렌더링(Inverse Rendering)**과 재조명(Relighting) (Zhang et al. 2021)은 바로 위 식을 거꾸로 푸는 문제이며, 3부의 8장에서 본격적으로 다룹니다.
+====
+
+==== PyTorch 구현: PyTorch 방향성 광원 셰이딩 렌더러
+
+해당 코드 리스팅은 단위 구의 해석적 법선 맵 위에 위 식의 람베르트 확산 항과 Blinn-Phong 정반사 항을 조합해 2D 이미지를 렌더링하는 PyTorch 스니펫입니다. 모든 연산이 미분 가능하므로, 광원 방향 latexmath:[\mathbf{l}]이나 알베도 latexmath:[\boldsymbol{\rho}_d]에 대해 `backward()`를 호출해 바로 기울기를 얻을 수 있습니다.
+
+[source,python]
+----
+import math
+import torch
+import torch.nn.functional as F
+
+def shade_sphere(H: int = 128, W: int = 128,
+                 light_dir=(1.0, 1.0, 1.5),
+                 albedo=(0.85, 0.35, 0.20),
+                 k_s: float = 0.4, shininess: float = 32.0):
+    """방향성 광원 아래 3D 단위 구의 람베르트 + Blinn-Phong 이미지를 렌더링합니다."""
+    xs = torch.linspace(-1.2, 1.2, W)                # (W,)
+    ys = torch.linspace(1.2, -1.2, H)                # (H,) 위쪽이 +Y
+    yy, xx = torch.meshgrid(ys, xs, indexing="ij")   # (H, W)
+    r2 = xx ** 2 + yy ** 2                           # (H, W)
+    mask = r2 <= 1.0                                 # (H, W) 구 내부 마스크
+    zz = torch.sqrt((1.0 - r2).clamp(min=0.0))       # (H, W)
+    normals = torch.stack([xx, yy, zz], dim=-1)      # (H, W, 3) 단위 법선
+
+    L = F.normalize(torch.tensor(light_dir, dtype=torch.float32), dim=0)  # (3,)
+    V = torch.tensor([0.0, 0.0, 1.0])                # (3,) 정면 시선 방향
+    H_vec = F.normalize(L + V, dim=0)                # (3,) 중간 벡터 h
+
+    ndotl = (normals * L).sum(dim=-1, keepdim=True).clamp(min=0.0)   # (H, W, 1)
+    ndoth = (normals * H_vec).sum(dim=-1, keepdim=True).clamp(min=0.0)
+    rho = torch.tensor(albedo, dtype=torch.float32).view(1, 1, 3)    # (1, 1, 3)
+
+    # 식 (3.8): 람베르트 확산 + Blinn-Phong 정반사 (광원 세기 L_dir = 3.0)
+    light_rad = 3.0
+    diffuse = (rho / math.pi) * light_rad * ndotl                    # (H, W, 3)
+    spec = k_s * light_rad * (ndoth ** shininess) * (ndotl > 0).float()
+    img = (diffuse + spec).clamp(0.0, 1.0) * mask.unsqueeze(-1).float()
+    return img, normals, mask                        # (H, W, 3), (H, W, 3), (H, W)
+
+img, normals, mask = shade_sphere()
+print(f"렌더링 이미지 shape: {tuple(img.shape)}, 평균 밝기: {img[mask].mean():.3f}")
+----
+
+=== 미분 가능한 렌더링 입문: 광선 투사와 소프트 래스터화 원리
+
+[NOTE]
+.입문자 직관 먼저 잡기: 왜 일반 래스터화는 미분이 안 되고 “부드럽게 흐려야(SoftRas)” 할까?
+====
+일반 GPU 래스터화는 픽셀 중심이 삼각형 안에 있으면 latexmath:[1], 밖에 있으면 latexmath:[0]으로 딱 잘라 판정합니다(계단 함수). 그러면 삼각형을 0.01픽셀 움직여도 픽셀 값이 전혀 안 바뀌어 **기울기(미분)가 0**이 되고, 신경망이 3D 모양을 고칠 힌트를 얻지 못합니다! **SoftRas**는 삼각형 경계를 시그모이드 함수로 살짝 흐려 “안쪽 0.9 latexmath:[\to] 경계 0.5 latexmath:[\to] 바깥 0.1”처럼 부드럽게 만들어 기울기가 매끄럽게 흘러가게 합니다.
+====
+
+==== 핵심 직관: 왜 표준 그래픽스 렌더러로는 역전파를 할 수 없을까요?
+
+이제 3D 비전 딥러닝의 핵심 엔진으로 들어갑니다. 2D 딥러닝에서는 정답 이미지와 예측 이미지의 오차를 계산한 뒤 역전파(Backpropagation)로 신경망 가중치를 학습합니다. 마찬가지로 3D 머그컵의 정점 좌표나 카메라 포즈 latexmath:[\theta]를 2D 사진만 보고 학습하고 싶다면, 순방향 렌더러 latexmath:[\mathcal{R}(\theta)]로 만든 가짜 이미지 latexmath:[I_{\mathrm{render}}]와 실제 사진 latexmath:[I_{\mathrm{gt}}]의 차이를 줄이도록 경사 하강법을 돌리면 될 것 같습니다.
+
+그런데 표준 컴퓨터 그래픽스(OpenGL, DirectX 등)의 **하드 래스터화(Hard Rasterization)** 파이프라인을 그대로 PyTorch에 넣으면 __기울기가 전혀 흐르지 않는 문제__가 생깁니다 (Kato et al. 2020; Liu et al. 2019). 이유는 크게 두 가지입니다.
+
+. **삼각형 경계의 계단 함수(Step Function):** 어떤 픽셀 latexmath:[p]가 삼각형 안에 있으면 1, 밖에 있으면 0으로 판정합니다. 삼각형 정점을 아주 조금(latexmath:[\epsilon]) 움직여도 픽셀 중심을 넘지 않는 한 픽셀 값은 0에서 전혀 변하지 않으므로 기울기가 0이고, 딱 경계를 넘는 순간 값이 0에서 1로 순간 점프하므로 미분이 불가능합니다.
+
+. **Z-버퍼의 가시성 선택(Hard latexmath:[\arg\min]):** 한 픽셀에 여러 삼각형이 겹칠 때 가장 가까운 삼각형 하나만 고르는 `argmin` 연산은 뒤에 가려진 삼각형으로 기울기를 전혀 전달하지 못합니다.
+
+해결 아이디어는 놀랍도록 직관적입니다. 딱딱한 0/1 경계를 **부드러운 안개처럼 흐릿하게(Soft)** 만들어 주는 것입니다! 삼각형 경계 근처에서 픽셀이 삼각형에 속할 확률을 시그모이드(Sigmoid) 함수로 부드럽게 표현하고, 깊이 순서도 `argmin` 대신 `softmax` 가중 평균으로 섞어 주면, 멀리 떨어진 픽셀에서도 “이쪽으로 정점을 당겨 와!”라는 매끄러운 기울기 신호가 3D 정점까지 흘러 들어가게 됩니다.
+
+==== 수학적 원리: Soft Rasterizer와 광선 투사의 미분 가능 수식
+
+===== 1. 소프트 래스터화(Soft Rasterizer)의 확률적 공식화
+
+메쉬를 이루는 latexmath:[j]번째 삼각형 latexmath:[f_j]가 이미지 평면에 투영되었다고 합시다. Soft Rasterizer (Liu et al. 2019)는 픽셀 latexmath:[p]에서 삼각형 latexmath:[f_j]의 경계까지의 유클리드 거리 latexmath:[d(p, f_j) \ge 0]와 내부/외부 부호 latexmath:[\delta_{p, j} \in \{+1, -1\}](내부 latexmath:[+1], 외부 latexmath:[-1])를 이용해 픽셀 latexmath:[p]가 삼각형 latexmath:[f_j]에 덮일 확률 맵 latexmath:[D_j(p)]를 다음과 같이 정의합니다.
+[stem]
+++++
+\begin{equation}
+    D_j(p) = \text{sigmoid}\!\left( \delta_{p, j} \cdot \frac{d(p, f_j)^2}{\sigma} \right)
+    = \frac{1}{1 + \exp\!\left(-\delta_{p, j} \, d(p, f_j)^2 / \sigma\right)}
+    \label{eq:ch03_soft_prob}
+\end{equation}
+++++
+
+여기서 latexmath:[\sigma > 0]은 경계의 흐림 정도를 조절하는 온도(sharpness) 하이퍼파라미터입니다. latexmath:[\sigma \to 0^+] 극한에서 latexmath:[D_j(p)]는 표준 하드 래스터화의 계단 함수 latexmath:[\mathbb{I}[p \in f_j\]]로 정확히 수렴합니다.
+
+여러 삼각형 latexmath:[\{f_1, \dots, f_M\}]이 존재할 때, 픽셀 latexmath:[p]가 __적어도 하나의 삼각형__에 의해 덮일 실루엣 확률 latexmath:[I_s(p)]는 각 삼각형이 독립적으로 픽셀을 덮지 않을 확률의 곱을 1에서 빼서 구합니다.
+[stem]
+++++
+\begin{equation}
+    I_s(p) = 1 - \prod_{j=1}^{M} \bigl(1 - D_j(p)\bigr)
+    \label{eq:ch03_soft_silhouette}
+\end{equation}
+++++
+
+또한 색상 렌더링에서는 하드 Z-버퍼 대신 각 삼각형의 정규화된 깊이 latexmath:[z_j(p) \in [0, 1\]](카메라에 가까울수록 큰 값으로 정규화)에 소프트맥스 가중치를 부여하여 모든 삼각형의 색상 latexmath:[\mathbf{C}_j(p)]와 배경색 latexmath:[\mathbf{C}_b]를 부드럽게 집계합니다.
+[stem]
+++++
+\begin{align}
+    \mathbf{I}_c(p) &= \sum_{j=1}^{M} w_j(p) \, \mathbf{C}_j(p) + w_b(p) \, \mathbf{C}_b, \nonumber \\
+    w_j(p) &= \frac{D_j(p) \exp\!\left(z_j(p)/\gamma\right)}{\sum_{k=1}^{M} D_k(p) \exp\!\left(z_k(p)/\gamma\right) + \exp(\epsilon/\gamma)}, \nonumber \\
+    w_b(p) &= \frac{\exp(\epsilon/\gamma)}{\sum_{k=1}^{M} D_k(p) \exp\!\left(z_k(p)/\gamma\right) + \exp(\epsilon/\gamma)}
+    \label{eq:ch03_soft_z_agg}
+\end{align}
+++++
+
+여기서 latexmath:[\gamma > 0]은 깊이 경쟁의 날카로움을 조절하는 파라미터이며, latexmath:[\epsilon]은 배경 가중치 latexmath:[w_b(p)]를 결정하는 상수입니다(따라서 latexmath:[\sum_j w_j(p) + w_b(p) = 1]이 항상 성립하며, 실전 구현에서는 latexmath:[\gamma]가 작을 때의 오버플로를 막기 위해 분자·분모의 지수 항에서 최댓값을 빼는 log-sum-exp 안정화를 적용합니다). 위 식–위 수식의 모든 연산이 매끄러운 초등 함수로 이루어져 있으므로, 2D 픽셀 손실로부터 삼각형 정점 좌표와 카메라 파라미터까지 연쇄 법칙(Chain Rule)으로 직접 미분할 수 있습니다.
+
+===== 2. 광선 투사(Ray Casting)와 역렌더링 최적화 루프
+
+래스터화가 “3D 도형 latexmath:[\rightarrow] 2D 픽셀” 방향으로 순회한다면, **광선 투사(Ray Casting)**는 정반대로 “2D 픽셀 latexmath:[\rightarrow] 3D 공간” 방향으로 광선을 쏩니다. 1절에서 구현한 `unproject_pixels`를 통해 픽셀 latexmath:[\mathbf{u}]에 대응하는 카메라 중심 latexmath:[\mathbf{o} = \mathbf{C}]와 단위 광선 방향 latexmath:[\mathbf{d}]를 얻으면 광선 위의 모든 점은 매개변수 latexmath:[t \ge 0]으로 표현됩니다.
+[stem]
+++++
+\begin{equation}
+    \mathbf{r}(t) = \mathbf{o} + t \mathbf{d} \qquad (t \ge 0)
+    \label{eq:ch03_ray_eq}
+\end{equation}
+++++
+
+광선 투사는 특히 2장에서 배운 암시적 표현(SDF, Occupancy)이나 3부에서 다룰 NeRF (Mildenhall et al. 2020)의 볼륨 렌더링과 궁합이 완벽합니다. 광선 위를 따라 여러 점 latexmath:[\mathbf{r}(t_k)]를 샘플링해 신경망에 통과시키기만 하면 별도의 메쉬 변환 없이도 자연스럽게 미분 가능한 렌더링이 이루어집니다. 반대로 3D Gaussian Splatting(3DGS) (Kerbl et al. 2023)처럼 수백만 개의 명시적 프리미티브를 초고속으로 그릴 때는 래스터화(스플래팅) 계열이 압도적으로 빠릅니다.
+
+결국 렌더링 방식을 불문하고 **역렌더링(Inverse Rendering) 최적화**는 다음 목적 함수를 경사 하강법으로 최소화하는 통일된 루프로 요약됩니다.
+[stem]
+++++
+\begin{equation}
+    \theta^* = \arg\min_{\theta} \; \mathcal{L}\!\left(\mathcal{R}(\theta; K, R, \mathbf{t}), \; I_{\mathrm{gt}}\right)
+    + \lambda_{\mathrm{reg}} \, \mathcal{L}_{\mathrm{reg}}(\theta)
+    \label{eq:ch03_inverse_opt}
+\end{equation}
+++++
+
+여기서 latexmath:[\theta]는 최적화하려는 3D 파라미터(정점 좌표, 재질 알베도, 또는 카메라 포즈), latexmath:[\mathcal{L}]은 2D 픽셀 오차(MSE, 실루엣 IoU 등), latexmath:[\mathcal{L}_{\mathrm{reg}}]는 메쉬가 찌그러지지 않게 돕는 기하 정규화 항입니다.
+
+[NOTE]
+.아키텍처 노트
+====
+**광선 투사(Ray Casting) vs. 래스터화(Rasterization): 언제 무엇을 쓸까?**\
+두 파이프라인은 서로 대립하는 기술이 아니라 3D 표현에 따라 선택하는 상호 보완적 도구입니다. 메쉬나 3D 가우시안처럼 명시적 프리미티브가 주어졌고 실시간 속도가 중요하다면 래스터화(PyTorch3D (Ravi et al. 2020), 3DGS)가 유리하며, SDF·NeRF 같은 연속 신경장이나 복잡한 반사·투명 효과를 물리적으로 정교하게 다루어야 한다면 광선 투사가 자연스럽습니다. 핵심 트레이드오프를 위 표에 정리했습니다.
+====
+
+[[tab-ch03_raycast_vs_raster]]
+
+.미분 가능한 래스터화와 미분 가능한 광선 투사(볼륨/암시적 렌더링) 비교
+[cols="3*", options="header"]
+|===
+| **비교 항목** | **미분 가능 래스터화 (SoftRas / 3DGS)** | **미분 가능 광선 투사 (NeRF / NeuS)**
+
+| 주된 순회 방향 | 객체 중심 (3D 프리미티브 latexmath:[\rightarrow] 2D 픽셀) | 픽셀 중심 (2D 픽셀 latexmath:[\rightarrow] 3D 광선 샘플링)
+| 적합한 3D 표현 | 삼각형 메쉬, 3D 가우시안, 포인트 | 연속 신경장 (SDF, Occupancy, NeRF)
+| 렌더링 속도 | 매우 빠름 (GPU 병렬화, 실시간 가능) | 상대적으로 느림 (광선당 다수 MLP 질의)
+| 메모리 사용량 | 픽셀당 겹치는 프리미티브 수에 비례 | 배치 광선 수 latexmath:[\times] 광선당 샘플 수에 비례
+| 기울기 흐름 특징 | 경계 근사(latexmath:[\sigma, \gamma]) 필요, 위상 변화 어려움 | 밀도/SDF에 대해 자연스러운 미분, 위상 자유
+|===
+
+==== PyTorch 구현: 2D 소프트 삼각형 래스터화와 경사 하강법 정점 최적화
+
+해당 코드 리스팅은 외부 3D 라이브러리 없이 순수 PyTorch만으로 위 식의 Soft Rasterizer 확률 맵 latexmath:[D_j(p) = \mathrm{sigmoid}(\delta_{p,j}\, d(p, f_j)^2 / \sigma)]를 그대로 구현한 2D 삼각형 역렌더링 예제입니다. 각 픽셀에서 세 선분까지의 정확한 제곱 유클리드 거리 latexmath:[d(p, f_j)^2]와 내부/외부 부호 latexmath:[\delta_{p,j} \in \{+1, -1\}]를 계산한 뒤, 초기 삼각형의 정점이 목표 실루엣과 일치하도록 Adam 옵티마이저로 이동하는 과정을 확인할 수 있습니다.
+
+[source,python]
+----
+import torch
+import torch.nn.functional as F
+
+def soft_rasterize_triangle(verts: torch.Tensor, H: int = 64, W: int = 64,
+                            sigma: float = 1e-3) -> torch.Tensor:
+    """식 (3.11) SoftRas: CCW 정점 verts (3, 2) -> (H, W) 소프트 실루엣."""
+    xs = torch.linspace(-1.0, 1.0, W, device=verts.device)    # (W,)
+    ys = torch.linspace(1.0, -1.0, H, device=verts.device)    # (H,)
+    yy, xx = torch.meshgrid(ys, xs, indexing="ij")            # (H, W)
+    pts = torch.stack([xx, yy], dim=-1)                       # (H, W, 2)
+
+    edge_sq_dists, half_planes = [], []
+    for k in range(3):
+        v0, v1 = verts[k], verts[(k + 1) % 3]                 # (2,)
+        edge = v1 - v0                                        # (2,)
+        edge_len_sq = (edge * edge).sum().clamp(min=1e-8)
+        # 선분 위 최근접점 투영 비율 t in [0, 1] -> 정확한 경계 제곱거리 d^2
+        t = (((pts - v0) * edge).sum(dim=-1) / edge_len_sq).clamp(0.0, 1.0)
+        closest = v0 + t.unsqueeze(-1) * edge                 # (H, W, 2)
+        edge_sq_dists.append(((pts - closest) ** 2).sum(dim=-1))
+        # 반시계 방향(CCW) 외적 부호: 모든 변에서 >= 0이면 삼각형 내부
+        cross = edge[0] * (pts[..., 1] - v0[1]) - edge[1] * (pts[..., 0] - v0[0])
+        half_planes.append(cross >= 0.0)
+
+    min_dist_sq = torch.amin(torch.stack(edge_sq_dists, dim=-1), dim=-1)
+    inside = half_planes[0] & half_planes[1] & half_planes[2]
+    sign = torch.where(inside, 1.0, -1.0)                     # delta_{p,j}
+    return torch.sigmoid(sign * min_dist_sq / sigma)          # (H, W) in (0, 1)
+
+# 목표(정답) 삼각형 실루엣 생성
+target_verts = torch.tensor([[-0.5, -0.4], [0.6, -0.3], [0.1, 0.7]])
+with torch.no_grad():
+    target_img = soft_rasterize_triangle(target_verts, sigma=1e-3)  # (64, 64)
+
+# 초기 삼각형 정점을 학습 파라미터로 두고 2D 픽셀 MSE 손실로 역렌더링 최적화
+pred_verts = torch.tensor([[-0.2, -0.1], [0.2, -0.1], [0.0, 0.2]],
+                          requires_grad=True)
+optimizer = torch.optim.Adam([pred_verts], lr=0.03)
+
+for step in range(101):
+    optimizer.zero_grad()
+    render_img = soft_rasterize_triangle(pred_verts, sigma=1e-3)    # (64, 64)
+    loss = F.mse_loss(render_img, target_img)
+    loss.backward()
+    optimizer.step()
+    if step % 50 == 0:
+        v_err = (pred_verts.detach() - target_verts).abs().mean().item()
+        print(f"Step {step:3d} | 2D Loss: {loss.item():.5f} | 정점 오차: {v_err:.4f}")
+----
+
+=== 자주 발생하는 실수와 디버깅 가이드
+
+3D 비전 파이프라인에서 카메라와 렌더링 코드는 에러 메시지를 띄우지 않고 조용히 엉뚱한 그림을 그려내는 경우가 많습니다. 문제가 생겼을 때 다음 네 가지 체크리스트를 순서대로 점검해 봅시다.
+
+. **W2C와 C2W 행렬을 반대로 넣은 경우:** 화면이 완전히 비어 있거나 카메라가 물체에서 멀어지는 대신 가까워진다면, 데이터셋이 제공하는 포즈가 C2W인지 W2C인지 확인하세요. 위 식에 따라 latexmath:[\mathbf{C} = -R^T \mathbf{t}]를 출력해 카메라가 머그컵에서 예상한 거리(예: 2–3 m)에 있는지 확인하는 것이 가장 빠른 진단법입니다.
+
+. **카메라 뒤쪽 점(latexmath:[Z_c \le 0])을 필터링하지 않은 경우:** 원근 나눗셈에서 latexmath:[Z_c < 0]인 점도 수식상으로는 latexmath:[(u, v)] 픽셀 안에 떨어질 수 있어, 카메라 뒤에 있는 벽이나 의자 다리가 화면 정면에 뒤집혀 찍히는 버그가 생깁니다. 반드시 `valid = depth > eps` 마스크를 적용하세요.
+
+. **이미지 리사이즈·크롭 후 latexmath:[K]를 갱신하지 않은 경우:** 학습 속도를 높이려고 latexmath:[1920 \times 1080] 사진을 latexmath:[256 \times 256]으로 줄이면서 원래의 latexmath:[K]를 그대로 쓰면, 광선이 실제 픽셀과 완전히 어긋납니다. 위 식을 적용해 latexmath:[f_x, f_y, c_x, c_y]를 함께 스케일링하고 평행이동해야 합니다.
+
+. **소프트 래스터화에서 latexmath:[\sigma]가 너무 작아 기울기가 소실되는 경우:** 해당 코드 리스팅에서 latexmath:[\sigma = 10^{-5}]처럼 지나치게 날카로운 값을 쓰면 초기 삼각형과 목표 삼각형이 겹치지 않을 때 시그모이드가 포화되어 기울기가 0에 가까워집니다. 초반에는 latexmath:[\sigma]를 크게(예: latexmath:[0.05]) 두고 대략적인 위치를 맞춘 뒤, 학습 후반에 latexmath:[\sigma]를 줄이는 **어닐링(Annealing)** 전략이 효과적입니다.
+
+[IMPORTANT]
+.누적 프로젝트 체크포인트 1: 보정된 다중 시점 카메라 실험
+====
+**입력:** 같은 머그컵을 서로 다른 위치에서 촬영한 이미지 8–15장과 체커보드 사진. **산출물:** (1) 보정 전후 직선 비교, (2) 각 뷰의 latexmath:[K], 왜곡 계수, W2C 자세, (3) 대응점 재투영 오차 히스토그램, (4) 깊이맵 한 장을 역투영한 월드 점군. **통과 기준:** 중앙값 재투영 오차 2픽셀 이하, 역투영–재투영 왕복 오차 latexmath:[10^{-4}] 이하, 모든 카메라 중심과 광학축을 한 좌표계에 시각화했을 때 물체를 향할 것. 실패하면 학습 모델로 넘어가지 말고 좌표계·latexmath:[K] 스케일·왜곡 적용 순서를 먼저 고칩니다.
+====
+
+=== 핵심 요약 및 연습문제
+
+==== 핵심 요약
+
+* 핀홀 카메라 투영은 비선형 원근 나눗셈을 동차 좌표로 선형화하여 단일 행렬 곱 latexmath:[\lambda \tilde{\mathbf{u}} = K [R \mid \mathbf{t}\] \tilde{\mathbf{X}}_w]으로 깔끔하게 정리합니다.
+
+* 실제 카메라에서는 렌즈 왜곡 보정 후 PnP/RANSAC으로 자세와 인라이어를 구하고, 번들 조정으로 카메라와 3D 점의 전체 재투영 오차를 함께 최소화해야 합니다.
+
+* 영상 형성은 **기하**(어디에 찍히는가: 외부 latexmath:[ [R \mid \mathbf{t}\]]와 내부 latexmath:[K])와 **물리**(무슨 색으로 찍히는가: 방사휘도, BRDF, Kajiya 렌더링 방정식)의 결합입니다.
+
+* 표준 그래픽스 래스터화의 불연속성(계단 함수와 하드 Z-버퍼)을 시그모이드 확률과 소프트 Z-집계로 완화하거나, 광선 투사 기반으로 연속장을 미분하면 2D 이미지 손실로부터 3D 형상과 카메라 파라미터를 역으로 학습할 수 있습니다.
+
+==== 연습문제
+
+. **(카메라 기하와 크롭)** 가로 시야각(latexmath:[\text{FOV}_x])이 latexmath:[60^\circ]이고 해상도가 latexmath:[640 \times 480]인 카메라의 내부 행렬 latexmath:[K]를 구하고, 이미지를 왼쪽 위 latexmath:[(100, 50)]부터 latexmath:[320 \times 240] 크기로 크롭(crop)한 뒤 다시 latexmath:[640 \times 480]으로 2배 리사이즈했을 때 최종 내부 행렬 latexmath:[K']을 유도해 봅시다.\
+    __힌트:__ 위 식으로 latexmath:[f_x = f_y]를 구한 뒤, 위 식의 크롭 변환과 리사이즈 변환을 순서대로 적용하세요(순서가 바뀌면 latexmath:[c_x, c_y]가 달라집니다).
+
+. **(W2C와 C2W의 역관계 검증)** 월드-투-카메라(W2C) 행렬 latexmath:[ [R \mid \mathbf{t}\]]가 주어졌을 때, latexmath:[R^T R = I_3]임을 이용하여 월드 좌표계에서 카메라 광학 중심의 위치가 latexmath:[\mathbf{C} = -R^T \mathbf{t}]임을 대수적으로 증명하고, PyTorch에서 임의의 회전 행렬 latexmath:[R]과 latexmath:[\mathbf{t}]를 만들어 latexmath:[T_{\mathrm{W2C}} T_{\mathrm{C2W}} = I_4]가 성립함을 확인해 봅시다.\
+    __힌트:__ `torch.linalg.qr`로 임의의 직교 행렬을 만든 뒤 latexmath:[\det(R) < 0]이면 한 열의 부호를 뒤집어 latexmath:[R \in SO(3)]을 구성할 수 있습니다.
+
+. **(소프트 래스터화의 기울기 분석)** 1차원 직선 위에서 구간 latexmath:[ [a, b\]]를 나타내는 하드 지시 함수 latexmath:[H(x - a) - H(x - b)]가 경계 latexmath:[x = a]에서 기울기가 0 또는 무한대(디랙 델타)가 되는 이유를 설명하고, 이를 시그모이드 근사 latexmath:[\sigma_\tau(x - a) = \frac{1}{1 + e^{-(x-a)/\tau}}]로 바꿨을 때 latexmath:[\frac{\partial \sigma_\tau}{\partial a}]를 직접 미분해 latexmath:[\tau]의 크기에 따라 기울기 유효 범위가 어떻게 달라지는지 논의해 봅시다.\
+    __힌트:__ latexmath:[\frac{\partial \sigma_\tau(x-a)}{\partial a} = -\frac{1}{\tau}\sigma_\tau(x-a)(1-\sigma_\tau(x-a))]의 최댓값과 latexmath:[|x - a| \gg \tau]일 때의 지수적 감쇠를 비교해 보세요.
+
+. **(실전 보정과 PnP)** 왜곡 계수 latexmath:[k_1<0]인 광각 카메라에서 영상 가장자리의 점을 왜곡 보정하지 않고 PnP에 넣으면 자세가 어떤 방향으로 편향될 수 있는지 설명하고, RANSAC 임계값을 1, 3, 10픽셀로 바꾸어 인라이어 비율과 최종 재투영 오차를 비교해 봅시다.\
+    __힌트:__ 임계값이 너무 작으면 정상 대응도 제거되고, 너무 크면 잘못된 대응이 자세를 끌어당깁니다. 평균뿐 아니라 중앙값과 95백분위 오차를 함께 보고하십시오.
+=== 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
+
+[IMPORTANT]
+.인출 점검 (Retrieval Check — 책을 덮고 백지에 답해 보기)
+====
+. W2C 외부 행렬 latexmath:[[R \mid \mathbf{t}\]]가 주어졌을 때 월드 좌표계에서 카메라 중심 위치 latexmath:[\mathbf{C}_w = -R^\top \mathbf{t}]가 유도되는 과정을 백지에 전개하십시오.
+. 이미지를 가로·세로 절반으로 리사이즈하거나 왼쪽 위를 크롭했을 때 내부 행렬 latexmath:[K]의 어느 원소가 어떻게 바뀌는지 수식으로 적어 보십시오.
+. 표준 Z-버퍼 래스터화가 정점 좌표에 대해 미분 불가능한 이유(계단 함수와 hard argmin)와 SoftRasterizer가 이를 시그모이드·소프트맥스로 완화하는 원리를 설명하십시오.
+====
+
+[TIP]
+.10분 집중 드릴 & 직접성 연결 (Drill & Directness)
+====
+* **병목 드릴:** OpenCV 카메라 좌표계(latexmath:[+X] 우, latexmath:[+Y] 하, latexmath:[+Z] 전방)와 PyTorch3D NDC 좌표계(latexmath:[+X] 좌, latexmath:[+Y] 상, latexmath:[+Z] 전방)의 축 부호 차이를 3x3 대각 행렬로 쓰고, 왕복 투영-역투영 오차가 `1e-5` 미만인지 검증하십시오.
+* **실습 연결:** 이제 이론을 멈추고 바로 <<lab-01-pytorch3d-rendering, 실습 1 (Assignment 1): PyTorch3D 렌더링 기초>>로 이동해 360도 턴테이블, Dolly Zoom, 상대 카메라 변환, RGB-D 점군 복원을 직접 구현하십시오!
+====

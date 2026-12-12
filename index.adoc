@@ -1,0 +1,108 @@
+= 입문자를 위한 친절한 3D 비전 딥러닝: CMU 16-825 울트라 러닝 가이드
+CMU 16-825 Learning for 3D Vision 기반 한국어 이론·실습 통합서
+:doctype: book
+:encoding: utf-8
+:lang: ko
+:stem: latexmath
+:imagesdir: images
+:icons: font
+:toc: left
+:toclevels: 3
+:toc-title: 목차
+:sectnums:
+:sectnumlevels: 3
+:sectanchors:
+:sectlinks:
+:chapter-signifier!:
+:appendix-caption: 부록
+:figure-caption: 그림
+:table-caption: 표
+:listing-caption: 코드
+:example-caption: 예제
+:note-caption: 참고
+:tip-caption: 팁
+:important-caption: 중요
+:warning-caption: 주의
+:caution-caption: 경고
+:xrefstyle: short
+:source-highlighter: rouge
+
+// ============================================================================
+// 앞부분 (Front Matter)
+// ============================================================================
+
+include::00-preface.adoc[]
+
+include::00b-setup-and-math-warmup.adoc[]
+
+// ============================================================================
+// 1부: 3D 비전의 기초 — 3D 표현과 카메라 기하학 (L01–L04 + Assignment 1)
+// ============================================================================
+
+[[part-foundations]]
+= 1부: 3D 비전의 기초 — 3D 표현과 카메라 기하학
+
+include::01-introduction-to-3d-vision.adoc[]
+
+include::02-3d-representations.adoc[]
+
+include::03-camera-geometry-and-rendering.adoc[]
+
+include::L1-assignment-1-pytorch3d-rendering.adoc[]
+
+// ============================================================================
+// 2부: 단일 시점 3D 복원과 관절형 객체 (L05–L08 + Assignment 2)
+// ============================================================================
+
+[[part-single-view-3d]]
+= 2부: 단일 시점 3D 복원과 관절형 객체
+
+include::04-single-view-3d.adoc[]
+
+include::05-implicit-and-articulated-3d.adoc[]
+
+include::L2-assignment-2-single-view-to-3d.adoc[]
+
+// ============================================================================
+// 3부: 뉴럴 렌더링, 역렌더링, 그리고 동적·다중 시점 3D (L09–L16 + Assignment 3)
+// ============================================================================
+
+[[part-neural-rendering]]
+= 3부: 뉴럴 렌더링, 역렌더링, 그리고 동적·다중 시점 3D
+
+include::06-volume-rendering-and-nerf.adoc[]
+
+include::L3-assignment-3-nerf.adoc[]
+
+include::07-neural-surfaces-and-3dgs.adoc[]
+
+include::08-relightable-and-dynamic-4d.adoc[]
+
+include::09-multi-view-synthesis-and-reconstruction.adoc[]
+
+// ============================================================================
+// 4부: 생성형 3D와 3D 기하 딥러닝 (L17–L23 + Assignment 4, 5)
+// ============================================================================
+
+[[part-generative-and-geometric-3d]]
+= 4부: 생성형 3D와 3D 기하 딥러닝
+
+include::10-generative-3d.adoc[]
+
+include::L4-assignment-4-3dgs-and-sds.adoc[]
+
+include::11-point-cloud-deep-learning.adoc[]
+
+include::L5-assignment-5-point-cloud-learning.adoc[]
+
+include::12-mesh-deep-learning-and-future.adoc[]
+
+// ============================================================================
+// 부록 (Appendixes)
+// ============================================================================
+
+include::A0-lecture-mapping-and-conventions.adoc[]
+
+include::A1-exercise-solutions.adoc[]
+
+include::A2-ultralearning-playbook.adoc[]

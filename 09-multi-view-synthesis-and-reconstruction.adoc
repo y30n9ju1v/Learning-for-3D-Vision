@@ -1,0 +1,658 @@
+ifndef::imagesdir[:imagesdir: images]
+ifndef::stem[:stem: latexmath]
+ifndef::xrefstyle[:xrefstyle: short]
+
+[[ch-09-multi-view-synthesis-and-reconstruction]]
+== 다중 시점 합성과 다중 시점 복원 — 에피폴라 기하학, Cost Volume/MVS, 피드포워드 다중 시점 합성·복원(DUSt3R 등)
+
+[IMPORTANT]
+.이 장의 학습 목표
+====
+이 장을 마치고 나면 다음 네 가지 핵심 역량을 갖추게 됩니다.
+
+* **에피폴라 기하학과 Cost Volume(MVS)**: 공면 조건에서 본질·기본 행렬(latexmath:[E, F])을 유도하고, 평면 스위핑(Plane Sweeping) Cost Volume을 수식과 코드로 구현할 수 있습니다.
+
+* **피드포워드 다중 시점 합성**: 희소 시점(Sparse-view)에서 장면별 최적화가 실패하는 이유와 pixelNeRF·SRT·다중 시점 확산·피드포워드 3DGS의 차이를 비교할 수 있습니다.
+
+* **고전 SfM/MVS의 한계 진단**: COLMAP 파이프라인의 단계와 큰 시점 변화·무텍스처·동적 물체에서의 붕괴 원인을 진단할 수 있습니다.
+
+* **현대 다중 시점 복원 트랜스포머**: DUSt3R, VGGT, Depth Anything 3, latexmath:[\pi^3]의 단일 순전파 3D 기하·카메라 동시 예측 구조를 이해할 수 있습니다.
+====
+
+지금까지 NeRF (Mildenhall et al. 2020)와 3D 가우시안 스플래팅(3DGS) (Kerbl et al. 2023)으로 우리 실습의 주인공인 회전하는 머그컵과 실내 장면을 생생하게 복원해 보았습니다. 그런데 한 가지 현실적인 벽이 남아 있습니다. NeRF나 3DGS를 돌리려면 수십에서 수백 장의 사진을 촘촘히 찍고, COLMAP (Schönberger and Frahm 2016)으로 카메라 위치를 미리 계산한 뒤, 장면마다 수십 분씩 최적화해야 했습니다.
+
+잠시 상황을 바꾸어 봅시다. 중고 거래 사이트(Craigslist)에 올라온 빈티지 의자나 머그컵 사진이 달랑 **2~3장**뿐이라면 어떨까요? 심지어 찍은 사람이 카메라 렌즈 정보도, 어디 서서 찍었는지도 알려 주지 않았습니다. 이 사진 몇 장만으로 **단 1초 만에** 3D 형상을 복원하고 보이지 않던 옆모습까지 합성해 낼 수 있을까요? 이번 장에서는 CMU 16-825의 15강과 16강을 바탕으로, 고전 다중 시점 기하학의 정교한 기초부터 현대 피드포워드 다중 시점 트랜스포머의 패러다임 전환까지 차근차근 따라가 봅시다.
+
+=== 에피폴라 기하학, Cost Volume(MVS), 그리고 고전 SfM의 한계
+
+[NOTE]
+.입문자 직관 먼저 잡기: 에피폴라 선은 “2D 전체 탐색을 1D 직선 탐색으로 줄이는 지름길”이다
+====
+왼쪽 사진의 한 점이 오른쪽 사진의 어디에 찍혔는지 찾으려면 원래는 수백만 픽셀을 다 뒤져야 합니다. 그런데 두 카메라의 위치 관계를 알면, 왼쪽 사진의 한 점은 오른쪽 사진에서 반드시 **딱 하나의 직선(에피폴라 선, Epipolar Line)** 위에만 나타납니다! **MVS Cost Volume**은 이 직선을 따라 여러 깊이 후보(latexmath:[d_1, d_2, \dots, d_D])를 대입해 보고 “양쪽 사진 색깔이 가장 잘 일치하는 깊이”를 골라내는 방식입니다.
+====
+
+==== 핵심 직관: 2D 이미지 전체가 아니라 1D 직선 위만 찾으면 된다
+
+책상 위에 놓인 머그컵을 왼쪽 카메라(latexmath:[C_1])와 오른쪽 카메라(latexmath:[C_2])로 동시에 찍었다고 상상해 봅시다. 왼쪽 사진에서 머그컵 손잡이 끝점 latexmath:[\mathbf{x}_1]을 찾았습니다. 이제 오른쪽 사진에서 같은 손잡이 끝점 latexmath:[\mathbf{x}_2]를 찾고 싶습니다. 오른쪽 사진의 모든 픽셀(예: latexmath:[512 \times 512 = 262,144]개)을 다 뒤져야 할까요?
+
+아닙니다! 왼쪽 카메라 중심 latexmath:[\mathbf{O}_1]에서 픽셀 latexmath:[\mathbf{x}_1]을 통과하는 3D 광선을 쏘면, 실제 손잡이 끝점 latexmath:[\mathbf{X}]는 반드시 그 반직선 위의 어딘가에 있습니다. 거리가 가까울 수도 있고 멀 수도 있지만, 그 3D 광선을 오른쪽 카메라 latexmath:[C_2]의 이미지 평면에 투영하면 **단 하나의 1차원 직선**이 그려집니다. 이 직선을 **에피폴라 직선(Epipolar Line)**이라고 부릅니다. 즉, 3D 기하학 덕분에 2D 평면 전체를 헤매는 탐색 문제가 1D 직선 위를 훑는 문제로 극적으로 줄어듭니다 (Hartley and Zisserman 2004).
+
+[NOTE]
+.아키텍처 노트
+====
+**에피폴라 제약이 MVS Cost Volume의 핵심 기초가 되는 이유**
+
+에피폴라 제약 latexmath:[\tilde{\mathbf{x}}_2^T F \tilde{\mathbf{x}}_1 = 0]은 두 시점 사이의 대응점 탐색 공간을 2D에서 1D로 축소합니다. 여기에 기준 카메라에서 여러 깊이 후보 latexmath:[d_1, d_2, \dots, d_D]에 가상 평면을 세우고(평면 스위핑, Plane Sweeping) 다른 시점의 이미지 특징을 투영해 겹쳐 보면, **진짜 물체 표면이 있는 깊이 latexmath:[d^*]에서만 모든 시점의 특징이 일치(분산 최소화)**합니다. 이렇게 높이 latexmath:[\times] 너비 latexmath:[\times] 깊이 가설 크기로 쌓아 올린 일치도 텐서가 바로 다중 시점 스테레오(MVS)의 **Cost Volume**입니다 (Yao et al. 2018).
+====
+
+고전 3D 복원 파이프라인인 **SfM(Structure-from-Motion)**과 **MVS(Multi-View Stereo)**는 바로 이 에피폴라 기하학을 정밀하게 엮어 만든 걸작입니다. Photo Tourism (Snavely et al. 2006)과 현대 표준 도구인 COLMAP (Schönberger and Frahm 2016)은 다음 4단계로 작동합니다.
+
+. **특징점 추출 및 매칭**: 각 이미지에서 SIFT 같은 국소 특징점을 뽑아 이미지 쌍 사이에 대응점을 찾습니다.
+
+. **기하 검증 및 카메라 초기화**: RANSAC으로 오매칭을 걸러내며 본질 행렬 latexmath:[E]를 추정해 초기 두 카메라의 상대 포즈를 복원합니다.
+
+. **증분 번들 조정(Incremental Bundle Adjustment)**: 이미지를 한 장씩 추가하며 3D 점과 카메라 파라미터를 재투영 오차가 최소가 되도록 비선형 최적화하여 **희소(Sparse) 3D 포인트 클라우드와 카메라 포즈**를 얻습니다.
+
+. **밀집 복원(MVS / Cost Volume)**: 추정된 카메라 포즈를 고정한 채 평면 스위핑 Cost Volume(예: MVSNet (Yao et al. 2018))으로 픽셀별 **밀집(Dense) 깊이 맵**을 복원합니다.
+
+하지만 이 완벽해 보이는 고전 파이프라인은 현실 세계에서 네 가지 치명적인 조건을 만나면 쉽게 무너집니다.
+
+* **큰 시점 변화(Wide Baseline)**: 머그컵의 앞면 사진 1장과 옆면 사진 1장처럼 겹치는 영역이 적으면 SIFT 매칭 자체가 붕괴합니다.
+
+* **무텍스처 또는 반복 패턴**: 하얀 거실 벽면이나 격자무늬 타일에서는 어느 픽셀이 어느 픽셀과 대응하는지 국소 패치만으로 구별할 수 없습니다.
+
+* **동적 물체(Dynamic Scenes)**: 촬영 중 사람이 걸어가거나 머그컵이 조금이라도 움직이면 정적 장면을 가정하는 에피폴라 제약이 깨집니다.
+
+* **긴 실행 시간**: 이미지가 수백 장만 되어도 특징점 매칭과 번들 조정에 수십 분에서 수 시간이 걸려 실시간 응용에 쓰기 어렵습니다.
+
+==== 수학적 원리: 본질·기본 행렬 유도와 호모그래피 기반 Cost Volume
+
+이제 화이트보드 앞에서 에피폴라 기하학의 핵심 방정식을 한 줄씩 유도해 봅시다. 첫 번째 카메라 latexmath:[C_1]의 좌표계를 월드 좌표계로 두고, 두 번째 카메라 latexmath:[C_2]로의 외부 파라미터(Extrinsics)를 회전 행렬 latexmath:[R \in SO(3)]과 평행이동 벡터 latexmath:[\mathbf{t} \in \mathbb{R}^3]로 표기합니다. 월드 공간의 3D 점 latexmath:[\mathbf{X}_1 \in \mathbb{R}^3]는 두 번째 카메라 좌표계에서 다음과 같이 표현됩니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_rigid_transform}
+  \mathbf{X}_2 = R \mathbf{X}_1 + \mathbf{t}
+\end{equation}
+++++
+
+여기서 두 카메라의 원점과 3D 점 latexmath:[\mathbf{X}]는 하나의 평면(**에피폴라 평면**) 위에 놓입니다. 따라서 세 벡터 latexmath:[\mathbf{X}_2], latexmath:[\mathbf{t}], 그리고 latexmath:[R\mathbf{X}_1]은 선형 종속이며, 이들의 스칼라 삼중적(Scalar Triple Product)은 0이 됩니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_coplanarity}
+  \mathbf{X}_2^T \left( \mathbf{t} \times (R \mathbf{X}_1) \right) = 0
+\end{equation}
+++++
+
+임의의 벡터 latexmath:[\mathbf{t} = (t_x, t_y, t_z)^T]와의 외적 latexmath:[\mathbf{t} \times \mathbf{v}]는 반대칭 행렬(Skew-symmetric Matrix) latexmath:[ [\mathbf{t}\]_\times]와의 행렬 곱으로 쓸 수 있습니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_skew}
+  [\mathbf{t}]_\times =
+  \begin{bmatrix}
+    0 & -t_z & t_y \\
+    t_z & 0 & -t_x \\
+    -t_y & t_x & 0
+  \end{bmatrix},
+  \qquad
+  E \triangleq [\mathbf{t}]_\times R \in \mathbb{R}^{3 \times 3}
+\end{equation}
+++++
+
+정규화 이미지 평면 좌표 latexmath:[\hat{\mathbf{x}}_1 = \mathbf{X}_1 / Z_1]과 latexmath:[\hat{\mathbf{x}}_2 = \mathbf{X}_2 / Z_2](latexmath:[Z_1, Z_2 > 0]인 카메라 앞쪽 점에 대해 유효)로 위 식의 양변을 latexmath:[Z_1 Z_2]로 나누면 유명한 **본질 행렬(Essential Matrix)** 제약이 얻어집니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_essential}
+  \hat{\mathbf{x}}_2^T E \hat{\mathbf{x}}_1 = 0
+\end{equation}
+++++
+
+실제 이미지에서 우리가 관측하는 것은 정규화 좌표가 아니라 픽셀 동차 좌표 latexmath:[\tilde{\mathbf{x}}_1 = K_1 \hat{\mathbf{x}}_1], latexmath:[\tilde{\mathbf{x}}_2 = K_2 \hat{\mathbf{x}}_2]입니다. 여기서 latexmath:[K_1, K_2 \in \mathbb{R}^{3 \times 3}]는 각 카메라의 가역적인 내부 파라미터 행렬(Camera Intrinsics)입니다. latexmath:[\hat{\mathbf{x}}_1 = K_1^{-1}\tilde{\mathbf{x}}_1]과 latexmath:[\hat{\mathbf{x}}_2 = K_2^{-1}\tilde{\mathbf{x}}_2]를 위 식에 대입하면 **기본 행렬(Fundamental Matrix)** latexmath:[F]가 유도됩니다.
+[stem]
+++++
+\begin{align}
+  \tilde{\mathbf{x}}_2^T \left( K_2^{-T} E K_1^{-1} \right) \tilde{\mathbf{x}}_1 &= 0 \label{eq:ch09_fundamental_eq} \\
+  F &\triangleq K_2^{-T} E K_1^{-1} = K_2^{-T} [\mathbf{t}]_\times R K_1^{-1} \label{eq:ch09_fundamental_def}
+\end{align}
+++++
+
+위 식에서 latexmath:[\mathbf{l}_2 = F \tilde{\mathbf{x}}_1 = (a, b, c)^T]로 놓으면, latexmath:[\tilde{\mathbf{x}}_2^T \mathbf{l}_2 = a u_2 + b v_2 + c = 0]이 되어 latexmath:[\mathbf{l}_2]가 두 번째 이미지 위의 에피폴라 직선 방정식임을 즉시 알 수 있습니다. 참고로 latexmath:[ [\mathbf{t}\]_\times]의 계수(rank)가 2이므로(latexmath:[\mathbf{t} \neq \mathbf{0}]일 때), latexmath:[E]와 latexmath:[F] 역시 항상 계수가 2인 특이 행렬입니다.
+
+**작은 수치 예제**: 두 카메라가 동일한 내부 행렬 latexmath:[K_1 = K_2 = \mathrm{diag}(f, f, 1)]을 갖고 회전 없이(latexmath:[R = I]) latexmath:[x]축으로만 latexmath:[\mathbf{t} = (-b, 0, 0)^T]만큼 이동한 표준 스테레오 설정을 봅시다. 그러면 latexmath:[E = [\mathbf{t}\]_\times I]에서 유일하게 0이 아닌 원소는 latexmath:[E_{2,3} = b], latexmath:[E_{3,2} = -b]입니다. 따라서 latexmath:[F = K^{-T} E K^{-1}]를 계산하면
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_stereo_example}
+  \mathbf{l}_2 = F \begin{bmatrix} u_1 \\ v_1 \\ 1 \end{bmatrix}
+  = \frac{b}{f} \begin{bmatrix} 0 \\ 1 \\ -v_1 \end{bmatrix}
+  \implies v_2 - v_1 = 0 \implies v_2 = v_1
+\end{equation}
+++++
+
+이 됩니다. 즉, 평행 스테레오 카메라에서는 왼쪽 픽셀의 대응점이 오른쪽 이미지의 **정확히 같은 수평선(latexmath:[v_2 = v_1])** 위에 놓인다는 직관이 수식으로 깔끔히 검증됩니다!
+
+이제 이 원리를 **평면 스위핑 Cost Volume(MVSNet (Yao et al. 2018))**으로 확장해 봅시다. 기준 카메라 latexmath:[C_0]를 원점(latexmath:[R_0 = I, \mathbf{t}_0 = \mathbf{0}])에 두고, 법선 벡터가 latexmath:[\mathbf{n} = (0, 0, 1)^T]이며 카메라 앞쪽 깊이 latexmath:[d > 0]에 놓인 정면 평행(fronto-parallel) 평면을 가정합니다. 이 평면 위의 3D 점 latexmath:[\mathbf{X}_0]는 latexmath:[\mathbf{n}^T \mathbf{X}_0 = d]를 만족하므로, 소스 카메라 latexmath:[C_i]의 픽셀 latexmath:[\tilde{\mathbf{x}}_i]와 기준 카메라 픽셀 latexmath:[\tilde{\mathbf{x}}_0] 사이에는 다음과 같은 latexmath:[3 \times 3] **평면 유도 호모그래피(Plane-induced Homography)** latexmath:[H_i(d)]가 성립합니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_homography}
+  \tilde{\mathbf{x}}_i \sim H_i(d) \tilde{\mathbf{x}}_0,
+  \qquad
+  H_i(d) = K_i \left( R_i + \frac{\mathbf{t}_i \mathbf{n}^T}{d} \right) K_0^{-1}
+\end{equation}
+++++
+
+(주의: 여기서 latexmath:[\mathbf{X}_i = R_i \mathbf{X}_0 + \mathbf{t}_i]이고 latexmath:[\mathbf{n}^T \mathbf{X}_0 = d]이므로 latexmath:[\mathbf{X}_i = (R_i + \frac{1}{d}\mathbf{t}_i \mathbf{n}^T)\mathbf{X}_0]입니다. 평면 방정식을 latexmath:[\mathbf{n}^T \mathbf{X}_0 + d = 0]으로 정의하는 문헌에서는 부호가 마이너스로 바뀝니다.)
+
+각 소스 뷰 latexmath:[i \in \{1, \dots, V\}]의 2D CNN 특징 맵 latexmath:[F_i \in \mathbb{R}^{C \times H \times W}]를 latexmath:[H_i(d)]로 기준 뷰 좌표계에 쌍선형 보간(bilinear warping)하여 얻은 특징 볼륨을 latexmath:[V_i(u,v,d)]라 하면, 모든 뷰(latexmath:[i=0] 포함)의 **분산(Variance) 기반 Cost Volume**은 다음과 같이 정의됩니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_cost_volume}
+  \mathcal{C}(u, v, d) = \frac{1}{V+1} \sum_{i=0}^{V} \left( V_i(u,v,d) - \bar{V}(u,v,d) \right)^2,
+  \qquad
+  \bar{V}(u,v,d) = \frac{1}{V+1} \sum_{i=0}^{V} V_i(u,v,d)
+\end{equation}
+++++
+
+분산 연산은 입력 뷰의 개수 latexmath:[V]가 달라져도 적용할 수 있고 순서에 불변(permutation-invariant)이라는 장점이 있습니다. 이후 3D CNN 정규화와 깊이 축 Softmax를 거치면 픽셀별 연속 깊이 기댓값 latexmath:[\hat{d}(u,v) = \sum_k d_k P(d_k \mid u,v)]를 미분 가능하게 얻을 수 있습니다.
+
+[[fig-ch09_epipolar_plane_sweep]]
+[NOTE]
+.핵심 구조 도식 요약
+====
+에피폴라 기하학과 Plane-Sweep 깊이 가설(latexmath:[d_{1}, d_{2}, d_{3}])의 직관적 도해. 기준 카메라 latexmath:[\mathbf{C}_{1}]의 픽셀 latexmath:[\mathbf{x}_{1}]에 대응하는 3D 점은 광선 위 깊이 latexmath:[d]에 따라 이웃 이미지 평면 latexmath:[I_{2}] 위의 1차원 에피폴라 직선 latexmath:[\mathbf{l}_{2} = F\mathbf{x}_{1}]을 따라 이동하며, 정답 깊이 latexmath:[d_{2}]에서 두 시점의 특징 분산(Cost Volume)이 최소화됩니다.
+====
+
+==== PyTorch 구현: 본질·기본 행렬 계산과 평면 스위핑 Cost Volume
+
+Listing 해당 코드 리스팅은 두 카메라의 latexmath:[K, R, \mathbf{t}]로 본질 행렬 latexmath:[E]와 기본 행렬 latexmath:[F]를 계산하고, 깊이 가설 집합에 따라 소스 이미지 특징 맵을 기준 뷰로 호모그래피 워핑해 분산 기반 Cost Volume을 구성하는 실행 가능한 PyTorch 코드입니다.
+
+[source,python]
+----
+import torch
+import torch.nn.functional as F
+
+def skew_symmetric(t: torch.Tensor) -> torch.Tensor:
+    # t: [3] -> return: [3, 3]
+    tx, ty, tz = t[0], t[1], t[2]
+    z = torch.zeros_like(tx)
+    return torch.stack([
+        torch.stack([z, -tz, ty]),
+        torch.stack([tz, z, -tx]),
+        torch.stack([-ty, tx, z]),
+    ], dim=0)
+
+def compute_E_and_F(K1, K2, R, t):
+    # K1, K2, R: [3, 3], t: [3]
+    E = skew_symmetric(t) @ R                           # [3, 3]
+    F_mat = torch.linalg.inv(K2).T @ E @ torch.linalg.inv(K1)
+    return E, F_mat
+
+def build_cost_volume(ref_feat, src_feat, K_ref, K_src, R_rel, t_rel, depths):
+    # ref_feat, src_feat: [B, C, H, W], depths: [D]
+    B, C, H, W = ref_feat.shape
+    D = depths.shape[0]
+    device = ref_feat.device
+
+    yy, xx = torch.meshgrid(
+        torch.arange(H, device=device, dtype=torch.float32),
+        torch.arange(W, device=device, dtype=torch.float32),
+        indexing="ij",
+    )
+    ones = torch.ones_like(xx)
+    pix = torch.stack([xx, yy, ones], dim=-1).reshape(-1, 3).T  # [3, H*W]
+
+    n = torch.tensor([0.0, 0.0, 1.0], device=device)    # [3]
+    K_ref_inv = torch.linalg.inv(K_ref)                 # [3, 3]
+    warped_list, valid_list = [], []
+
+    for d in depths:
+        # H(d) = K_src (R_rel + (t_rel n^T) / d) K_ref^{-1}
+        H_d = K_src @ (R_rel + torch.outer(t_rel, n) / d) @ K_ref_inv
+        proj = H_d @ pix                                # [3, H*W]
+        z = proj[2]                                     # [H*W]
+        valid_z = z > 1e-6                              # 카메라 앞쪽만 유효
+        safe_z = torch.where(valid_z, z, torch.ones_like(z))
+        u = proj[0] / safe_z                            # [H*W]
+        v = proj[1] / safe_z                            # [H*W]
+
+        # grid_sample 좌표 [-1, 1] 정규화 및 화면 밖(out-of-bounds) 마스킹
+        u_norm = 2.0 * u / (W - 1) - 1.0
+        v_norm = 2.0 * v / (H - 1) - 1.0
+        valid = valid_z & (u_norm.abs() <= 1.0) & (v_norm.abs() <= 1.0)
+        grid = torch.stack([u_norm, v_norm], dim=-1).view(1, H, W, 2)
+        grid = grid.expand(B, -1, -1, -1)               # [B, H, W, 2]
+
+        warped = F.grid_sample(
+            src_feat, grid, mode="bilinear", padding_mode="zeros",
+            align_corners=True,
+        )                                               # [B, C, H, W]
+        mask = valid.view(1, 1, H, W).to(ref_feat.dtype)
+        warped_list.append(warped * mask)
+        valid_list.append(mask.expand(B, 1, H, W))
+
+    src_vol = torch.stack(warped_list, dim=2)           # [B, C, D, H, W]
+    valid_vol = torch.stack(valid_list, dim=2)          # [B, 1, D, H, W]
+    ref_vol = ref_feat.unsqueeze(2).expand(-1, -1, D, -1, -1)
+    # 유효하지 않은(카메라 뒤·화면 밖) 샘플은 분산 계산에서 제외
+    diff_sq = 0.25 * (ref_vol - src_vol) ** 2           # 2-view variance
+    cost_vol = diff_sq * valid_vol
+    return cost_vol                                     # [B, C, D, H, W]
+
+if __name__ == "__main__":
+    K = torch.tensor([[64., 0., 32.], [0., 64., 32.], [0., 0., 1.]])
+    R = torch.eye(3)
+    t = torch.tensor([-0.2, 0.0, 0.0])                  # 순수 x축 이동
+    E, F_mat = compute_E_and_F(K, K, R, t)
+    x1 = torch.tensor([20.0, 15.0, 1.0])
+    l2 = F_mat @ x1                                     # v2 = 15 직선 확인
+    print("Epipolar line l2:", l2.tolist())
+
+    f_ref = torch.randn(1, 16, 32, 32)
+    f_src = torch.randn(1, 16, 32, 32)
+    depths = torch.linspace(1.0, 5.0, 8)
+    cv = build_cost_volume(f_ref, f_src, K, K, R, t, depths)
+    print("Cost volume shape:", tuple(cv.shape))        # (1, 16, 8, 32, 32)
+----
+
+[[fig-l3dv_ch09_epipolar_cost]]
+.에피폴라 선 위의 1차원 대응점 탐색(a)과 MVS Cost Volume의 깊이별 매칭 비용 곡선(b). 무엇을 봐야 하는가: 2D 전체 대신 에피폴라 직선 위의 깊이 후보 latexmath:[d_{k}]만 검사하면 되며, 실제 3D 깊이 latexmath:[d^{*} = 2.8m]에서 비용 곡선이 뚜렷한 최솟값을 형성합니다.
+image::fig_l3dv_ch09_epipolar_cost.png[에피폴라 선 위의 1차원 대응점 탐색(a)과 MVS Cost Volume의 깊이별 매칭 비용 곡선(b). 무, width=90%]
+
+=== 피드포워드 다중 시점 합성: pixelNeRF에서 멀티뷰 확산·피드포워드 3DGS까지
+
+[NOTE]
+.입문자 직관 먼저 잡기: 매번 30분 최적화(NeRF) vs 0.1초 단번 추론(피드포워드)
+====
+고전 NeRF·3DGS는 새로운 방이 나올 때마다 그 방 전용으로 몇 분 몇십 분씩 다시 학습해야 합니다. 반면 **피드포워드(Feed-Forward) 모델**은 수많은 3D 장면으로 미리 학습해 둔 신경망에 사진 2 3장만 넣으면 **추가 학습 없이 단 한 번의 순전파(0.1초 미만)**로 3D 가우시안이나 새 시점 이미지를 즉시 뽑아냅니다.
+====
+
+==== 핵심 직관: ‘Craigslist 문제’와 피드포워드 시점 합성의 4대 갈래
+
+이제 시점 합성(Novel View Synthesis) 문제로 시선을 돌려 봅시다. 15강에서는 희소 시점(Sparse-view) 문제를 재미있게도 **‘Craigslist 문제’**라고 부릅니다. 중고 거래 글에 올라온 머그컵 사진 2장만 보고 NeRF나 3DGS를 장면별 최적화(per-scene optimization)로 학습시키면 어떻게 될까요? 두 장의 사진과 일치하는 3D 형상은 무수히 많기 때문에, 네트워크는 카메라 바로 앞에 얇은 색종이 벽(floater)을 세워 학습 사진만 외워 버리고, 조금만 고개를 돌려도 형체가 산산조각 납니다.
+
+이 한계를 돌파하려면 **수만 개의 다양한 장면에서 3D 세계의 사전 지식(Prior)을 미리 학습해 두고**, 테스트 시점에는 소수의 입력 이미지를 받아 **단 한 번의 순전파(Feed-forward)**로 새로운 시점을 추론하는 모델이 필요합니다. 이 피드포워드 다중 시점 합성 연구는 크게 네 갈래로 진화해 왔습니다.
+
+[NOTE]
+.아키텍처 노트
+====
+**피드포워드 다중 시점 합성의 4대 갈래 비교**
+
+. **3D 특징 투영 + 볼륨 렌더링 (pixelNeRF (Yu et al. 2021))**: 광선 위 3D 샘플 점을 입력 이미지들에 투영해 CNN 특징을 뽑아 집계합니다. 기하학적 정합성이 높지만, 픽셀당 수백 번 투영과 MLP 질의를 반복해야 해 렌더링 속도가 **약 1.3 fps** 수준으로 매우 느립니다.
+
+. **기하 없는 트랜스포머 (SRT (Sajjadi et al. 2022))**: 명시적인 3D 볼륨이나 광선 적분을 과감히 버리고, 입력 이미지와 카메라 광선 정보를 토큰화해 **Set-Latent** 잠재 표현으로 압축한 뒤 타깃 광선으로 교차 어텐션하여 픽셀 색상을 직접 디코딩합니다. 훨씬 빠르고 유연하지만, 보이지 않는 영역에서 결정론적 회귀 특유의 **흐림(blurriness)**이 남습니다.
+
+. **다중 시점 확산 모델 (Stable Virtual Camera (Zhou et al. 2025), ReconFusion (R. Wu et al. 2024))**: 결정론적 평균 예측 대신 생성형 확산(Diffusion) 모델을 다중 시점 조건으로 학습시켜, 머그컵의 보이지 않는 뒷면도 선명하고 일관된 하나의 그럴듯한 모드로 샘플링합니다.
+
+. **피드포워드 3D 가우시안 예측 (Pixel-aligned 3DGS)**: 트랜스포머가 입력 이미지의 각 픽셀마다 3D 가우시안 파라미터(깊이, 공분산, 불투명도, 색상)를 단 한 번의 순전파로 예측하면, 이후에는 초고속 3DGS 래스터라이저로 실시간(latexmath:[>60] fps) 자유 시점 렌더링이 가능합니다.
+====
+
+==== 수학적 원리: pixelNeRF 투영 집계, Plücker 광선 좌표, 그리고 회귀 vs. 확산
+
+첫째, **pixelNeRF** (Yu et al. 2021)는 입력 뷰 latexmath:[i \in \{1, \dots, V\}]의 2D 특징 맵 latexmath:[\mathbf{W}_i = E_{\mathrm{CNN}}(I_i)]를 추출한 뒤, 타깃 광선 위 3D 점 latexmath:[\mathbf{x}]를 각 입력 카메라에 투영 latexmath:[\pi_i(\mathbf{x})]하여 특징을 샘플링합니다. 각 뷰 latexmath:[i]의 카메라 좌표계로 변환된 위치 latexmath:[\mathbf{x}_i = R_i \mathbf{x} + \mathbf{t}_i]와 시선 방향 latexmath:[\mathbf{d}_i = R_i \mathbf{d}]를 결합해 공유 인코더 latexmath:[f_1]을 통과시키고, 뷰 축으로 평균 풀링(average pooling)한 뒤 디코더 latexmath:[f_2]로 부피 밀도 latexmath:[\sigma]와 색상 latexmath:[\mathbf{c}]를 예측합니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_pixelnerf}
+  (\sigma(\mathbf{x}), \mathbf{c}(\mathbf{x}, \mathbf{d}))
+  = f_2 \!\left(
+    \frac{1}{V} \sum_{i=1}^{V}
+    f_1 \!\left( \gamma(\mathbf{x}_i),\, \mathbf{d}_i,\, \mathbf{W}_i(\pi_i(\mathbf{x})) \right)
+  \right)
+\end{equation}
+++++
+
+여기서 latexmath:[\gamma(\cdot)]는 포지셔널 인코딩입니다. 이 식은 뷰 개수 latexmath:[V]가 변해도 동작하지만, 해상도 latexmath:[H \times W]와 광선당 샘플 수 latexmath:[S]에 대해 총 latexmath:[O(V \cdot H \cdot W \cdot S)]번의 투영과 MLP 연산이 필요해 실시간 합성에 병목이 생깁니다.
+
+둘째, 기하 없는 트랜스포머(SRT (Sajjadi et al. 2022))나 다중 시점 확산 모델(Stable Virtual Camera (Zhou et al. 2025))에서는 카메라 포즈를 픽셀 단위 토큰에 자연스럽게 녹여 넣기 위해 **Plücker 광선 좌표(Plücker Ray Coordinates)**를 널리 사용합니다. 월드 좌표계에서 광선의 원점을 latexmath:[\mathbf{o} \in \mathbb{R}^3], 단위 방향 벡터를 latexmath:[\mathbf{d} \in \mathbb{S}^2](latexmath:[\|\mathbf{d}\|_2 = 1])라 할 때, 광선의 모멘트(moment) 벡터 latexmath:[\mathbf{m} = \mathbf{o} \times \mathbf{d}]를 정의하면 6차원 Plücker 표현은 다음과 같습니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_plucker}
+  \mathbf{r}_{\text{Pl\"ucker}} = (\mathbf{d},\, \mathbf{m}) = (\mathbf{d},\, \mathbf{o} \times \mathbf{d}) \in \mathbb{R}^6
+\end{equation}
+++++
+
+Plücker 좌표가 카메라 원점 latexmath:[(\mathbf{o}, \mathbf{d})]을 그대로 넣는 것보다 기하학적으로 우아한 이유는 **광선 위 원점 이동 불변성** 때문입니다. 직선 위의 임의의 점 latexmath:[\mathbf{o}' = \mathbf{o} + \lambda \mathbf{d}] (latexmath:[\lambda \in \mathbb{R}])로 원점을 옮겨도,
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_plucker_invariance}
+  \mathbf{m}' = (\mathbf{o} + \lambda \mathbf{d}) \times \mathbf{d}
+  = \mathbf{o} \times \mathbf{d} + \lambda (\underbrace{\mathbf{d} \times \mathbf{d}}_{\mathbf{0}})
+  = \mathbf{m}
+\end{equation}
+++++
+
+이므로 동일한 3D 직선은 카메라가 앞뒤로 얼마나 떨어져 있든 정확히 같은 6차원 벡터로 표현됩니다. 또한 두 광선 latexmath:[\mathbf{r}_1 = (\mathbf{d}_1, \mathbf{m}_1)]과 latexmath:[\mathbf{r}_2 = (\mathbf{d}_2, \mathbf{m}_2)]가 3D 공간에서 교차(또는 평행)할 필요충분조건은 latexmath:[\mathbf{d}_1^T \mathbf{m}_2 + \mathbf{d}_2^T \mathbf{m}_1 = 0]이라는 쌍선형 내적 형태로 떨어지므로, 트랜스포머의 어텐션 내적이 에피폴라 기하 관계를 암묵적으로 학습하기에 매우 유리합니다.
+
+셋째, 왜 SRT 같은 결정론적 모델은 보이지 않는 영역을 흐리게 만들까요? 입력 이미지 latexmath:[I_{\mathrm{src}}]로부터 타깃 이미지 latexmath:[I_{\mathrm{tgt}}]를 L2(MSE) 손실로 학습하면, 베이즈 최적 예측기는 조건부 분포의 평균이 됩니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_mse_blur}
+  \hat{I}_{\mathrm{MSE}} = \arg\min_{\hat{I}} \mathbb{E}_{I_{\mathrm{tgt}} \sim p(\cdot \mid I_{\mathrm{src}})} \!\left[ \| \hat{I} - I_{\mathrm{tgt}} \|_2^2 \right]
+  = \mathbb{E}\!\left[ I_{\mathrm{tgt}} \mid I_{\mathrm{src}} \right]
+\end{equation}
+++++
+
+머그컵 뒷면에 파란 무늬가 있을 수도 있고 없을 수도 있는 다봉(multimodal) 분포에서 평균을 취하면 필연적으로 흐릿한 회색 덩어리가 됩니다. 반면 다중 시점 확산 모델 (Zhou et al. 2025; Liu et al. 2023)은 조건부 분포 latexmath:[p_\theta(I_{\mathrm{tgt}} \mid I_{\mathrm{src}}, \mathbf{r}_{\mathrm{src}}, \mathbf{r}_{\mathrm{tgt}})] 자체를 학습해 하나의 선명한 표본을 뽑아냅니다. 그리고 피드포워드 3DGS는 각 입력 픽셀 latexmath:[(u,v)]에서 깊이 latexmath:[d_{u,v} > 0], 불투명도 latexmath:[\alpha_{u,v}], 스케일 latexmath:[\mathbf{s}_{u,v}], 회전 latexmath:[\mathbf{q}_{u,v}], 색상 latexmath:[\mathbf{c}_{u,v}]를 예측하여 가우시안 중심을
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_ff_3dgs}
+  \boldsymbol{\mu}_{u,v} = \mathbf{o}_{u,v} + d_{u,v} \mathbf{d}_{u,v}
+\end{equation}
+++++
+
+으로 배치함으로써, 단일 순전파 생성과 실시간 3DGS 렌더링의 장점을 결합합니다.
+
+==== PyTorch 구현: Plücker 광선 인코딩과 멀티뷰 토큰 생성
+
+Listing 해당 코드 리스팅은 배치 단위의 카메라 내부·외부 파라미터로부터 픽셀별 Plücker 광선 좌표를 계산하고, RGB 이미지와 채널 축으로 결합해 멀티뷰 트랜스포머 입력 토큰으로 변환하는 PyTorch 유틸리티 함수입니다. 원점 이동 불변성도 함께 검증합니다.
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+
+def compute_plucker_rays(K, c2w, H: int, W: int) -> torch.Tensor:
+    # K: [B, V, 3, 3], c2w: [B, V, 4, 4] (camera-to-world)
+    B, V = K.shape[:2]
+    device, dtype = K.device, K.dtype
+
+    yy, xx = torch.meshgrid(
+        torch.arange(H, device=device, dtype=dtype) + 0.5,
+        torch.arange(W, device=device, dtype=dtype) + 0.5,
+        indexing="ij",
+    )                                                   # [H, W]
+    pix = torch.stack([xx, yy, torch.ones_like(xx)], dim=-1)  # [H, W, 3]
+    pix = pix.view(1, 1, H * W, 3)
+
+    K_inv = torch.linalg.inv(K)                         # [B, V, 3, 3]
+    # 카메라 좌표계 광선 방향: d_cam = K^{-1} pix
+    d_cam = torch.einsum("bvij,bvnj->bvni", K_inv, pix) # [B, V, H*W, 3]
+    R = c2w[..., :3, :3]                                # [B, V, 3, 3]
+    t = c2w[..., :3, 3]                                 # [B, V, 3]
+
+    d_world = torch.einsum("bvij,bvnj->bvni", R, d_cam)
+    d_world = d_world / d_world.norm(dim=-1, keepdim=True).clamp(min=1e-8)
+    o_world = t.unsqueeze(2).expand_as(d_world)         # [B, V, H*W, 3]
+    moment = torch.cross(o_world, d_world, dim=-1)      # [B, V, H*W, 3]
+
+    plucker = torch.cat([d_world, moment], dim=-1)      # [B, V, H*W, 6]
+    return plucker.view(B, V, H, W, 6).permute(0, 1, 4, 2, 3)
+
+class MultiViewRayPatchEmbed(nn.Module):
+    def __init__(self, patch_size: int = 8, embed_dim: int = 256):
+        super().__init__()
+        # 입력 9채널 = RGB(3) + Plucker(6)
+        self.proj = nn.Conv2d(9, embed_dim, patch_size, stride=patch_size)
+
+    def forward(self, imgs, K, c2w):
+        # imgs: [B, V, 3, H, W]
+        B, V, _, H, W = imgs.shape
+        plucker = compute_plucker_rays(K, c2w, H, W)    # [B, V, 6, H, W]
+        x = torch.cat([imgs, plucker], dim=2)           # [B, V, 9, H, W]
+        x = x.reshape(B * V, 9, H, W)
+        tokens = self.proj(x).flatten(2).transpose(1, 2)  # [B*V, P, D]
+        return tokens.view(B, V, -1, tokens.shape[-1])  # [B, V, P, D]
+
+if __name__ == "__main__":
+    B, V, H, W = 2, 3, 32, 32
+    imgs = torch.randn(B, V, 3, H, W)
+    K = torch.eye(3).view(1, 1, 3, 3).repeat(B, V, 1, 1)
+    K[..., 0, 0] = K[..., 1, 1] = 32.0
+    K[..., 0, 2] = K[..., 1, 2] = 16.0
+    c2w = torch.eye(4).view(1, 1, 4, 4).repeat(B, V, 1, 1)
+    c2w[:, 1, 0, 3] = 0.5                               # 두 번째 뷰 x=+0.5
+
+    embed = MultiViewRayPatchEmbed(patch_size=8, embed_dim=128)
+    toks = embed(imgs, K, c2w)
+    print("Multi-view tokens shape:", tuple(toks.shape))  # (2, 3, 16, 128)
+----
+
+[[fig-ch09_sfm_vs_mv_transformer]]
+[NOTE]
+.핵심 구조 도식 요약
+====
+고전 SfM+MVS 파이프라인(상단)과 현대 피드포워드 다중 시점 복원 트랜스포머(하단)의 구조적 대비. 고전 방식은 특징점 매칭과 번들 조정 단계에서 희소 시점이나 무텍스처 영역에 취약하지만, 현대 트랜스포머는 다중 시점 어텐션으로 전역 기하를 한 번의 순전파에 동시 추론합니다.
+====
+
+=== 피드포워드 다중 시점 복원 트랜스포머: DUSt3R에서 VGGT·Depth Anything 3까지
+
+[NOTE]
+.입문자 직관 먼저 잡기: 카메라 위치도 모르는데 3D를 한 번에 복원하는 DUSt3R의 발상
+====
+예전에는 “특징점 매칭 latexmath:[\to] 카메라 자세 추정(COLMAP) latexmath:[\to] 깊이 추정(MVS)”의 복잡한 3단계를 거쳐야 했습니다. **DUSt3R**는 이 파이프라인을 통째로 뒤집어, 두 사진의 모든 픽셀에 대해 **“1번 카메라 좌표계 기준의 3D 좌표 지도(Pointmap)”**를 트랜스포머가 직접 출력하게 만듭니다. 두 사진의 3D 점이 같은 좌표계에 놓이므로, 카메라 자세와 3D 모양이 한꺼번에 자동으로 풀립니다!
+====
+
+==== 핵심 직관: “SfM 파이프라인을 통째로 건너뛰자!”
+
+앞 절의 pixelNeRF나 Stable Virtual Camera는 여전히 입력 이미지의 **카메라 포즈가 미리 주어져 있다**고 가정했습니다. 하지만 현실에서는 포즈조차 모르는 경우가 태반입니다. 16강의 핵심 질문은 매우 과감합니다. __“특징점 추출, 매칭, RANSAC, 번들 조정, MVS로 이어지는 복잡한 고전 파이프라인을 아예 건너뛰고, 포즈 없는 latexmath:[N]장의 이미지를 신경망에 넣어 3D 구조와 카메라를 한 번에 예측하면 안 될까요?”__
+
+<<fig-ch09_sfm_vs_mv_transformer>>의 하단이 바로 이 질문에 대한 현대 3D 비전의 해답입니다. **DUSt3R** (Wang et al. 2024)가 두 장의 이미지에서 공통 좌표계의 3D 포인트맵(Pointmap)을 직접 회귀하며 포문을 열었고, 뒤이어 **VGGT** (Wang et al. 2025), **Depth Anything 3** (Lin et al. 2025), 그리고 **latexmath:[\pi^3]** (Wang et al. 2026)가 이를 임의의 latexmath:[N]장 입력으로 확장하며 놀라운 공통 아키텍처로 수렴했습니다.
+
+. **이미지별 비전 인코더**: 각 이미지 latexmath:[I_i]를 공유 ViT(예: DINOv2)로 인코딩해 패치 토큰 집합을 얻습니다.
+
+. **교차 다중 시점 어텐션(Alternating Attention)**: 한 이미지 안에서 문맥을 파악하는 **프레임 내(Frame-wise) 어텐션**과, latexmath:[N]장의 이미지 모든 패치가 서로 정보를 주고받으며 대응점과 3D 구조를 추론하는 **전역 다중 시점(Global Multi-view) 어텐션**을 번갈아 쌓습니다.
+
+. **다중 기하 예측 헤드**: 풍부해진 토큰으로부터 카메라 파라미터 latexmath:[\pi_i], 시점별 깊이 맵 latexmath:[D_i], 전역 3D 포인트맵 latexmath:[X_i], 그리고 픽셀별 신뢰도(confidence) latexmath:[c_i]를 병렬 헤드로 한 번에 출력합니다.
+
+[TIP]
+.실무 및 구현 팁
+====
+**포즈 없는 복원의 숨은 난제: 좌표계 기준과 스케일 규약**
+
+포즈가 없는 머그컵 사진 3장만 보고 3D 좌표를 예측할 때, 신경망은 “월드 원점을 어디로 잡고 크기를 몇 cm로 할지” 스스로 정해야 합니다.
+
+* **첫 번째 뷰 기준 고정 (DUSt3R (Wang et al. 2024), VGGT (Wang et al. 2025))**: 첫 번째 입력 이미지 latexmath:[I_1]의 카메라 좌표계를 월드 원점으로 고정합니다. 구현이 명쾌하지만, 입력 사진의 순서를 바꾸거나 첫 번째 사진이 흐리면 전체 복원 품질이 흔들리는 비대칭성이 생깁니다.
+
+* **기준 뷰 없는 순열 등변성 (latexmath:[\pi^3] (Wang et al. 2026))**: 첫 번째 뷰를 특별 대우하지 않고 모든 뷰를 완전히 대칭적으로 처리하여, 입력 순서를 섞어도 출력이 같은 순서로 섞이는 **순열 등변성(Permutation Equivariance)**을 달성합니다.
+====
+
+==== 수학적 원리: 출력 표현, 스케일 불변 신뢰도 손실, 그리고 순열 등변성
+
+다중 시점 복원 트랜스포머를 설계할 때 가장 중요한 세 가지 수학적 선택지를 엄밀하게 살펴봅시다.
+
+**1. 출력 표현: 포인트맵 vs. 깊이 + 카메라(광선)**. 시점 latexmath:[i \in \{1, \dots, N\}]의 픽셀 latexmath:[(u,v)]에 대한 전역 3D 포인트맵 latexmath:[X_i(u,v) \in \mathbb{R}^3]은 카메라 외부 파라미터 latexmath:[(R_i, \mathbf{t}_i)], 내부 행렬 latexmath:[K_i], 그리고 시점별 깊이 latexmath:[D_i(u,v) > 0]와 다음과 같은 기하학적 항등식으로 연결됩니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_pointmap_relation}
+  X_i(u,v) = R_i^T \!\left( D_i(u,v)\, K_i^{-1} \tilde{\mathbf{x}}_{u,v} - \mathbf{t}_i \right)
+\end{equation}
+++++
+
+DUSt3R (Wang et al. 2024)는 포인트맵 latexmath:[X_i]를 직접 예측한 뒤 PnP나 Weiszfeld 알고리즘으로 카메라를 역산하는 방식을 취했습니다. 반면 VGGT (Wang et al. 2025)와 Depth Anything 3 (Lin et al. 2025)은 포인트맵과 깊이·카메라(또는 광선)를 함께 예측하거나 깊이+광선 표현을 중심으로 삼아, 카메라 투영 일관성과 고해상도 깊이 정밀도를 동시에 끌어올립니다.
+
+**2. 전역 스케일 정규화와 신뢰도 가중 손실**. 단안 및 포즈 없는 다중 시점 이미지에는 근본적인 **전역 스케일 모호성(Scale Ambiguity)**이 존재합니다. 실제 크기의 머그컵을 50 cm 거리에서 찍은 사진과, 2배 큰 머그컵을 100 cm 거리에서 찍은 사진은 픽셀 단위로 완전히 똑같기 때문입니다. 따라서 DUSt3R/VGGT 계열은 정답 포인트맵 집합 latexmath:[X^*]와 예측 포인트맵 집합 latexmath:[\hat{X}]를 각각의 평균 노름(scale factor)으로 정규화한 뒤 회귀 손실을 계산합니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_scale_norm}
+  z^* = \frac{1}{|\mathcal{D}|} \sum_{i=1}^{N} \sum_{p \in \mathcal{D}_i} \| X_i^*(p) \|_2,
+  \qquad
+  \hat{z} = \frac{1}{|\mathcal{D}|} \sum_{i=1}^{N} \sum_{p \in \mathcal{D}_i} \| \hat{X}_i(p) \|_2
+\end{equation}
+++++
+
+여기서 latexmath:[\mathcal{D}_i]는 뷰 latexmath:[i]에서 유효한 정답 3D 점이 존재하는 픽셀 집합이며 latexmath:[|\mathcal{D}| = \sum_i |\mathcal{D}_i|]입니다. 여기에 하늘이나 가려진 영역처럼 본질적으로 불확실한 픽셀의 오차가 학습을 망치지 않도록, 양의 신뢰도 latexmath:[c_i(p) > 1]을 함께 예측하는 **신뢰도 인식 손실(Confidence-aware Loss)**을 사용합니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_conf_loss}
+  \mathcal{L}_{\mathrm{conf}} = \sum_{i=1}^{N} \sum_{p \in \mathcal{D}_i}
+  \left(
+    c_i(p) \left\| \frac{\hat{X}_i(p)}{\hat{z}} - \frac{X_i^*(p)}{z^*} \right\|_2
+    - \alpha \log c_i(p)
+  \right)
+\end{equation}
+++++
+
+여기서 latexmath:[\alpha > 0]는 정규화 계수입니다. 모델이 불확실한 픽셀에서 latexmath:[c_i(p)]를 작게 낮추면 첫째 항의 페널티를 줄일 수 있지만, 둘째 항 latexmath:[-\alpha \log c_i(p)]가 커지므로 모델은 **정말로 어려운 픽셀에만 낮은 신뢰도를 부여**하도록 자연스럽게 학습됩니다.
+
+**3. 순열 등변성(latexmath:[\pi^3])과 교차 어텐션의 복잡도**. 첫 번째 뷰를 기준 좌표계로 삼는 모델 latexmath:[f_{\mathrm{ref}}]는 입력 순열 latexmath:[\sigma \in S_N]에 대해 등변적이지 않습니다. 반면 latexmath:[\pi^3] (Wang et al. 2026)는 기준 뷰 토큰을 없애고 학습 시 예측된 전체 3D 점군 latexmath:[\hat{X}]를 정답 latexmath:[X^*]에 가장 잘 맞추는 최적 전역 유사 변환 latexmath:[(s^*, R^*, \mathbf{t}^*) \in \mathbb{R}_{>0} \times SE(3)]으로 정렬한 뒤 손실을 계산합니다.
+[stem]
+++++
+\begin{equation}
+\label{eq:ch09_perm_equiv}
+  \mathcal{L}_{\mathrm{align}} = \min_{s > 0,\, R \in SO(3),\, \mathbf{t} \in \mathbb{R}^3}
+  \sum_{i=1}^{N} \sum_{p \in \mathcal{D}_i}
+  \left\| s (R \hat{X}_i(p) + \mathbf{t}) - X_i^*(p) \right\|_2
+\end{equation}
+++++
+
+이 구조 덕분에 모델 latexmath:[f]는 임의의 입력 순열 latexmath:[\sigma]에 대해 엄밀한 **순열 등변성** latexmath:[f(I_{\sigma(1)}, \dots, I_{\sigma(N)}) = (\hat{Y}_{\sigma(1)}, \dots, \hat{Y}_{\sigma(N)})]을 만족합니다. 마지막으로 뷰당 패치 수가 latexmath:[P], 임베딩 차원이 latexmath:[D]일 때 프레임 내 어텐션의 연산량은 latexmath:[O(N P^2 D)], 전역 다중 시점 어텐션의 연산량은 latexmath:[O(N^2 P^2 D)]입니다. 두 층을 교차 배치하면 모든 층에 전역 어텐션을 쓰는 것보다 메모리와 연산량을 절반 가까이 아끼면서도 모든 뷰 쌍의 기하 정보를 충분히 교환할 수 있습니다.
+
+==== PyTorch 구현: 교차 다중 시점 어텐션 기반 미니 기하 트랜스포머
+
+Listing 해당 코드 리스팅은 latexmath:[N]개 뷰의 패치 토큰 `[B, N, P, D]`를 입력받아 프레임 내 어텐션과 전역 다중 시점 어텐션을 교차 수행하고, 패치별 3D 포인트맵, 신뢰도, 그리고 뷰별 카메라 파라미터를 동시 출력하는 미니 `MultiViewGeometryTransformer` 블록입니다.
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class AlternatingMVBlock(nn.Module):
+    def __init__(self, dim: int = 128, num_heads: int = 4, mode: str = "frame"):
+        super().__init__()
+        assert mode in ("frame", "global")
+        self.mode = mode
+        self.norm1 = nn.LayerNorm(dim)
+        self.attn = nn.MultiheadAttention(dim, num_heads, batch_first=True)
+        self.norm2 = nn.LayerNorm(dim)
+        self.mlp = nn.Sequential(
+            nn.Linear(dim, dim * 2), nn.GELU(), nn.Linear(dim * 2, dim)
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: [B, N, P, D] (B=배치, N=뷰 개수, P=뷰당 패치 수, D=차원)
+        B, N, P, D = x.shape
+        if self.mode == "frame":
+            # 짝수 층: 프레임 내 어텐션 O(N P^2 D)
+            xf = self.norm1(x).reshape(B * N, P, D)
+            a, _ = self.attn(xf, xf, xf, need_weights=False)
+        else:
+            # 홀수 층: 전역 다중 시점 어텐션 O(N^2 P^2 D)
+            xg = self.norm1(x).reshape(B, N * P, D)
+            a, _ = self.attn(xg, xg, xg, need_weights=False)
+        x = x + a.view(B, N, P, D)
+        x = x + self.mlp(self.norm2(x))
+        return x                                        # [B, N, P, D]
+
+class MiniMultiViewGeometryTransformer(nn.Module):
+    def __init__(self, dim: int = 128, depth: int = 4, num_heads: int = 4):
+        super().__init__()
+        # 짝수 층은 frame-wise, 홀수 층은 global attention을 진짜 교차 배치
+        self.blocks = nn.ModuleList([
+            AlternatingMVBlock(dim, num_heads, mode=("frame" if i % 2 == 0 else "global"))
+            for i in range(depth)
+        ])
+        self.point_head = nn.Linear(dim, 3)             # 3D 포인트맵 (x, y, z)
+        self.conf_head = nn.Linear(dim, 1)              # 신뢰도 c > 1
+        # 카메라 파라미터: 6D 회전 + 3D 평행이동 = 9D
+        self.cam_head = nn.Linear(dim, 9)
+
+    def forward(self, patch_tokens: torch.Tensor):
+        # patch_tokens: [B, N, P, D]
+        x = patch_tokens
+        for blk in self.blocks:
+            x = blk(x)
+        pts3d = self.point_head(x)                      # [B, N, P, 3]
+        conf = 1.0 + F.softplus(self.conf_head(x))      # [B, N, P, 1]
+        cam_tokens = x.mean(dim=2)                      # [B, N, D]
+        cam_pose = self.cam_head(cam_tokens)            # [B, N, 9]
+        return pts3d, conf, cam_pose
+
+if __name__ == "__main__":
+    model = MiniMultiViewGeometryTransformer(dim=128, depth=2, num_heads=4)
+    tokens = torch.randn(2, 4, 16, 128)                 # 4개 뷰, 뷰당 16패치
+    pts3d, conf, cam = model(tokens)
+    print("pts3d:", tuple(pts3d.shape))                 # (2, 4, 16, 3)
+    print("conf :", tuple(conf.shape))                  # (2, 4, 16, 1)
+    print("cam  :", tuple(cam.shape))                   # (2, 4, 9)
+----
+
+[[tab-ch09_multiview_comparison]]
+
+.다중 시점 합성 및 복원 패러다임의 구조·속도·트레이드오프 비교
+[cols="5*", options="header"]
+|===
+| **패러다임 / 대표 모델** | **포즈 필요** | **추론 속도** | **주요 출력** | **핵심 장점 및 한계**
+
+| 고전 SfM+MVS (COLMAP (Schönberger and Frahm 2016), MVSNet (Yao et al. 2018)) | 불필요 (SfM 추정) | 매우 느림 (분 latexmath:[\sim]시간) | 포즈, 희소 점군, 밀집 깊이 | 조밀·정적 장면에서 최고 수준의 기하 정밀도. 희소 뷰·무텍스처·동적 장면에서 붕괴.
+| 3D 특징 투영 (pixelNeRF (Yu et al. 2021)) | 필요 | 느림 (latexmath:[\sim]<!-- -->1.3 fps) | 연속 밀도·색상 (볼륨 렌더링) | 에피폴라 투영으로 기하 일관성 우수. 광선당 수백 번 투영·MLP 질의로 속도 병목.
+| 기하 없는 트랜스포머 (SRT (Sajjadi et al. 2022)) | 필요 (또는 약한 포즈) | 빠름 (실시간급) | 타깃 시점 RGB 픽셀 | 명시적 3D 볼륨 없이 빠른 추론. MSE 회귀 특성상 가려진 영역이 흐려짐.
+| 멀티뷰 확산 (Stable Virtual Camera (Zhou et al. 2025)) | 필요 | 보통 (수 초) | 고화질 다중 시점 RGB | 보이지 않는 영역도 선명한 생성 품질. 샘플링 단계 필요 및 미세 3D 불일치 가능.
+| 피드포워드 3DGS (Pixel-aligned GS) | 필요 | 매우 빠름 (latexmath:[>]<!-- -->60 fps) | 픽셀 정렬 3D 가우시안 | 단일 순전파 생성 후 초고속 자유 시점 렌더링. 입력 뷰 밖 영역 외삽에 한계.
+| 다중 시점 복원 트랜스포머 (DUSt3R (Wang et al. 2024), VGGT (Wang et al. 2025), latexmath:[\pi^3] (Wang et al. 2026)) | **불필요** | 빠름 (latexmath:[\sim]<!-- -->1초) | 포즈, 깊이, 전역 3D 포인트맵 | 포즈 없는 희소 뷰에서도 3D 기하와 카메라를 동시 복원. 초다수 뷰(latexmath:[N \gg 50]) 시 latexmath:[O(N^2 P^2)] 메모리 부담.
+|===
+
+[NOTE]
+.L16 보강 노트: 라벨 없는 영상에서 기하를 배우는 자기지도 비디오 기하(Flow3r)
+====
+DUSt3R·VGGT·DA3·latexmath:[\pi^3]가 대규모 3D 라벨 데이터에 강점을 갖는다면, 원전 L16이 함께 소개하는 **Flow3r** 계열은 3D 정답 라벨이 없는 대량의 일반 동영상에서 광학 흐름(optical flow)과 시점 일관성만으로 3D 기하와 카메라 움직임을 자기지도(self-supervised) 학습하는 상호보완적 연구 축을 이룹니다.
+====
+
+=== 실패 모드와 디버깅
+
+다중 시점 기하와 트랜스포머 코드를 직접 구현할 때 입문자가 가장 자주 부딪히는 세 가지 함정을 미리 짚어 둡시다.
+
+[WARNING]
+.주의할 함정과 디버깅
+====
+**실무에서 가장 흔한 3가지 다중 시점 버그와 진단법**
+
+. **특징 맵 해상도와 내부 행렬 latexmath:[K] 불일치**: 원본 이미지(latexmath:[512 \times 512])용 내부 행렬 latexmath:[K]를 latexmath:[1/4] 크기로 다운샘플된 CNN 특징 맵(latexmath:[128 \times 128])의 호모그래피 워핑(위 식)에 그대로 넣으면 Cost Volume이 완전히 엉뚱한 픽셀을 참조합니다. 특징 맵 해상도에 맞춰 latexmath:[f_x, f_y, c_x, c_y]를 반드시 동일한 비율로 스케일링하세요.
+
+. **좌표계 규약 혼동과 Plücker 광선 정규화 누락**: OpenCV(latexmath:[+z] 전방, latexmath:[+y] 하방)와 OpenGL(latexmath:[-z] 전방, latexmath:[+y] 상방) 좌표계를 섞어 쓰면 에피폴라 직선이 뒤집히거나 3D 포인트가 카메라 뒤쪽에 생성됩니다. 또한 Plücker 좌표 계산 전 latexmath:[\mathbf{d}]를 단위 벡터(latexmath:[\|\mathbf{d}\|_2 = 1])로 정규화하지 않으면 latexmath:[\mathbf{o} \times \mathbf{d}]의 크기가 픽셀 위치에 따라 왜곡됩니다.
+
+. **다수 뷰 입력 시 전역 어텐션 OOM 및 스케일 표류**: 전역 다중 시점 어텐션은 토큰 수가 latexmath:[N \cdot P]로 늘어나므로 뷰 수 latexmath:[N]이 커지면 메모리가 latexmath:[N^2]에 비례해 폭증합니다. 메모리 초과 시 FlashAttention을 활성화하고, 긴 영상 시퀀스는 겹치는 창(sliding window) 단위로 추론한 뒤 겹치는 프레임의 유사 변환(latexmath:[s, R, \mathbf{t}])을 정렬해 전역 스케일 표류를 방지하세요.
+====
+
+[IMPORTANT]
+.누적 프로젝트 체크포인트 3: 고전 기하와 피드포워드 복원 비교
+====
+체크포인트 1의 이미지에서 두 경로를 비교합니다. **경로 A**는 특징 대응 latexmath:[\to] 본질 행렬/RANSAC latexmath:[\to] 삼각측량 또는 Cost Volume이고, **경로 B**는 포즈 없는 피드포워드 포인트맵 예측입니다. 두 결과를 유사 변환으로 정렬한 뒤 재투영 오차, Chamfer Distance, 처리 시간, 실패 뷰 수를 같은 표에 기록하십시오. **통과 기준:** 어느 한 방법의 승리를 선언하는 것이 아니라, 무텍스처·큰 시점 차·모션 블러에서 각 경로가 왜 실패했는지 입력 증거와 함께 설명하는 것입니다.
+====
+
+=== 핵심 요약 및 연습문제
+
+==== 핵심 요약
+
+* 희소 시점(Sparse-view) 문제는 장면별 최적화만으로 풀 수 없으며, 대규모 장면 데이터에서 학습한 피드포워드 모델이 에피폴라 기하 투영(pixelNeRF, Cost Volume)이나 다중 시점 어텐션(SRT, DUSt3R, VGGT)을 통해 단 한 번의 순전파로 보이지 않는 시점과 3D 구조를 추론합니다.
+
+* 고전 SfM/MVS(COLMAP)는 특징점 매칭이 붕괴하는 큰 시점 차·무텍스처·동적 장면에서 실패하지만, 현대 다중 시점 복원 트랜스포머는 포즈 없는 이미지들로부터 카메라와 3D 포인트맵·깊이를 동시에 예측하며 좌표계와 전역 스케일 규약을 학습 목표 안에 녹여냅니다.
+
+==== 연습문제
+
+. **(에피폴라 기하)** 두 카메라의 상대 회전 latexmath:[R], 평행이동 latexmath:[\mathbf{t}], 내부 행렬 latexmath:[K_1, K_2]가 주어졌을 때 본질 행렬 latexmath:[E = [\mathbf{t}\]_\times R]과 기본 행렬 latexmath:[F = K_2^{-T} E K_1^{-1}]을 공면 조건에서 직접 유도하고, 한 이미지의 점 latexmath:[\tilde{\mathbf{x}}_1]에 대응하는 다른 이미지의 에피폴라 직선 latexmath:[\mathbf{l}_2 = F\tilde{\mathbf{x}}_1]의 기하학적 의미를 설명해 봅시다.\
+    __힌트__: 위 식의 스칼라 삼중적에서 시작해 latexmath:[\hat{\mathbf{x}}_i = K_i^{-1}\tilde{\mathbf{x}}_i]를 대입하고, 순수 평행이동 예제(위 식)로 검산해 보세요.
+
+. **(피드포워드 아키텍처)** pixelNeRF가 초당 약 1.3프레임 수준으로 느린 이유를 위 식의 연산량 관점에서 분석하고, 이를 기하 없는 트랜스포머(SRT), 다중 시점 확산 모델(Stable Virtual Camera), 그리고 피드포워드 3D 가우시안 예측으로 바꿀 때 얻는 속도·화질·일반화 트레이드오프를 비교해 봅시다.\
+    __힌트__: 광선당 샘플 수 latexmath:[S]와 MSE 회귀의 조건부 기댓값(위 식)을 중심으로 위 표와 연결해 정리해 보세요.
+
+. **(스케일·좌표계와 순열 등변성)** 포즈가 없는 latexmath:[N]장의 이미지에서 3D 포인트맵을 직접 예측하는 DUSt3R/VGGT 계열 모델이 왜 ‘첫 번째 카메라 좌표계 기준 정규화‘와 ‘평균 거리 스케일 정규화(위 식)’를 도입했는지 설명하고, 기준 뷰를 없앤 순열 등변적 학습(latexmath:[\pi^3], 위 식)이 어떤 실전 장점을 주는지 논의해 봅시다.\
+    __힌트__: 첫 번째 이미지가 모션 블러로 흐리거나 나머지 이미지들과 겹침이 매우 적은 극단적 상황을 가정해 비교해 보세요.
+=== 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
+
+[IMPORTANT]
+.인출 점검 (Retrieval Check — 책을 덮고 백지에 답해 보기)
+====
+. 에피폴라 제약식 latexmath:[\tilde{\mathbf{u}}_2^\top F \tilde{\mathbf{u}}_1 = 0]이 2D 전체 픽셀 탐색을 1D 직선 탐색으로 줄여 주는 기하학적 원리를 그림과 함께 설명하십시오.
+. Plane-Sweep Cost Volume 기반 MVS와 DUSt3R/VGGT 같은 피드포워드 다중 시점 트랜스포머의 입력 요구 사항(카메라 포즈 필요 여부)과 학습 목표(Pointmap 회귀)의 차이를 비교하십시오.
+. 플뤼커 광선(Plücker Ray) 인코딩 latexmath:[(\mathbf{d}, \mathbf{o} \times \mathbf{d})]가 일반 광선 표현보다 카메라 포즈 조건화에 유리한 이유를 설명하십시오.
+====
+
+[TIP]
+.10분 집중 드릴 & 직접성 연결 (Drill & Directness)
+====
+* **병목 드릴:** 두 카메라의 상대 회전 `R`과 평행이동 `t`에서 본질 행렬 latexmath:[E = [\mathbf{t}\]_\times R]을 계산하고, 실제 3D 점이 두 카메라에 투영된 정규화 좌표 latexmath:[\hat{\mathbf{x}}_1, \hat{\mathbf{x}}_2]가 latexmath:[|\hat{\mathbf{x}}_2^\top E \hat{\mathbf{x}}_1| < 10^{-5}]를 만족하는지 검증하십시오.
+* **실습 연결:** 다중 시점 일관성과 카메라 포즈 기하학은 <<lab-03-nerf, 실습 3>> 및 <<lab-04-3dgs-and-sds, 실습 4>>의 3D 장면 최적화에서 시점별 손실 계산의 토대가 됩니다.
+====

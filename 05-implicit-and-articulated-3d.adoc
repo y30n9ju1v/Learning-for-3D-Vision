@@ -1,0 +1,674 @@
+ifndef::imagesdir[:imagesdir: images]
+ifndef::stem[:stem: latexmath]
+ifndef::xrefstyle[:xrefstyle: short]
+
+[[ch-05-implicit-and-articulated-3d]]
+== 암시적 단일 시점 복원과 관절형 3D(Articulated 3D)
+
+[IMPORTANT]
+.이 장의 학습 목표
+====
+**이 장에서 배우는 핵심 목표**
+
+* DeepSDF, Occupancy Networks, PIFu 등 **암시적(Implicit) 단일 시점 3D 복원** 아키텍처의 수식과 추론(Marching Cubes) 과정을 이해합니다.
+
+* 3D 정답 데이터 없이 다중 시점 실루엣·광도 일관성 등 **간접 감독(Indirect Supervision)**으로 3D 형상을 학습하는 원리와 한계를 설명할 수 있습니다.
+
+* 인체·동물처럼 뼈대와 관절을 가진 **관절형(Articulated) 객체**에 특화된 파라메트릭 모델이 필요한 이유와 SMPL의 형상(latexmath:[\boldsymbol{\beta}])·자세(latexmath:[\boldsymbol{\theta}]) 분리 구조를 파악합니다.
+
+* 운동학 트리(Kinematic Tree)의 **순기구학(Forward Kinematics)**과 **선형 블렌드 스키닝(LBS)**을 수식으로 유도하고 PyTorch로 직접 구현할 수 있습니다.
+====
+
+**읽기 가이드:** 이 장은 CMU 16-825 강의 `L07a--L07b`(단일 시점 3D 객체 II)와 `L08`(단일 시점 3D 인체·동물)을 토대로 구성됩니다. 각 절은 `[핵심 직관]` latexmath:[\to] `[심화 수학]` latexmath:[\to] `[코드 구현]`의 3단계 리듬으로 전개됩니다. 빠르게 전체 그림을 잡고 싶다면 `[핵심 직관]`과 `[코드 구현]`을 먼저 따라가고, 수식 유도와 기하학적 제약은 `[심화 수학]`에서 차근차근 음미해 봅시다.
+
+**생각해 봅시다:** 앞 장에서 배운 일반 메쉬 변형 모델에 __춤추는 사람__ 사진을 넣으면 어떻게 될까요? 구(sphere) 메쉬를 늘려 의자나 머그컵을 만들 때는 꽤 그럴듯했지만, 사람의 팔과 다리가 조금만 움직여도 3D 정점 좌표 분포가 송두리째 달라지기 때문에 신경망이 엉망인 형상을 내놓습니다. 더 나아가 머그컵 손잡이처럼 구멍이 뚫려 있거나, 펄럭이는 코트를 입은 사람처럼 **위상(topology)**이 제각각인 대상은 고정된 연결 구조의 메쉬로 표현하기조차 어렵습니다. 이번 장에서는 먼저 **암시적 신경망**으로 위상과 해상도의 벽을 넘는 방법을 배우고, 이어서 **뼈대(관절)**를 따라 움직이는 인체와 동물을 우아하게 복원하는 **SMPL과 LBS**의 세계로 들어가 봅시다.
+
+=== 암시적 단일 시점 복원(DeepSDF·Occupancy·PIFu)과 3D 감독 없는 학습
+
+[NOTE]
+.입문자 직관 먼저 잡기: 전역 벡터(DeepSDF) vs 픽셀 정렬 특징(PIFu)
+====
+* **DeepSDF / OccupancyNet**: 사진 전체를 숫자 256개짜리 요약본(전역 잠재 벡터) 하나로 압축해 3D 모양을 만듭니다. 전체 윤곽은 매끄럽지만 옷 주름 같은 세밀한 디테일은 놓치기 쉽습니다.
+
+* **PIFu**: 3D 점 latexmath:[(x,y,z)]를 사진 위로 다시 투영해 **“바로 그 픽셀 위치의 특징”**을 직접 꺼내 씁니다. 덕분에 옷 주름과 머리카락까지 사진에 딱 맞게 정렬된 3D 인체를 복원할 수 있습니다.
+====
+
+==== 핵심 직관: 3D 공간에 질문을 던지는 신경망
+
+우리의 통합 실습 대상인 **머그컵과 의자**를 떠올려 봅시다. 복셀(Voxel) 격자는 해상도를 latexmath:[2]배 높일 때마다 메모리가 latexmath:[8]배(latexmath:[O(N^3)])로 불어나 세밀한 머그컵 손잡이나 의자 등받이 살을 표현하기 벅찼습니다. 반대로 메쉬 변형 모델은 구멍 없는 공(종수 latexmath:[g=0])에서 출발하므로 손잡이 구멍(종수 latexmath:[g=1])을 자연스럽게 뚫지 못합니다.
+
+여기서 발상을 완전히 뒤집어 봅시다. 3D 물체를 점이나 격자 배열로 __직접 저장__하는 대신, **“임의의 3D 좌표 latexmath:[\mathbf{x} = (x, y, z)^\top]를 넣으면 그 점이 물체 내부인지 외부인지, 혹은 표면에서 얼마나 떨어져 있는지 대답해 주는 연속 함수”**로 표현하면 어떨까요? 마치 눈에 보이지 않는 조각상 주변에 정밀한 탐침(probe)을 찔러 보며 “여기는 안쪽, 여기는 표면에서 latexmath:[2\,\text{mm}] 바깥쪽”이라고 기록하는 것과 같습니다. 이것이 바로 **암시적 신경 표현(Neural Implicit Representation)**의 핵심입니다.
+
+* **DeepSDF** (Park et al. 2019): 3D 좌표 latexmath:[\mathbf{x}]와 물체의 고유 잠재 코드 latexmath:[\mathbf{z}]를 입력받아 **부호 있는 거리(SDF)**를 예측합니다. 내부는 음수, 외부는 양수, 표면은 정확히 latexmath:[0]이 되는 등위면(zero-level set)으로 정의됩니다.
+
+* **Occupancy Networks** (Mescheder et al. 2019): 거리 대신 **점유 확률(Occupancy)** latexmath:[o(\mathbf{x}) \in [0, 1\]]을 이진 분류 문제로 풉니다. 이미지 인코더가 입력 사진에서 전역 잠재 벡터 latexmath:[\mathbf{z}]를 뽑아 주면, 3D 공간 어디든 질의해 물체 내부일 확률을 계산합니다.
+
+* **PIFu(Pixel-Aligned Implicit Function)** (Saito et al. 2019): 전역 벡터 latexmath:[\mathbf{z}] 하나에 모든 정보를 우겨 넣으면 머그컵의 미세한 로고 굴곡이나 옷 주름 같은 고주파 디테일이 뭉개집니다. PIFu는 3D 질의점 latexmath:[\mathbf{x}]를 카메라 투영 행렬로 __2D 이미지 평면에 되투영__해 그 픽셀 위치의 지역(local) CNN 특징을 직접 읽어 옵니다.
+
+그렇다면 이런 3D 복원 모델을 학습시킬 때 매번 고가의 3D 스캐너 정답 데이터가 필요할까요? 꼭 그렇지는 않습니다. 내가 예측한 3D 머그컵을 여러 각도의 카메라로 다시 찍었을 때(미분 가능 렌더링), 실제 사진의 **실루엣(윤곽선)**과 **색상**이 일치하도록 유도하는 **3D 감독 없는 학습(Indirect Supervision)**을 사용하면 2D 사진 컬렉션만으로도 3D 구조를 배울 수 있습니다 (Tulsiani et al. 2017; Kanazawa et al. 2018).
+
+==== 수학적 원리: DeepSDF, Occupancy, PIFu와 간접 감독의 목적 함수
+
+===== 1. DeepSDF와 Auto-Decoder 최적화
+
+DeepSDF (Park et al. 2019)는 별도의 인코더 네트워크 없이 각 3D 형상 latexmath:[i \in \{1, \dots, M\}]마다 고유한 잠재 벡터 latexmath:[\mathbf{z}_i \in \mathbb{R}^d]를 직접 학습 변수로 두는 **Auto-Decoder** 구조를 채택합니다. 신경망 latexmath:[f_\theta(\mathbf{x}, \mathbf{z}_i) \approx \operatorname{SDF}_i(\mathbf{x})]는 표면 근처의 정밀도에 집중하기 위해 거리를 구간 latexmath:[ [-\delta, \delta\]]로 잘라내는 **Clamped latexmath:[L_1] 손실**과 가우시안 사전 분포 latexmath:[\mathbf{z}_i \sim \mathcal{N}(\mathbf{0}, \sigma^2 I_d)]에서 유도된 최대 사후 확률(MAP) 정규화를 함께 최소화합니다.
+[stem]
+++++
+\begin{align}
+\mathcal{L}_{\mathrm{DeepSDF}}(\theta, \{\mathbf{z}_i\}_{i=1}^{M})
+&= \sum_{i=1}^{M} \Biggl(
+  \frac{1}{|X_i|} \sum_{(\mathbf{x}, s) \in X_i}
+  \Bigl| \operatorname{clamp}\bigl(f_\theta(\mathbf{x}, \mathbf{z}_i), \delta\bigr)
+       - \operatorname{clamp}(s, \delta) \Bigr| \nonumber \\
+&\qquad\quad + \frac{1}{\sigma^2} \|\mathbf{z}_i\|_2^2
+\Biggr)
+\label{eq:ch05_deepsdf_loss}
+\end{align}
+++++
+
+여기서 latexmath:[X_i]는 형상 latexmath:[i]에서 추출한 latexmath:[(\mathbf{x}, s)] 쌍(좌표 latexmath:[\mathbf{x} \in \mathbb{R}^3], 정답 SDF latexmath:[s \in \mathbb{R}])의 집합이며, latexmath:[\operatorname{clamp}(u, \delta) = \min(\delta, \max(-\delta, u))]는 표면으로부터 latexmath:[\delta] (예: latexmath:[\delta = 0.1]) 이상 떨어진 먼 공간의 오차가 학습을 지배하지 않도록 제한합니다. 추론(테스트) 시에는 네트워크 가중치 latexmath:[\theta]를 고정한 채 관측된 부분 샘플 latexmath:[X_{\mathrm{obs}}]에 대해 latexmath:[\hat{\mathbf{z}} = \arg\min_{\mathbf{z}} \mathcal{L}_{\mathrm{DeepSDF}}(\theta, \mathbf{z})]를 경사 하강법으로 최적화합니다. 단, 위 식이 유효하려면 학습 대상 형상이 내부와 외부가 명확히 닫힌 **수밀(watertight) 메쉬**여야 정확한 부호 있는 거리 latexmath:[s]를 정의할 수 있습니다.
+
+===== 2. Occupancy Networks의 함수 공간 분류
+
+Occupancy Networks (Mescheder et al. 2019)는 단일 이미지 latexmath:[I]를 인코더 latexmath:[E_\phi]에 통과시켜 전역 잠재 벡터 latexmath:[\mathbf{z} = E_\phi(I) \in \mathbb{R}^d]를 얻은 뒤, 3D 점 latexmath:[\mathbf{x}]가 물체 내부에 속할 확률 latexmath:[p_\theta(\mathbf{x} \mid \mathbf{z}) = \sigma\bigl(f_\theta(\mathbf{x}, \mathbf{z})\bigr) \in (0, 1)]을 예측합니다(latexmath:[\sigma(\cdot)]는 시그모이드 함수). 학습 목적 함수는 3D 공간에서 샘플링한 latexmath:[N]개의 점에 대한 이진 교차 엔트로피(BCE) 손실입니다.
+[stem]
+++++
+\begin{equation}
+\mathcal{L}_{\mathrm{Occ}}(\theta, \phi)
+= -\frac{1}{N} \sum_{j=1}^{N}
+  \Bigl[
+    o_j \log p_\theta(\mathbf{x}_j \mid E_\phi(I))
+    + (1 - o_j) \log\bigl(1 - p_\theta(\mathbf{x}_j \mid E_\phi(I))\bigr)
+  \Bigr]
+\label{eq:ch05_occ_bce}
+\end{equation}
+++++
+
+여기서 latexmath:[o_j \in \{0, 1\}]는 점 latexmath:[\mathbf{x}_j]의 정답 점유 여부입니다. 추론 시에는 3D 격자 위에서 latexmath:[p_\theta(\mathbf{x} \mid \mathbf{z})]를 평가한 뒤 임계값 latexmath:[\tau] (보통 latexmath:[\tau = 0.5])의 등위면에 **Marching Cubes** (Lorensen and Cline 1987)를 적용해 삼각형 메쉬를 추출합니다. 전체 격자를 한 번에 평가하면 계산량이 크므로, 낮은 해상도에서 시작해 표면 경계 복셀만 세분화하는 **다중 해상도 등위면 추출(MISE)** 기법이 실전에서 널리 쓰입니다.
+
+===== 3. PIFu: 픽셀 정렬 지역 특징의 투영
+
+전역 벡터 latexmath:[\mathbf{z}]는 입력 이미지의 공간적 대응 관계를 잃어버립니다. PIFu (Saito et al. 2019)는 2D 이미지 인코더 latexmath:[g]가 추출한 특징 맵 latexmath:[F = g(I) \in \mathbb{R}^{C \times H' \times W'}]를 유지한 채, 임의의 3D 질의점 latexmath:[\mathbf{x} = (x, y, z)^\top]를 카메라 투영 함수 latexmath:[\pi(\mathbf{x}) = (u, v)^\top]로 이미지 평면에 투영합니다. 이후 latexmath:[(u, v)] 위치에서 이중선형 보간(bilinear interpolation)으로 픽셀 정렬 특징 latexmath:[\Phi(\pi(\mathbf{x})) \in \mathbb{R}^C]를 추출하고, 카메라 좌표계 기준 깊이 값 latexmath:[z(\mathbf{x}) \in \mathbb{R}]을 결합하여 점유 확률을 예측합니다.
+[stem]
+++++
+\begin{equation}
+f_\theta\Bigl(\Phi\bigl(\pi(\mathbf{x})\bigr),\; z(\mathbf{x})\Bigr) = s \in [0, 1]
+\label{eq:ch05_pifu}
+\end{equation}
+++++
+
+**왜 깊이 latexmath:[z(\mathbf{x})]를 함께 넣을까요?** 카메라 광선 위의 서로 다른 두 점 latexmath:[\mathbf{x}_1 = (0.2, 0.1, 1.5)^\top]과 latexmath:[\mathbf{x}_2 = (0.4, 0.2, 3.0)^\top]은 핀홀 투영 latexmath:[\pi(\mathbf{x}_1) = \pi(\mathbf{x}_2)]에서 __정확히 같은 픽셀__에 떨어지므로 latexmath:[\Phi(\pi(\mathbf{x}_1)) = \Phi(\pi(\mathbf{x}_2))]가 됩니다. 만약 latexmath:[z(\mathbf{x})]가 없다면 신경망은 광선 위의 앞쪽 점과 뒤쪽 점을 전혀 구별할 수 없습니다. 깊이 latexmath:[z(\mathbf{x})]가 함께 주어져야 비로소 “이 픽셀의 광선 위에서 latexmath:[z=1.5]는 표면 안쪽(latexmath:[s=1]), latexmath:[z=3.0]은 뒤쪽 빈 공간(latexmath:[s=0])”이라고 구분할 수 있습니다.
+
+===== 4. 3D 감독 없는 학습(Indirect Supervision)
+
+3D 정답 메쉬나 SDF 없이 다중 시점 2D 이미지 latexmath:[\{I_v, M_v, C_v\}_{v=1}^{V}] (RGB 이미지 latexmath:[I_v], 실루엣 마스크 latexmath:[M_v], 카메라 파라미터 latexmath:[C_v])만으로 3D 형상 latexmath:[S]를 학습하려면 **미분 가능 렌더링** 연산자 latexmath:[\mathcal{R}](예: Soft Rasterizer (Liu et al. 2019) 또는 미분 가능 광선 일관성 (Tulsiani et al. 2017))를 통해 2D 공간에서 손실을 계산합니다.
+[stem]
+++++
+\begin{align}
+\mathcal{L}_{\mathrm{indirect}}(S)
+&= \sum_{v=1}^{V} \Biggl[
+    \lambda_{\mathrm{sil}}
+    \left(1 - \frac{\|\hat{M}_v \odot M_v\|_1}
+                   {\|\hat{M}_v + M_v - \hat{M}_v \odot M_v\|_1}\right)
+  + \lambda_{\mathrm{rgb}} \|\hat{I}_v - I_v\|_1
+  \Biggr] \nonumber \\
+&\quad + \lambda_{\mathrm{reg}} \mathcal{L}_{\mathrm{prior}}(S)
+\label{eq:ch05_indirect_loss}
+\end{align}
+++++
+
+여기서 latexmath:[\hat{M}_v = \mathcal{R}_{\mathrm{sil}}(S, C_v)]는 예측된 3D 형상의 미분 가능 실루엣 투영, latexmath:[\hat{I}_v = \mathcal{R}_{\mathrm{rgb}}(S, C_v)]는 렌더링된 RGB 이미지, latexmath:[\odot]는 원소별 곱이며, 첫 항은 latexmath:[1 - \text{IoU}] 실루엣 손실입니다. 한 단계 더 나아가 같은 카테고리(예: 여러 종류의 새나 의자)의 단일 시점 이미지 컬렉션만 있는 경우에는, 카테고리 평균 템플릿과 좌우 대칭성·표면 평활성 같은 기하 사전 분포 latexmath:[\mathcal{L}_{\mathrm{prior}}(S)]를 결합해 카메라 포즈와 3D 형상을 함께 학습합니다 (Kanazawa et al. 2018).
+
+[TIP]
+.실무 및 구현 팁
+====
+**전역 특징(Global Latent) vs. 픽셀 정렬 지역 특징(Pixel-Aligned Feature, PIFu)**\
+전역 잠재 벡터 latexmath:[\mathbf{z} \in \mathbb{R}^{256}] 하나에 3D 형상 전체를 압축하면(Occupancy Networks), 병목(bottleneck) 현상으로 인해 입력 사진에 분명히 보이던 옷 주름이나 머그컵의 날카로운 테두리가 뭉개지기 쉽습니다. 반면 PIFu처럼 3D 질의점 latexmath:[\mathbf{x}]를 카메라 투영 행렬 latexmath:[\pi(\mathbf{x})]로 2D 특징 맵에 되투영하면, 네트워크가 **이미지 공간의 국소 픽셀 정보와 3D 좌표를 직접 정렬**할 수 있어 고해상도 디테일을 놀라울 정도로 선명하게 복원합니다. 단, 카메라 투영 행렬(내부·외부 파라미터)이 부정확하면 픽셀 정렬이 어긋나 형상이 일그러지므로 투영 좌표계 검증이 필수입니다.
+====
+
+[[tab-ch05_implicit_comparison]]
+
+.대표적인 암시적 단일 시점 3D 복원 모델의 구조 및 트레이드오프 비교
+[cols="4*", options="header"]
+|===
+| **모델** | **출력 및 조건화 방식** | **강점** | **한계 및 주의점**
+
+| DeepSDF (Park et al. 2019) | 부호 있는 거리 latexmath:[\text{SDF}(\mathbf{x}) \in \mathbb{R}], Auto-Decoder 잠재 코드 latexmath:[\mathbf{z}_i] | 매끄러운 표면 법선과 거리장 표현, 부분 관측 완성에 강함 | 추론 시 반복적 최적화 필요, 수밀(watertight) 메쉬 전처리 필수
+| Occupancy Net (Mescheder et al. 2019) | 점유 확률 latexmath:[p(\mathbf{x} \mid \mathbf{z}) \in [0,1\]], 이미지 전역 벡터 latexmath:[\mathbf{z}] | 피드포워드 1회로 빠른 조건 추출, 임의의 위상(구멍) 표현 가능 | 전역 벡터 병목으로 세밀한 고주파 디테일 손실
+| PIFu (Saito et al. 2019) | 점유 확률 latexmath:[s \in [0,1\]], 픽셀 정렬 특징 latexmath:[\Phi(\pi(\mathbf{x}))] + 깊이 latexmath:[z(\mathbf{x})] | 의복 주름·머리카락 등 입력 이미지와 정렬된 고해상도 복원 | 정확한 카메라 투영 가정 필요, 보이지 않는 뒷면은 추론에 의존
+|===
+
+==== PyTorch 구현: 픽셀 정렬 특징 기반 미니 PIFu/Occupancy MLP
+
+이제 PyTorch의 `F.grid_sample`을 활용해 3D 질의점을 2D 특징 맵에 투영하고, 픽셀 정렬 특징과 깊이 latexmath:[z]를 결합해 점유 확률 로짓을 예측하는 미니 PIFu 모듈을 구현해 봅시다. 입력 텐서 규약은 특징 맵 `[B, C, H, W]`와 3D 질의점 `[B, N, 3]`이며, 출력은 `[B, N, 1]`입니다.
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class PixelAlignedOccupancyNet(nn.Module):
+    """Mini PIFu: projects 3D points to 2D feature maps via grid_sample."""
+
+    def __init__(self, feat_dim: int = 64, hidden_dim: int = 128):
+        super().__init__()
+        # Input: pixel-aligned feature (feat_dim) + depth z (1)
+        self.mlp = nn.Sequential(
+            nn.Linear(feat_dim + 1, hidden_dim),
+            nn.ReLU(inplace=True),
+            nn.Linear(hidden_dim, hidden_dim),
+            nn.ReLU(inplace=True),
+            nn.Linear(hidden_dim, 1),
+        )
+
+    def project_points(
+        self, pts_cam: torch.Tensor, K: torch.Tensor, img_hw: tuple
+    ) -> tuple:
+        """Project camera-space 3D points to normalized [-1, 1] grid."""
+        # pts_cam: [B, N, 3], K: [B, 3, 3]
+        H, W = img_hw
+        proj = torch.bmm(pts_cam, K.transpose(1, 2))  # [B, N, 3]
+        z = proj[..., 2:3].clamp(min=1e-4)            # [B, N, 1]
+        uv = proj[..., :2] / z                        # [B, N, 2] pixel
+
+        # Normalize pixel coords [0, W-1] x [0, H-1] -> [-1, 1] x [-1, 1]
+        u_norm = 2.0 * (uv[..., 0] / (W - 1.0)) - 1.0
+        v_norm = 2.0 * (uv[..., 1] / (H - 1.0)) - 1.0
+        grid = torch.stack([u_norm, v_norm], dim=-1)  # [B, N, 2]
+        return grid, pts_cam[..., 2:3]
+
+    def forward(
+        self,
+        feat_map: torch.Tensor,
+        pts_cam: torch.Tensor,
+        K: torch.Tensor,
+        img_hw: tuple,
+    ) -> torch.Tensor:
+        # feat_map: [B, C, H', W'], pts_cam: [B, N, 3]
+        grid, depth_z = self.project_points(pts_cam, K, img_hw)
+        # grid_sample expects [B, H_out, W_out, 2] -> use [B, N, 1, 2]
+        sampled = F.grid_sample(
+            feat_map,
+            grid.unsqueeze(2),
+            mode="bilinear",
+            padding_mode="border",
+            align_corners=True,
+        )                                             # [B, C, N, 1]
+        pix_feat = sampled.squeeze(-1).transpose(1, 2)  # [B, N, C]
+
+        mlp_in = torch.cat([pix_feat, depth_z], dim=-1)  # [B, N, C+1]
+        occ_logits = self.mlp(mlp_in)                    # [B, N, 1]
+        return occ_logits
+
+
+if __name__ == "__main__":
+    B, C, H, W, N = 2, 64, 64, 64, 1024
+    feat_map = torch.randn(B, C, H, W)
+    pts_cam = torch.randn(B, N, 3)
+    pts_cam[..., 2] = pts_cam[..., 2].abs() + 1.5     # positive depth
+    K = torch.tensor([[[60.0, 0.0, 31.5],
+                       [0.0, 60.0, 31.5],
+                       [0.0,  0.0,  1.0]]]).expand(B, -1, -1)
+
+    model = PixelAlignedOccupancyNet(feat_dim=C, hidden_dim=128)
+    logits = model(feat_map, pts_cam, K, img_hw=(H, W))
+    probs = torch.sigmoid(logits)
+    print("logits:", tuple(logits.shape), "probs range:",
+          round(probs.min().item(), 3), round(probs.max().item(), 3))
+----
+
+=== 관절형 3D 표현과 SMPL 파라메트릭 인체 모델
+
+[NOTE]
+.입문자 직관 먼저 잡기: SMPL은 “체형 슬라이더(latexmath:[\boldsymbol{\beta}]) + 자세 다이얼(latexmath:[\boldsymbol{\theta}])”이다
+====
+인체 메쉬 정점 6,890개의 좌표를 매번 처음부터 예측하면 팔이 세 개 생기거나 몸이 찢어지기 쉽습니다. **SMPL**은 수천 명의 3D 인체 스캔을 통계적으로 압축해, 단 **10개의 체형 숫자(latexmath:[\boldsymbol{\beta}]: 키·어깨너비·체중)**와 **24개 관절의 회전 각도(latexmath:[\boldsymbol{\theta}])**만 조절하면 항상 해부학적으로 자연스러운 인체 메쉬가 나오도록 만든 표준 모델입니다.
+====
+
+==== 핵심 직관: 왜 인체와 동물에는 전용 표현이 필요할까요?
+
+이제 시선을 의자·머그컵 같은 강체(rigid object)에서 **사람, 손, 동물**처럼 관절을 따라 자유자재로 구부러지는 **관절형 비강체(Articulated Non-rigid Object)**로 옮겨 봅시다. 춤추는 사람의 3D 형상을 표현할 때 가장 먼저 떠오르는 두 가지 접근은 각각 뚜렷한 한계를 가집니다.
+
+. **3D 스켈레톤(관절점 집합)**: 어깨, 팔꿈치, 무릎 등 latexmath:[17 \sim 24]개의 3D 점으로 자세를 간결하게 표현합니다. 하지만 __부피와 피부 표면이 전혀 없어__ 옷을 입히거나, 의자에 앉았을 때 몸과 의자의 접촉·충돌을 계산하거나, 실루엣 렌더링을 수행할 수 없습니다.
+
+. **일반 메쉬(자유 정점 회귀)**: latexmath:[6{,}890]개 정점의 3D 좌표를 직접 예측하면 표면은 표현되지만 자유도가 latexmath:[20{,}670]개에 달합니다. 단일 사진에서 2만 개가 넘는 좌표를 제약 없이 예측하면 팔 길이가 제멋대로 늘어나거나 관절이 기괴하게 꺾여 버립니다.
+
+초기 통계적 인체 모델인 **SCAPE** (Anguelov et al. 2005)와 이를 현대 표준으로 발전시킨 **SMPL(Skinned Multi-Person Linear model)** (Loper et al. 2015)은 이 문제를 놀랍도록 명쾌하게 풀어냅니다. 핵심 통찰은 **형상(Shape, latexmath:[\boldsymbol{\beta}])과 자세(Pose, latexmath:[\boldsymbol{\theta}])의 분리(Disentanglement)**입니다.
+
+화이트보드에 그림을 그리듯 상상해 봅시다. 먼저 양팔을 벌리고 선 기본 표준 마네킹(T-pose 템플릿 latexmath:[\bar{T}])을 준비합니다.
+
+. **체형 조절(latexmath:[\boldsymbol{\beta}])**: 수천 명의 실제 사람 3D 스캔 데이터를 주성분 분석(PCA)해 “키가 크고 마른 축”, “어깨가 넓은 축” 같은 latexmath:[10]개의 체형 슬라이더를 만듭니다. 슬라이더 값 latexmath:[\boldsymbol{\beta}]를 조절해 이 사람의 고유 체형을 빚습니다.
+
+. **관절 위치 추정(latexmath:[J(\boldsymbol{\beta})])**: 키가 크면 팔꿈치와 무릎도 더 멀리 떨어져 있겠죠? 변형된 체형 메쉬 정점들의 가중 평균으로 latexmath:[24]개 관절의 정확한 3D 중심을 계산합니다.
+
+. **자세 보정(latexmath:[B_P(\boldsymbol{\theta})]) 및 스키닝**: 팔을 굽힐 때 이두근이 살짝 부풀어 오르고 팔꿈치 안쪽 피부가 접히는 미세한 비강체 변형을 미리 보정한 뒤, 다음 절에서 배울 **선형 블렌드 스키닝(LBS)**으로 관절 회전 latexmath:[\boldsymbol{\theta}]에 따라 피부 메쉬를 움직입니다.
+
+[NOTE]
+.아키텍처 노트
+====
+**인체의 600개 근육과 200개 관절을 단 수십 개의 숫자로 압축하기**\
+실제 인체는 수백 개의 뼈와 근육이 얽힌 초고차원 시스템이지만, SMPL은 이를 **통계적 형상 공간(PCA, latexmath:[\boldsymbol{\beta} \in \mathbb{R}^{10}])**과 **운동학 관절 회전(latexmath:[\boldsymbol{\theta} \in \mathbb{R}^{24 \times 3}])**이라는 단 latexmath:[82]개의 저차원 파라미터로 압축합니다. 이 덕분에 신경망이 latexmath:[6{,}890]개 정점 좌표를 일일이 맞힐 필요 없이 단 latexmath:[82]개의 숫자만 예측해도 해부학적으로 그럴듯한 3D 인체 메쉬를 생성할 수 있습니다.
+====
+
+[[fig-ch05_lbs_candy_wrapper]]
+[NOTE]
+.핵심 구조 도식 요약
+====
+단순 선형 블렌드 스키닝(LBS)의 캔디-래퍼(candy-wrapper) 부피 붕괴 현상과 SMPL 자세 의존 블렌드셰이프(latexmath:[B_{P}(\mathbf{θ})]) 보정의 직관적 비교. 회전 행렬을 선형 가중 평균하면 직교성이 깨져 관절 부위가 사탕 포장지처럼 쪼그라들지만, SMPL은 정규 T-포즈 단계에서 보정 오프셋을 더해 이를 해결합니다.
+====
+
+==== 수학적 원리: SMPL 형상·자세 블렌드셰이프와 관절 회귀
+
+SMPL 모델은 latexmath:[N = 6{,}890]개의 정점을 가진 템플릿 메쉬 latexmath:[\bar{T} \in \mathbb{R}^{N \times 3}]와 latexmath:[K = 24]개의 관절(루트 골반 latexmath:[1]개 + 자식 관절 latexmath:[23]개)로 구성됩니다 (Loper et al. 2015).
+
+===== 1. 형상 블렌드셰이프(Shape Blendshape) latexmath:[B_S(\boldsymbol{\beta})]
+
+형상 파라미터 latexmath:[\boldsymbol{\beta} = (\beta_1, \dots, \beta_{|\boldsymbol{\beta}|})^\top \in \mathbb{R}^{|\boldsymbol{\beta}|}] (표준 latexmath:[|\boldsymbol{\beta}| = 10])가 주어지면, 데이터셋에서 학습된 정규직교 형상 주성분 기저 latexmath:[\mathcal{S} = [S_1, \dots, S_{|\boldsymbol{\beta}|}\]] (각 latexmath:[S_n \in \mathbb{R}^{N \times 3}])의 선형 결합으로 체형 변위량을 계산합니다.
+[stem]
+++++
+\begin{equation}
+B_S(\boldsymbol{\beta}; \mathcal{S}) = \sum_{n=1}^{|\boldsymbol{\beta}|} \beta_n S_n \in \mathbb{R}^{N \times 3}
+\label{eq:ch05_shape_blend}
+\end{equation}
+++++
+
+===== 2. 관절 회전 표현과 로드리게스(Rodrigues) 공식
+
+자세 파라미터 latexmath:[\boldsymbol{\theta} = [\boldsymbol{\omega}_0^\top, \boldsymbol{\omega}_1^\top, \dots, \boldsymbol{\omega}_{K-1}^\top\]^\top \in \mathbb{R}^{3K}]는 각 관절 latexmath:[k]의 부모 대비 상대 회전을 **축-각(axis-angle)** 벡터 latexmath:[\boldsymbol{\omega}_k \in \mathbb{R}^3]로 표현합니다. 회전 각도 latexmath:[\alpha_k = \|\boldsymbol{\omega}_k\|_2]와 단위 회전축 latexmath:[\hat{\boldsymbol{\omega}}_k = \boldsymbol{\omega}_k / \alpha_k]에 대해, 대응하는 latexmath:[3 \times 3] 회전 행렬 latexmath:[R(\boldsymbol{\omega}_k) \in SO(3)]는 로드리게스 공식으로 주어집니다.
+[stem]
+++++
+\begin{equation}
+R(\boldsymbol{\omega}_k) = I_3 + \sin(\alpha_k)[\hat{\boldsymbol{\omega}}_k]_\times
++ \bigl(1 - \cos(\alpha_k)\bigr)[\hat{\boldsymbol{\omega}}_k]_\times^2, \qquad
+[\mathbf{u}]_\times =
+\begin{bmatrix}
+0 & -u_z & u_y \\
+u_z & 0 & -u_x \\
+-u_y & u_x & 0
+\end{bmatrix}
+\label{eq:ch05_rodrigues}
+\end{equation}
+++++
+
+단, latexmath:[\alpha_k = 0]인 특이점에서는 극한값 latexmath:[R(\mathbf{0}) = I_3]으로 정의합니다(실제 구현에서는 수치 안정을 위해 latexmath:[\alpha_k < 10^{-6}]일 때 테일러 근사 latexmath:[I_3 + [\boldsymbol{\omega}_k\]_\times]를 사용합니다).
+
+===== 3. 자세 블렌드셰이프(Pose Blendshape) latexmath:[B_P(\boldsymbol{\theta})]와 관절 회귀 latexmath:[J(\boldsymbol{\beta})]
+
+단순 스키닝만 적용하면 관절이 굽혀질 때 부피가 쪼그라드는 현상이 생깁니다. SMPL은 휴식 자세 latexmath:[\boldsymbol{\theta}^* = \mathbf{0}] 대비 각 비-루트(non-root) 관절 latexmath:[k \in \{1, \dots, K-1\}]의 회전 행렬 원소 차이 latexmath:[R_n(\boldsymbol{\theta}) - R_n(\boldsymbol{\theta}^*)] (latexmath:[9(K-1) = 207]차원)에 학습된 보정 기저 latexmath:[\mathcal{P} = [P_1, \dots, P_{9(K-1)}\]]를 선형 결합하여 이 오차를 사전에 상쇄합니다.
+[stem]
+++++
+\begin{equation}
+B_P(\boldsymbol{\theta}; \mathcal{P}) = \sum_{n=1}^{9(K-1)} \bigl(R_n(\boldsymbol{\theta}) - R_n(\boldsymbol{\theta}^*)\bigr) P_n \in \mathbb{R}^{N \times 3}
+\label{eq:ch05_pose_blend}
+\end{equation}
+++++
+
+여기서 latexmath:[R_n(\boldsymbol{\theta})]는 latexmath:[K-1]개의 latexmath:[3 \times 3] 회전 행렬을 일렬로 펼친 벡터의 latexmath:[n]번째 원소입니다. 휴식 자세 latexmath:[\boldsymbol{\theta} = \boldsymbol{\theta}^*]에서는 latexmath:[R_n(\boldsymbol{\theta}^*) - R_n(\boldsymbol{\theta}^*) = 0]이므로 latexmath:[B_P(\boldsymbol{\theta}^*) = \mathbf{0}]이 자연스럽게 성립합니다. 이를 모두 더한 휴식 자세 보정 템플릿 latexmath:[T_P(\boldsymbol{\beta}, \boldsymbol{\theta})]와 체형별 관절 중심 latexmath:[J(\boldsymbol{\beta})]는 다음과 같습니다.
+[stem]
+++++
+\begin{align}
+T_P(\boldsymbol{\beta}, \boldsymbol{\theta}) &= \bar{T} + B_S(\boldsymbol{\beta}; \mathcal{S}) + B_P(\boldsymbol{\theta}; \mathcal{P}) \in \mathbb{R}^{N \times 3}
+\label{eq:ch05_smpl_template} \\
+J(\boldsymbol{\beta}) &= \mathcal{J}\bigl(\bar{T} + B_S(\boldsymbol{\beta}; \mathcal{S})\bigr) \in \mathbb{R}^{K \times 3}
+\label{eq:ch05_joint_reg}
+\end{align}
+++++
+
+여기서 latexmath:[\mathcal{J} \in \mathbb{R}^{K \times N}]은 체형 메쉬 정점들의 희소(sparse) 선형 결합으로 각 관절 중심 좌표를 회귀하는 행렬입니다. <<fig-ch05_smpl_lbs_articulated_pipeline>>은 템플릿 메쉬가 형상·자세 블렌드셰이프, 관절 회귀, 그리고 다음 절에서 유도할 LBS를 거쳐 최종 포즈 메쉬로 완성되는 전체 흐름을 한눈에 보여 줍니다.
+
+[[fig-ch05_smpl_lbs_articulated_pipeline]]
+[NOTE]
+.핵심 구조 도식 요약
+====
+SMPL 모델의 형상(latexmath:[\mathbf{β}])·자세(latexmath:[\mathbf{θ}]) 분리와 선형 블렌드 스키닝(LBS) 변형 파이프라인. 체형 블렌드셰이프 latexmath:[B_{S}(\mathbf{β})]가 관절 중심 latexmath:[J(\mathbf{β})]를 결정하고, 자세 블렌드셰이프 latexmath:[B_{P}(\mathbf{θ})]로 보정된 정점들이 순기구학 변환 latexmath:[G_{k}^{′}]와 스키닝 가중치 latexmath:[w_{ik}]를 통해 최종 3D 인체 메쉬로 변형됩니다.
+====
+
+[[tab-ch05_articulated_comparison]]
+
+.관절형 3D 객체 표현 방식 비교: 3D 스켈레톤 vs. 일반 메쉬 vs. SMPL
+[cols="4*", options="header"]
+|===
+| **표현 방식** | **파라미터 자유도** | **표면·부피 표현** | **단일 시점 복원 적합성**
+
+| 3D 스켈레톤 | 매우 낮음 (latexmath:[K \times 3 \approx 51 \sim 72]) | 불가 (관절점과 뼈대 선분만 존재) | 자세 추정에는 유리하나 실루엣·접촉 복원 불가
+| 일반 자유 메쉬 | 매우 높음 (latexmath:[N \times 3 \approx 20{,}000+]) | 가능 (임의 정점 이동) | 자세 변화 시 정점 분포가 붕괴되어 학습 난이도 극심
+| SMPL (Loper et al. 2015) | 낮음 (latexmath:[\boldsymbol{\beta}\!:\!10], latexmath:[\boldsymbol{\theta}\!:\!72]) | 가능 (latexmath:[6{,}890] 정점, 해부학적 표면) | 강력한 형상·자세 사전 지식으로 안정적 복원 가능
+|===
+
+==== PyTorch 구현: SMPL 형상·자세 블렌드셰이프와 관절 회귀 모듈
+
+위 식–위 수식의 핵심 연산을 미니 PyTorch 모듈로 구현해 봅시다. 실제 SMPL의 핵심 형상·자세 블렌드셰이프와 관절 회귀 텐서 흐름을 간결히 구현한 교육용 구조입니다(공식 SMPL 모델 가중치를 적용할 때는 배열 축 정렬과 5.3절의 관절 계층 변환·LBS 단계를 함께 결합합니다).
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+
+
+def rodrigues(axis_angle: torch.Tensor) -> torch.Tensor:
+    """Convert axis-angle [..., 3] to rotation matrices [..., 3, 3]."""
+    angle = torch.norm(axis_angle, dim=-1, keepdim=True)  # [..., 1]
+    axis = axis_angle / angle.clamp(min=1e-6)             # [..., 3]
+    x, y, z = axis.unbind(dim=-1)
+    zeros = torch.zeros_like(x)
+    K = torch.stack([
+        zeros, -z, y,
+        z, zeros, -x,
+        -y, x, zeros,
+    ], dim=-1).reshape(*axis_angle.shape[:-1], 3, 3)
+
+    eye = torch.eye(3, device=axis_angle.device, dtype=axis_angle.dtype)
+    sin_a = torch.sin(angle).unsqueeze(-1)                # [..., 1, 1]
+    cos_a = torch.cos(angle).unsqueeze(-1)                # [..., 1, 1]
+    return eye + sin_a * K + (1.0 - cos_a) * (K @ K)
+
+
+class MiniSMPLTemplate(nn.Module):
+    """Computes T_P(beta, theta) and joint centers J(beta)."""
+
+    def __init__(self, n_verts: int = 200, n_joints: int = 6, n_beta: int = 10):
+        super().__init__()
+        self.register_buffer("v_template", torch.randn(n_verts, 3))
+        self.register_buffer("shapedirs", torch.randn(n_verts, 3, n_beta) * 0.05)
+        n_pose_feat = 9 * (n_joints - 1)
+        self.register_buffer("posedirs", torch.randn(n_verts, 3, n_pose_feat) * 0.01)
+        # Sparse-like non-negative normalized joint regressor J: [K, N]
+        J_reg = torch.softmax(torch.randn(n_joints, n_verts), dim=-1)
+        self.register_buffer("J_regressor", J_reg)
+
+    def forward(self, beta: torch.Tensor, theta: torch.Tensor) -> tuple:
+        # beta: [B, 10], theta: [B, K, 3]
+        B, K, _ = theta.shape
+        # 1) Shape blendshape B_S(beta): [B, N, 3]
+        v_shaped = self.v_template.unsqueeze(0) + torch.einsum(
+            "vck,bk->bvc", self.shapedirs, beta
+        )
+        # 2) Joint regression J(beta): [B, K, 3]
+        joints = torch.einsum("kv,bvc->bkc", self.J_regressor, v_shaped)
+
+        # 3) Pose blendshape B_P(theta): exclude root joint (index 0)
+        rot_mats = rodrigues(theta[:, 1:, :])             # [B, K-1, 3, 3]
+        eye = torch.eye(3, device=theta.device).view(1, 1, 3, 3)
+        pose_feat = (rot_mats - eye).reshape(B, -1)       # [B, 9*(K-1)]
+        v_posed_tpl = v_shaped + torch.einsum(
+            "vcp,bp->bvc", self.posedirs, pose_feat
+        )
+        return v_posed_tpl, joints, rodrigues(theta)
+
+
+if __name__ == "__main__":
+    smpl_tpl = MiniSMPLTemplate(n_verts=200, n_joints=6, n_beta=10)
+    beta = torch.randn(2, 10)
+    theta = torch.zeros(2, 6, 3)
+    theta[:, 2, 2] = 0.5  # bend joint 2 around z-axis
+    v_tpl, joints, R_all = smpl_tpl(beta, theta)
+    print("v_tpl:", tuple(v_tpl.shape), "joints:", tuple(joints.shape),
+          "R_all:", tuple(R_all.shape))
+----
+
+=== 선형 블렌드 스키닝(LBS) 수식 유도와 단일 시점 관절형 복원
+
+[NOTE]
+.입문자 직관 먼저 잡기: LBS는 “뼈대 여러 개의 움직임을 비율대로 섞기”다
+====
+팔꿈치 바깥쪽 피부 정점 하나는 위팔뼈가 latexmath:[50\%], 아래팔뼈가 latexmath:[50\%] 잡아당깁니다. **선형 블렌드 스키닝(LBS)**은 각 뼈대가 이동한 변환 행렬 latexmath:[T_k]에 그 정점의 영향력 가중치 latexmath:[w_{ik}](합이 1)를 곱해 더하는 아주 빠른 공식입니다. 단, 손목을 latexmath:[180^\circ] 비틀면 행렬 평균이 0으로 찌그러져 사탕 포장지처럼 홀쭉해지는 **캔디-래퍼(Candy-Wrapper) 현상**이 생길 수 있습니다.
+====
+
+==== 핵심 직관: 뼈대를 따라 부드럽게 늘어나는 피부
+
+앞 절에서 우리는 휴식 자세(T-pose)의 체형·보정 메쉬 latexmath:[T_P(\boldsymbol{\beta}, \boldsymbol{\theta})]와 관절 중심 latexmath:[J(\boldsymbol{\beta})]를 구했습니다. 이제 실제로 팔을 들어 올리고 무릎을 굽혀 봅시다.
+
+인체의 뼈대는 골반(루트)에서 시작해 척추 latexmath:[\to] 어깨 latexmath:[\to] 팔꿈치 latexmath:[\to] 손목으로 이어지는 **운동학 트리(Kinematic Tree)**를 이룹니다. 어깨가 latexmath:[30^\circ] 회전하면 그 아래에 달린 팔꿈치와 손목도 통째로 따라 이동하고, 거기에 팔꿈치가 latexmath:[45^\circ] 더 구부러지면 손목은 두 회전이 차례로 누적된 위치에 놓입니다. 이렇게 부모 관절에서 자식 관절로 변환을 누적해 각 관절의 전역 위치와 방향을 계산하는 과정을 **순기구학(Forward Kinematics, FK)**이라 부릅니다.
+
+그렇다면 뼈대 위에 씌워진 피부 메쉬의 각 정점 latexmath:[\mathbf{v}_i]는 어떻게 움직여야 할까요? 만약 위팔 정점은 어깨 뼈대만 latexmath:[100\%], 아래팔 정점은 팔꿈치 뼈대만 latexmath:[100\%] 따라간다면 팔꿈치 경계면의 피부가 종이처럼 찢어지거나 겹쳐 버립니다. 대신 각 정점 latexmath:[i]마다 **스키닝 가중치(Skinning Weight)** latexmath:[w_{ik}]를 부여해, 예를 들어 팔꿈치 부근 정점은 어깨 변환을 latexmath:[0.5], 팔꿈치 변환을 latexmath:[0.5] 비율로 부드럽게 섞어 적용합니다. 이것이 바로 컴퓨터 그래픽스와 3D 비전의 핵심 공식인 **선형 블렌드 스키닝(Linear Blend Skinning, LBS)**입니다 (Loper et al. 2015).
+
+==== 수학적 원리: 순기구학, LBS, Candy-Wrapper 현상과 단일 시점 회귀
+
+===== 1. 운동학 트리의 순기구학(Forward Kinematics)
+
+루트 관절부터 관절 latexmath:[k]까지의 조상(ancestor) 경로를 순서대로 나열한 집합을 latexmath:[A(k)]라 합시다. 각 관절 latexmath:[j]의 부모 관절 대비 휴식 자세 오프셋을 latexmath:[\Delta \mathbf{j}_j = \mathbf{j}_j - \mathbf{j}_{\text{parent}(j)}] (루트 관절은 latexmath:[\Delta \mathbf{j}_0 = \mathbf{j}_0])로 정의하면, 관절 latexmath:[k]의 latexmath:[4 \times 4] 동차 전역 강체 변환 행렬 latexmath:[G_k(\boldsymbol{\theta}, J) \in SE(3)]는 조상 경로를 따라 로컬 변환을 차례로 곱해 얻습니다.
+[stem]
+++++
+\begin{equation}
+G_k(\boldsymbol{\theta}, J)
+= \prod_{j \in A(k)}
+\begin{bmatrix}
+R(\boldsymbol{\omega}_j) & \Delta \mathbf{j}_j \\
+\mathbf{0}^\top & 1
+\end{bmatrix}
+\in SE(3)
+\label{eq:ch05_fk}
+\end{equation}
+++++
+
+여기서 주의할 중요한 기하학적 포인트가 있습니다. 정점 latexmath:[\mathbf{v}_i]는 현재 __월드(휴식 자세) 좌표계__에 놓여 있습니다. 따라서 latexmath:[G_k(\boldsymbol{\theta}, J)]를 곧바로 곱하면 이미 latexmath:[\mathbf{j}_k]만큼 이동해 있는 정점이 또 한 번 이동해 버립니다. 이를 방지하기 위해 먼저 휴식 자세(latexmath:[\boldsymbol{\theta}^* = \mathbf{0}])에서의 관절 위치 변환 latexmath:[G_k(\boldsymbol{\theta}^*, J) = \begin{bmatrix} I_3 & \mathbf{j}_k \\ \mathbf{0}^\top & 1 \end{bmatrix}]의 **역변환**을 오른쪽에 곱해, 정점을 관절 latexmath:[k]의 로컬 좌표계로 옮긴 뒤 포즈 변환을 적용하는 **상대 강체 변환** latexmath:[G'_k(\boldsymbol{\theta}, J)]를 정의합니다.
+[stem]
+++++
+\begin{equation}
+G'_k(\boldsymbol{\theta}, J)
+= G_k(\boldsymbol{\theta}, J)\, G_k(\boldsymbol{\theta}^*, J)^{-1}
+= G_k(\boldsymbol{\theta}, J)
+\begin{bmatrix}
+I_3 & -\mathbf{j}_k \\
+\mathbf{0}^\top & 1
+\end{bmatrix}
+\label{eq:ch05_rel_transform}
+\end{equation}
+++++
+
+**경계 조건 검증:** 모든 관절 회전이 latexmath:[0]인 휴식 자세(latexmath:[\boldsymbol{\theta} = \boldsymbol{\theta}^* = \mathbf{0}])에서는 latexmath:[G_k(\mathbf{0}, J) = G_k(\boldsymbol{\theta}^*, J)]이므로 latexmath:[G'_k = I_4]가 되어 모든 정점이 정확히 제자리에 머무릅니다.
+
+===== 2. 선형 블렌드 스키닝(LBS)과 수치 예시
+
+휴식 자세 보정 템플릿의 latexmath:[i]번째 정점을 동차 좌표 latexmath:[\tilde{\mathbf{v}}_i = [\mathbf{v}_i^\top, 1\]^\top \in \mathbb{R}^4]로 쓰면, LBS로 변형된 최종 정점 latexmath:[\tilde{\mathbf{v}}'_i]는 각 관절의 상대 강체 변환 latexmath:[G'_k]를 스키닝 가중치 latexmath:[w_{ik}]로 선형 결합하여 계산합니다.
+[stem]
+++++
+\begin{equation}
+\tilde{\mathbf{v}}'_i = \left(\sum_{k=1}^{K} w_{ik}\, G'_k(\boldsymbol{\theta}, J)\right) \tilde{\mathbf{v}}_i,
+\qquad w_{ik} \ge 0,\quad \sum_{k=1}^{K} w_{ik} = 1
+\label{eq:ch05_lbs}
+\end{equation}
+++++
+
+**작은 수치 예시:** 어깨가 원점 latexmath:[\mathbf{j}_0 = (0,0,0)^\top], 팔꿈치가 latexmath:[\mathbf{j}_1 = (1,0,0)^\top]에 있는 2-관절 팔을 생각해 봅시다. 어깨는 고정(latexmath:[R_0 = I_3])하고 팔꿈치만 latexmath:[z]축으로 latexmath:[90^\circ] 구부리면(latexmath:[R_1 = R_z(90^\circ)]),
+[stem]
+++++
+G_1 = \begin{bmatrix} R_z(90^\circ) & (1,0,0)^\top \\ \mathbf{0}^\top & 1 \end{bmatrix}, \quad
+G'_1 = G_1 \begin{bmatrix} I_3 & (-1,0,0)^\top \\ \mathbf{0}^\top & 1 \end{bmatrix}
+= \begin{bmatrix} 0 & -1 & 0 & 1 \\ 1 & 0 & 0 & -1 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \end{bmatrix}.
+++++
+
+손목 정점 latexmath:[\mathbf{v}_{\mathrm{wrist}} = (2, 0, 0)^\top]의 가중치가 latexmath:[w_0 = 0, w_1 = 1]이라면, latexmath:[G'_1 [2, 0, 0, 1\]^\top = [1, 1, 0, 1\]^\top]이 되어 팔꿈치 latexmath:[(1,0,0)^\top]를 축으로 정확히 위쪽 latexmath:[(1,1,0)^\top]으로 latexmath:[90^\circ] 접힌 것을 확인할 수 있습니다!
+
+===== 3. Candy-Wrapper Artifact의 수학적 원인
+
+LBS는 행렬 곱과 가중합만으로 이루어져 GPU에서 극도로 빠르고 미분이 매끄럽습니다. 그러나 회전 행렬의 집합 latexmath:[SO(3)]은 **선형 공간이 아니므로**, 두 회전 행렬을 선형 평균 내면 더 이상 회전 행렬이 되지 않습니다. 예를 들어 위팔은 고정(latexmath:[R_1 = I_3])하고 아래팔을 팔 축(latexmath:[z]축) 기준으로 latexmath:[180^\circ] 비틀면(latexmath:[R_2 = \operatorname{diag}(-1, -1, 1)]), 두 뼈대의 가중치가 절반씩(latexmath:[w_1 = w_2 = 0.5]) 걸린 팔꿈치 정점에 적용되는 회전 블록은 다음과 같이 붕괴합니다.
+[stem]
+++++
+\begin{equation}
+\frac{1}{2} R_1 + \frac{1}{2} R_2
+= \frac{1}{2}\begin{bmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{bmatrix}
++ \frac{1}{2}\begin{bmatrix} -1 & 0 & 0 \\ 0 & -1 & 0 \\ 0 & 0 & 1 \end{bmatrix}
+= \begin{bmatrix} 0 & 0 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 1 \end{bmatrix}
+\notin SO(3)
+\label{eq:ch05_candy_wrapper}
+\end{equation}
+++++
+
+행렬식이 latexmath:[0]이 되면서 원통 단면의 반지름(latexmath:[x, y] 성분)이 완전히 latexmath:[0]으로 쪼그라듭니다. 이것이 마치 사탕 포장지 양끝을 비튼 것처럼 보이는 **Candy-Wrapper Artifact**입니다.
+
+[NOTE]
+.아키텍처 노트
+====
+**선형 블렌드 스키닝(LBS) vs. 이중 쿼터니언 스키닝(DQS)**\
+**이중 쿼터니언 스키닝(Dual Quaternion Skinning, DQS)**은 latexmath:[4 \times 4] 강체 변환 행렬을 단위 이중 쿼터니언 latexmath:[\hat{\mathbf{q}}_k]로 표현한 뒤 가중 평균 후 정규화(latexmath:[\hat{\mathbf{q}} = \sum w_{ik}\hat{\mathbf{q}}_k / \|\sum w_{ik}\hat{\mathbf{q}}_k\|])함으로써 항상 순수한 강체 변환(부피 보존)을 유지하여 Candy-Wrapper 현상을 근본적으로 제거합니다. 다만 DQS는 비틀림 시 관절이 오히려 풍선처럼 부풀어 오르는(bulging) 경향이 있고 미분 구현이 다소 복잡합니다. 반면 SMPL은 계산이 단순하고 미분 안정성이 뛰어난 LBS를 채택하되, **데이터로 학습된 자세 블렌드셰이프 latexmath:[B_P(\boldsymbol{\theta})]**로 LBS의 부피 축소를 정교하게 보정하는 실용적 균형을 선택했습니다.
+====
+
+===== 4. 단일 시점 관절형 3D 복원 파이프라인(HMR 패러다임)
+
+이제 단일 RGB 사진 latexmath:[I] 한 장에서 3D 인체를 복원하는 엔드투엔드 학습 파이프라인(예: HMR 계열)을 살펴봅시다. CNN 또는 ViT 인코더가 이미지 latexmath:[I]로부터 형상 latexmath:[\hat{\boldsymbol{\beta}}], 자세 latexmath:[\hat{\boldsymbol{\theta}}] (신경망 회귀의 연속성을 위해 종종 6D 회전 표현 (Zhou et al. 2019)으로 출력 후 latexmath:[SO(3)] 변환), 그리고 약원근 카메라 파라미터 latexmath:[\hat{\boldsymbol{\pi}}_{\mathrm{cam}} = (s, t_x, t_y)]를 예측합니다.
+
+SMPL 전체 과정(위 식–위 수식)이 완전히 미분 가능하므로, 생성된 3D 메쉬에서 추출한 포즈된 3D 관절 latexmath:[\hat{\mathbf{j}}_k \in \mathbb{R}^3]을 카메라 latexmath:[\hat{\boldsymbol{\pi}}_{\mathrm{cam}}]으로 2D 이미지에 재투영하여 2D 관절 정답 latexmath:[\mathbf{x}_k^{\mathrm{2D}}]와 비교할 수 있습니다.
+[stem]
+++++
+\begin{equation}
+\mathcal{L}_{\mathrm{HMR}}
+= \lambda_{2\text{D}} \sum_{k=1}^{K} v_k
+  \left\| \Pi_{\hat{\boldsymbol{\pi}}_{\mathrm{cam}}}(\hat{\mathbf{j}}_k) - \mathbf{x}_k^{\mathrm{2D}} \right\|_1
++ \lambda_{3\text{D}} \mathcal{L}_{3\text{D}}(\hat{\boldsymbol{\beta}}, \hat{\boldsymbol{\theta}}, \hat{J}_{3\text{D}})
++ \lambda_{\mathrm{prior}} \mathcal{L}_{\mathrm{prior}}(\hat{\boldsymbol{\beta}}, \hat{\boldsymbol{\theta}})
+\label{eq:ch05_hmr_loss}
+\end{equation}
+++++
+
+여기서 latexmath:[v_k \in \{0, 1\}]는 latexmath:[k]번째 2D 관절의 가시성(visibility) 마스크이며, latexmath:[\mathcal{L}_{3\text{D}}]는 3D 정답이 있는 실내 모션 캡처 데이터에만 선택적으로 적용됩니다. 야외(in-the-wild) 사진처럼 2D 관절 라벨만 있을 때는 **깊이 모호성** 때문에 팔꿈치가 뒤로 꺾여도 2D 투영이 일치할 수 있으므로, 3D 인체 포즈 데이터셋 분포에서 벗어나지 않도록 제약하는 **사전 분포 손실 latexmath:[\mathcal{L}_{\mathrm{prior}}]** (적대적 판별자 또는 정규화 흐름/GMM 사전 분포)가 결정적인 역할을 합니다.
+
+==== PyTorch 구현: 2-관절 원통 팔 메쉬의 순기구학(FK)과 LBS 구현
+
+어깨(latexmath:[k=0])–팔꿈치(latexmath:[k=1])–손목으로 이어지는 2-관절 원통형 팔 메쉬를 직접 만들고, 순기구학(위 식–위 수식)과 선형 블렌드 스키닝(위 식)을 PyTorch로 구현해 봅시다. 코드 마지막에서는 팔꿈치를 latexmath:[90^\circ] 구부렸을 때의 정상 변형과, 축 방향으로 latexmath:[180^\circ] 비틀었을 때 Candy-Wrapper 현상으로 반지름이 latexmath:[0]으로 붕괴하는 현상을 수치로 직접 확인합니다.
+
+[source,python]
+----
+import math
+import torch
+
+
+def axis_angle_to_mat(aa: torch.Tensor) -> torch.Tensor:
+    """Rodrigues formula: aa [..., 3] -> R [..., 3, 3]."""
+    theta = torch.norm(aa, dim=-1, keepdim=True)
+    axis = aa / theta.clamp(min=1e-6)
+    x, y, z = axis.unbind(dim=-1)
+    o = torch.zeros_like(x)
+    K = torch.stack([o, -z, y, z, o, -x, -y, x, o], dim=-1)
+    K = K.reshape(*aa.shape[:-1], 3, 3)
+    eye = torch.eye(3, device=aa.device, dtype=aa.dtype)
+    return (
+        eye
+        + torch.sin(theta).unsqueeze(-1) * K
+        + (1.0 - torch.cos(theta).unsqueeze(-1)) * (K @ K)
+    )
+
+
+def make_arm_cylinder(n_rings: int = 21, n_seg: int = 16, r: float = 0.15):
+    """Create a 2-joint arm along +x in [0, 2] with smooth LBS weights."""
+    xs = torch.linspace(0.0, 2.0, n_rings)
+    angles = torch.linspace(0.0, 2.0 * math.pi, n_seg + 1)[:-1]
+    verts, weights = [], []
+    for x in xs:
+        # Smooth transition across elbow at x=1.0
+        w_elbow = torch.sigmoid(8.0 * (x - 1.0)).item()
+        w_shoulder = 1.0 - w_elbow
+        for a in angles:
+            verts.append([x.item(), r * math.cos(a), r * math.sin(a)])
+            weights.append([w_shoulder, w_elbow])
+    V = torch.tensor(verts, dtype=torch.float32)      # [N, 3]
+    W = torch.tensor(weights, dtype=torch.float32)    # [N, 2]
+    J = torch.tensor([[0.0, 0.0, 0.0],                # shoulder (root)
+                      [1.0, 0.0, 0.0]], dtype=torch.float32)  # elbow
+    return V, W, J
+
+
+def forward_kinematics_lbs(
+    V: torch.Tensor, W: torch.Tensor, J: torch.Tensor, theta: torch.Tensor
+) -> torch.Tensor:
+    """Compute FK and LBS for a 2-joint chain: V[N,3], W[N,2], theta[B,2,3]."""
+    B = theta.shape[0]
+    N = V.shape[0]
+    R = axis_angle_to_mat(theta)                      # [B, 2, 3, 3]
+
+    # Build local 4x4 homogeneous transforms for joint 0 and joint 1
+    def make_se3(rot: torch.Tensor, trans: torch.Tensor) -> torch.Tensor:
+        T = torch.eye(4, device=rot.device).repeat(B, 1, 1)
+        T[:, :3, :3] = rot
+        T[:, :3, 3] = trans
+        return T
+
+    t0 = J[0].unsqueeze(0).expand(B, -1)              # [B, 3]
+    t1 = (J[1] - J[0]).unsqueeze(0).expand(B, -1)     # [B, 3]
+    G0 = make_se3(R[:, 0], t0)                        # [B, 4, 4]
+    G1 = G0 @ make_se3(R[:, 1], t1)                   # [B, 4, 4]
+
+    # Multiply inverse rest pose transforms G_k(0)^{-1}
+    eye3 = torch.eye(3, device=V.device).expand(B, -1, -1)
+    G0_rel = G0 @ make_se3(eye3, -J[0].expand(B, -1))
+    G1_rel = G1 @ make_se3(eye3, -J[1].expand(B, -1))
+    G_rel = torch.stack([G0_rel, G1_rel], dim=1)      # [B, 2, 4, 4]
+
+    # Linear Blend Skinning: T_i = sum_k w_{ik} G'_k
+    T_blend = torch.einsum("nk,bkij->bnij", W, G_rel)  # [B, N, 4, 4]
+    ones = torch.ones(B, N, 1, device=V.device)
+    V_hom = torch.cat([V.unsqueeze(0).expand(B, -1, -1), ones], dim=-1)
+    V_posed = torch.einsum("bnij,bnj->bni", T_blend, V_hom)[..., :3]
+    return V_posed                                    # [B, N, 3]
+
+
+if __name__ == "__main__":
+    V, W, J = make_arm_cylinder()
+    # Batch 0: bend elbow 90 deg around +z; Batch 1: twist 180 deg around +x
+    theta = torch.zeros(2, 2, 3)
+    theta[0, 1, 2] = math.pi / 2.0
+    theta[1, 1, 0] = math.pi
+
+    V_out = forward_kinematics_lbs(V, W, J, theta)    # [2, N, 3]
+    # Check wrist tip center (last ring) for 90-deg bend
+    wrist_bend = V_out[0, -16:].mean(dim=0)
+    # Check elbow cross-section radius (middle ring, x=1.0) for 180-deg twist
+    mid_ring = V_out[1, 10 * 16 : 11 * 16]
+    elbow_rad = torch.norm(mid_ring[:, 1:], dim=-1).mean().item()
+    print("90-deg bend wrist center:", [round(v, 3) for v in wrist_bend.tolist()])
+    print("180-deg twist elbow radius (orig 0.150):", round(elbow_rad, 4))
+----
+
+실행해 보면 latexmath:[90^\circ] 굽힘에서는 손목 중심이 정확히 latexmath:[(1.0, 1.0, 0.0)] 근처로 이동하고, latexmath:[180^\circ] 비틀림에서는 원래 latexmath:[0.150]이던 팔꿈치 단면 반지름이 latexmath:[0.0000]으로 완전히 쪼그라드는 Candy-Wrapper 현상을 눈으로 확인할 수 있습니다.
+
+=== 실전 실패 패턴과 디버깅 체크리스트
+
+암시적 복원 모델과 관절형 스키닝 코드를 실제 프로젝트에 적용할 때 입문자와 실무자 모두가 가장 자주 부딪히는 4가지 함정을 정리해 봅시다.
+
+[WARNING]
+.주의할 함정과 디버깅
+====
+**실전에서 가장 빈번한 4가지 버그와 점검법**
+
+. **PIFu `grid_sample` 좌표계 및 부호 불일치:** PyTorch의 `F.grid_sample`은 가로·세로 정규화 좌표를 latexmath:[ [-1, 1\] \times [-1, 1\]] 범위의 latexmath:[(x, y) = (u, v)] 순서로 받습니다. 이미지 축을 latexmath:[(v, u)]로 뒤집어 넣거나 OpenGL/OpenCV 카메라 좌표계의 latexmath:[y]축 부호를 혼동하면 특징 맵이 엉뚱한 픽셀에서 샘플링되어 형상이 무너집니다. 반드시 투영된 latexmath:[(u, v)] 점을 원본 RGB 이미지 위에 그려 시각화해 확인합시다.
+
+. **암시적 함수 샘플링 편향과 Marching Cubes 부호 오류:** Occupancy/DeepSDF 학습 시 공간 전체를 균일하게만 샘플링하면 표면 근처 점이 너무 적어 뭉툭한 공 모양만 학습됩니다. 표면에서 가우시안 노이즈를 더한 근접 샘플과 균일 샘플을 최소 latexmath:[1:1] 이상 섞고, DeepSDF의 경우 내부가 음수(latexmath:[s < 0])인지 양수인지 부호 규약과 Marching Cubes 임계값(latexmath:[\tau = 0] 또는 latexmath:[0.5])을 일치시켜야 합니다.
+
+. **LBS에서 휴식 자세 역변환 latexmath:[G_k(\boldsymbol{\theta}^*, J)^{-1}] 누락:** 위 식의 역변환을 빠뜨리고 latexmath:[G_k]를 정점에 바로 곱하면, 팔다리 정점이 관절 길이만큼 두 배로 멀리 날아가는 “이중 평행이동(double-translation)” 버그가 발생합니다. 디버깅 첫 단계로 반드시 latexmath:[\boldsymbol{\theta} = \mathbf{0}]을 넣었을 때 출력 메쉬가 입력 템플릿과 오차 latexmath:[0]으로 일치하는지 단위 테스트를 작성합시다.
+
+. **단일 시점 관절형 복원의 깊이 모호성과 비현실적 관절 꺾임:** 2D 관절 재투영 손실만 너무 크게 주면 정면 사진에서는 완벽해 보여도 옆에서 보면 팔꿈치가 뒤로 꺾이거나 다리가 겹치는 해부학적 오류가 생깁니다. 반드시 latexmath:[\boldsymbol{\beta}]의 latexmath:[L_2] 정규화와 3D 포즈 사전 분포(latexmath:[\mathcal{L}_{\mathrm{prior}}])를 함께 사용하고, 검증 시 정면뿐 아니라 latexmath:[90^\circ] 측면 렌더링을 함께 확인합시다.
+====
+
+=== 핵심 요약 및 연습문제
+
+==== 핵심 요약
+
+* **암시적 신경 표현과 간접 감독:** DeepSDF, Occupancy Networks, PIFu는 3D 공간을 연속 함수로 질의함으로써 복셀의 해상도 한계와 메쉬의 위상 제약을 돌파합니다. 나아가 미분 가능 렌더링을 결합하면 3D 정답 없이도 다중 시점 실루엣·광도 일관성만으로 3D 구조를 학습할 수 있습니다.
+
+* **관절형 파라메트릭 모델(SMPL)과 LBS:** 인체·동물·손처럼 관절이 있는 비강체 객체는 일반 메쉬 회귀 대신 SMPL처럼 고유 체형(latexmath:[\boldsymbol{\beta}])과 관절 자세(latexmath:[\boldsymbol{\theta}])를 분리하고, 순기구학과 선형 블렌드 스키닝(LBS)을 적용할 때 훨씬 적은 파라미터로 해부학적으로 사실적인 3D를 복원할 수 있습니다.
+
+==== 연습문제
+
+. **(암시적 표현 비교)** 전역 잠재 벡터 latexmath:[\mathbf{z}] 하나만 조건으로 주는 Occupancy Network와, 3D 점 latexmath:[\mathbf{x}]를 이미지 평면에 투영해 픽셀 정렬 특징 latexmath:[\Phi(\pi(\mathbf{x}))]를 추출하는 PIFu의 구조적 차이를 비교하고, 왜 PIFu가 옷 주름 같은 고주파 디테일에 강한지 설명해 봅시다. __(힌트: 인코더 병목 차원에서의 공간 대응 정보 손실 여부와 위 식에서 깊이 latexmath:[z(\mathbf{x})]가 수행하는 역할을 함께 짚어 보세요.)__
+
+. **(LBS 수학 — Candy-Wrapper Artifact)** 선형 블렌드 스키닝(LBS)에서 팔꿈치를 latexmath:[180^\circ] 가까이 비틀었을 때 관절 부위가 사탕 포장지처럼 쪼그라드는 Candy-Wrapper Artifact가 발생하는 이유를, 두 회전 행렬의 선형 평균 latexmath:[\frac{1}{2}(R_1 + R_2)]이 직교 행렬 집합 latexmath:[SO(3)]의 원소가 아니라는 점에서 수학적으로 보여 봅시다. __(힌트: 위 식처럼 latexmath:[R_1 = I_3], latexmath:[R_2 = R_z(\pi)]를 대입해 행렬식 latexmath:[\det\bigl(\frac{1}{2}(R_1 + R_2)\bigr)]과 특이값의 변화를 계산해 보세요.)__
+
+. **(간접 감독의 기하학적 한계)** 3D 정답 없이 위 식의 2D 실루엣 손실만으로 단일 시점 3D 복원을 학습할 때, 머그컵 내부나 그릇 안쪽 같은 **오목한(concave) 부분**을 복원하기 어려운 기하학적 이유를 Visual Hull(시각적 껍질) 관점에서 설명해 봅시다. __(힌트: 모든 카메라 시점의 실루엣 원뿔(visual cone)이 교차하여 만드는 최대 볼륨이 머그컵 내부의 오목한 빈 공간을 파낼 수 있는지 생각해 보세요.)__
+=== 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
+
+[IMPORTANT]
+.인출 점검 (Retrieval Check — 책을 덮고 백지에 답해 보기)
+====
+. DeepSDF의 오토디코더(Auto-Decoder)가 인코더 없이 테스트 시점에 새로운 형상의 잠재 코드 latexmath:[\mathbf{z}]를 추정하는 최적화 과정을 수식으로 적어 보십시오.
+. PIFu가 전역 잠재 벡터 방식보다 옷 주름 같은 고주파 디테일을 잘 살리는 이유(Pixel-Aligned Feature)를 설명하십시오.
+. 선형 블렌드 스키닝(LBS)의 변환 수식을 쓰고, 큰 관절 비틀림에서 사탕 포장지(Candy-Wrapper) 아티팩트가 생기는 기하학적 원인을 설명하십시오.
+====
+
+[TIP]
+.10분 집중 드릴 & 직접성 연결 (Drill & Directness)
+====
+* **병목 드릴:** 간단한 2-링크 관절 막대기에서 스키닝 가중치 latexmath:[w_1 + w_2 = 1]을 적용한 LBS 정점 변환을 PyTorch로 구현하고, 관절 각도를 latexmath:[90^\circ] 돌릴 때 중간 정점의 부피가 어떻게 수축하는지 확인하십시오.
+* **실습 연결:** 2부의 모든 단일 시점 3D 이론을 마무리했으므로, 바로 <<lab-02-single-view-to-3d, 실습 2 (Assignment 2): Single-View to 3D>>를 완주하며 3가지 표현(복셀·포인트·메쉬)의 F1@0.05 성능을 직접 비교하십시오!
+====

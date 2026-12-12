@@ -1,0 +1,137 @@
+ifndef::imagesdir[:imagesdir: images]
+ifndef::stem[:stem: latexmath]
+ifndef::xrefstyle[:xrefstyle: short]
+
+[[lab-05-point-cloud-learning]]
+== [실습 5] PointNet 기반 3D 포인트 클라우드 분류·분할과 강건성 실험 (Assignment 5)
+
+[IMPORTANT]
+.울트라 러닝 실습 목표 (CMU 16-825 Assignment 5 대응)
+====
+이 실습 장은 <<ch-11-point-cloud-deep-learning, 11장(포인트 클라우드 딥러닝)>>의 핵심 이론인 **순열 불변성(Permutation Invariance)**과 **국소·전역 특징 결합**을 직접 구현하고, 3D 회전·점 밀도 감소·노이즈에 대한 신경망의 한계를 실험으로 체감합니다.
+
+* **PointNet 3D 객체 분류기(Task 1):** 공유 MLP(`Conv1d` with `kernel_size=1`) + 대칭 `max` 풀링으로 의자·꽃병·램프 3개 클래스를 분류합니다.
+* **PointNet 부품 분할기(Task 2):** 각 점의 국소 특징 `[B, 64, N]`과 전역 특징 `[B, 1024, 1]`을 결합해 의자 부품(등받이·좌판·다리·팔걸이 등)을 점 단위로 분할합니다.
+* **강건성 분석(Task 3 — 울트라 러닝 실험 핵심):** 학습된 분류기와 분할기에 (1) 임의의 3D 회전, (2) 입력 점 개수 축소(`10000 → 1000 → 100 → 50`), (3) 가우시안 좌표 노이즈를 주입했을 때 정확도가 어떻게 변하는지 정량 분석합니다.
+* **아키텍처 확장(Task 4):** PointNet의 국소 기하 한계를 보완하는 **DGCNN EdgeConv** 또는 **T-Net 공간 정렬 모듈**을 직접 붙여 성능을 비교합니다.
+====
+
+=== 과제 5-1 & 5-2: PointNet 분류기 및 부품 분할기 구현
+
+PointNet의 수학적 본질은 어떤 입력 순열 latexmath:[\pi]에 대해서도 출력이 바뀌지 않는 대칭 함수 구조입니다.
+
+[stem]
+++++
+f(\{\mathbf{x}_1, \dots, \mathbf{x}_N\}) = \gamma\!\left(\max_{i=1,\dots,N} h(\mathbf{x}_i)\right)
+++++
+
+부품 분할(Part Segmentation)에서는 전역 요약 벡터 latexmath:[\mathbf{g} = \max_i h(\mathbf{x}_i) \in \mathbb{R}^{1024}]를 모든 점 latexmath:[i]의 중간 국소 특징 latexmath:[\mathbf{f}_i \in \mathbb{R}^{64}] 옆에 이어 붙여(`[B, 1088, N]`), "내가 속한 물체가 의자라는 전역 맥락"과 "내가 의자 위쪽 끝 점이라는 국소 좌표 정보"를 동시에 활용해 점별 라벨을 예측합니다.
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+
+class PointNetCls(nn.Module):
+    """CMU 16-825 Assignment 5: 순열 불변 PointNet 3D 분류기."""
+    def __init__(self, num_classes: int = 3):
+        super().__init__()
+        self.mlp1 = nn.Sequential(
+            nn.Conv1d(3, 64, 1), nn.BatchNorm1d(64), nn.ReLU(inplace=True),
+            nn.Conv1d(64, 64, 1), nn.BatchNorm1d(64), nn.ReLU(inplace=True),
+        )
+        self.mlp2 = nn.Sequential(
+            nn.Conv1d(64, 128, 1), nn.BatchNorm1d(128), nn.ReLU(inplace=True),
+            nn.Conv1d(128, 1024, 1), nn.BatchNorm1d(1024), nn.ReLU(inplace=True),
+        )
+        self.head = nn.Sequential(
+            nn.Linear(1024, 512), nn.BatchNorm1d(512), nn.ReLU(inplace=True), nn.Dropout(0.3),
+            nn.Linear(512, 256), nn.BatchNorm1d(256), nn.ReLU(inplace=True), nn.Dropout(0.3),
+            nn.Linear(256, num_classes),
+        )
+
+    def forward(self, points: torch.Tensor) -> torch.Tensor:
+        """points: [B, N, 3] -> logits: [B, num_classes]."""
+        x = points.transpose(1, 2)            # [B, 3, N]
+        x = self.mlp2(self.mlp1(x))           # [B, 1024, N]
+        global_feat = x.max(dim=-1).values    # [B, 1024] (대칭 연산!)
+        return self.head(global_feat)         # [B, num_classes]
+
+class PointNetSeg(nn.Module):
+    """CMU 16-825 Assignment 5: 국소+전역 특징 결합 PointNet 부품 분할기."""
+    def __init__(self, num_seg_classes: int = 6):
+        super().__init__()
+        self.local_mlp = nn.Sequential(
+            nn.Conv1d(3, 64, 1), nn.BatchNorm1d(64), nn.ReLU(inplace=True),
+            nn.Conv1d(64, 64, 1), nn.BatchNorm1d(64), nn.ReLU(inplace=True),
+        )
+        self.global_mlp = nn.Sequential(
+            nn.Conv1d(64, 128, 1), nn.BatchNorm1d(128), nn.ReLU(inplace=True),
+            nn.Conv1d(128, 1024, 1), nn.BatchNorm1d(1024), nn.ReLU(inplace=True),
+        )
+        self.seg_head = nn.Sequential(
+            nn.Conv1d(64 + 1024, 512, 1), nn.BatchNorm1d(512), nn.ReLU(inplace=True),
+            nn.Conv1d(512, 256, 1), nn.BatchNorm1d(256), nn.ReLU(inplace=True),
+            nn.Conv1d(256, 128, 1), nn.BatchNorm1d(128), nn.ReLU(inplace=True),
+            nn.Conv1d(128, num_seg_classes, 1),
+        )
+
+    def forward(self, points: torch.Tensor) -> torch.Tensor:
+        """points: [B, N, 3] -> logits: [B, N, num_seg_classes]."""
+        B, N, _ = points.shape
+        x = points.transpose(1, 2)                              # [B, 3, N]
+        local_feat = self.local_mlp(x)                          # [B, 64, N]
+        global_feat = self.global_mlp(local_feat).max(dim=-1, keepdim=True).values  # [B, 1024, 1]
+        global_exp = global_feat.expand(-1, -1, N)              # [B, 1024, N]
+        fused = torch.cat([local_feat, global_exp], dim=1)      # [B, 1088, N]
+        logits = self.seg_head(fused).transpose(1, 2)           # [B, N, num_seg_classes]
+        return logits
+----
+
+=== 과제 5-3: 강건성(Robustness) 실험 설계와 해석
+
+단순히 테스트 정확도 97%를 얻는 것보다, **언제 모델이 무너지고 언제 놀랍도록 버티는가**를 직접 측정하는 것이 울트라 러닝의 핵심입니다.
+
+[cols="1,2,3", options="header"]
+|===
+| 강건성 축 | 실험 방법 | 이론적 예측과 해석
+
+| 1) 입력 점 개수 축소
+| `N = 10000 → 1000 → 500 → 100 → 50`으로 무작위 서브샘플링
+| PointNet은 최대 1,024개의 **크리티컬 포인트(Critical Points)**만으로 전역 특징을 결정하므로, `N=100`까지 줄여도 놀라울 만큼 정확도가 유지됩니다.
+
+| 2) 3D 회전(`SO(3)`) 주입
+| 테스트 점군을 Z축 또는 X축으로 `15°, 30°, 60°, 90°, 180°` 회전
+| 회전 증강(Rotation Augmentation)이나 T-Net 없이 정렬된 데이터로만 학습한 PointNet은 `45°` 이상 회전 시 정확도가 급락합니다(좌표축 자체에 과적합).
+
+| 3) 좌표 노이즈 주입
+| latexmath:[\mathbf{x}' = \mathbf{x} + \mathcal{N}(0, \sigma^2 I)], latexmath:[\sigma \in \{0.01, 0.05, 0.1\}]
+| `max` 풀링은 바깥쪽 아웃라이어 점에 민감해, 큰 노이즈에서 크리티컬 포인트가 오염되면 분류·분할이 흔들립니다.
+|===
+
+=== 울트라 러닝 드릴·즉각 피드백·실패 진단
+
+[TIP]
+.10분 집중 병목 드릴 (Drill) & 자동 검증
+====
+`examples/assignments/verify_all_drills.py --lab 5`를 실행해 다음 핵심 불변량을 검증하십시오.
+
+. **엄밀한 순열 불변성(Classification):** `eval()` 모드에서 입력 점군 `x [2, 256, 3]`의 점 순서를 무작위로 섞은 `x[:, perm]`을 `PointNetCls`에 넣었을 때 출력 로짓 차이 `max(|out1 - out2|)`가 `1e-5` 미만인지 확인합니다.
+. **엄밀한 순열 등변성(Segmentation):** `PointNetSeg(x[:, perm])`의 출력이 `PointNetSeg(x)[:, perm]`과 정확히 일치하는지 확인합니다.
+. **크리티컬 포인트 추출 드릴:** `x.max(dim=-1).indices`로 `global_feat`에 기여한 고유 점 인덱스의 개수를 세어 보고, 전체 `N`개 점 중 실제로 몇 %의 점만 출력에 영향을 미치는지 확인합니다.
+====
+
+[WARNING]
+.실패 사례 즉각 진단표
+====
+* **테스트 정확도가 학습 정확도보다 현저히 낮거나 진동함:** `model.eval()`을 호출하지 않고 테스트를 돌려 `BatchNorm1d`와 `Dropout`이 학습 모드로 남아 있는 경우가 가장 흔합니다.
+* **순열 불변성 테스트가 실패함:** `Conv1d`에서 `kernel_size=3`을 잘못 썼거나(점 순서에 의존하게 됨!), `BatchNorm`이 아닌 점 축 차원을 섞는 `Linear(N, ...)`을 실수로 사용했습니다. 반드시 `kernel_size=1`만 사용하십시오!
+* **분할 손실 `CrossEntropyLoss`에서 shape 오류 발생:** PyTorch의 `F.cross_entropy(logits, labels)`는 클래스 차원이 두 번째 축(`[B, C, N]`)이어야 합니다. `logits.transpose(1, 2)` 또는 `logits.reshape(-1, C)`와 `labels.reshape(-1)`로 맞춥니다.
+====
+
+[NOTE]
+.확장 실험 과제 (Experimentation)
+====
+* **실험 A (회전 데이터 증강 vs. 미적용):** 학습 시 무작위 Y축 회전을 적용한 모델과 적용하지 않은 모델의 회전 각도별(`0°~180°`) 정확도 곡선을 한 그래프에 겹쳐 그려 보십시오.
+* **실험 B (DGCNN EdgeConv 교체):** 11장에서 구현한 `k-NN EdgeConv` 블록으로 `PointNetSeg`의 `local_mlp`를 교체한 뒤, 의자 팔걸이·다리 경계면의 분할 mIoU가 얼마나 개선되는지 비교해 보십시오.
+====

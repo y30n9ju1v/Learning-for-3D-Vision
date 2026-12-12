@@ -1,0 +1,674 @@
+ifndef::imagesdir[:imagesdir: images]
+ifndef::stem[:stem: latexmath]
+ifndef::xrefstyle[:xrefstyle: short]
+
+[[ch-06-volume-rendering-and-nerf]]
+== 볼륨 렌더링과 뉴럴 래디언스 필드(NeRF)
+
+[IMPORTANT]
+.이 장의 학습 목표
+====
+**이번 장에서 배우는 것**
+
+* 빛의 흡수(Absorption)와 방출(Emission)이라는 물리적 직관으로부터 연속 볼륨 렌더링 적분과 투과율(Transmittance) latexmath:[T(t)] 공식을 바닥부터 유도할 수 있습니다.
+
+* 연속 적분을 이산 구간 합(Ray Marching)으로 근사하고, 투과율 latexmath:[T_i], 불투명도 latexmath:[\alpha_i], 가중치 latexmath:[w_i], 배경 합성, 기대 깊이를 PyTorch 텐서 연산으로 직접 구현할 수 있습니다.
+
+* 3D 복셀 그리드 기반 볼륨과 연속 신경망 기반 볼륨(NeRF)의 표현력, 메모리 복잡도, 시점 의존 색상(view-dependent color) 모델링 차이를 비교 설명할 수 있습니다.
+
+* MLP의 스펙트럼 편향(저주파 선호)을 해결하는 푸리에 위치 인코딩(Positional Encoding)과 빈 공간 낭비를 줄이는 역변환 샘플링 기반 계층적(Coarse-to-Fine) 샘플링을 코드로 작성할 수 있습니다.
+====
+
+**읽기 가이드:** 이 장은 CMU 16-825 강의의 볼륨 렌더링(L09)과 뉴럴 래디언스 필드(L10)를 다룹니다. 처음 읽으실 때는 **[핵심 직관]** 트랙을 따라 ‘빛이 반투명한 구름을 통과하는 그림’을 머릿속에 먼저 그리시고, **[심화 수학]** 트랙에서 미분방정식이 이산 합으로 변하는 과정을 확인한 뒤, **[코드 구현]** 트랙의 PyTorch 코드를 직접 실행하며 텐서 차원(shape)을 점검해 보시기 바랍니다.
+
+안개 낀 숲속이나 반투명한 유리 머그컵, 바람에 흩날리는 머리카락처럼 딱딱한 삼각형 표면(Mesh)으로 깔끔하게 정의하기 어려운 장면을 사진 여러 장만으로 3D 복원하려면 어떻게 해야 할까요? 1부와 2부에서 우리는 회전하는 의자와 머그컵을 복셀, 포인트 클라우드, 메쉬, 그리고 암시적 부호 거리 함수(SDF)로 다루었습니다. 하지만 메쉬 래스터화는 물체가 불투명하고 경계가 칼같이 나누어진다는 강한 가정을 깔고 있어, 미세한 틈새나 반투명 재질, 복잡한 위상 변화를 최적화하기가 매우 까다롭습니다.
+
+2020년 컴퓨터 비전과 그래픽스의 판도를 뒤흔든 **NeRF(Neural Radiance Fields)** (Mildenhall et al. 2020)는 발상을 완전히 뒤집었습니다. 딱딱한 ‘표면’을 찾는 대신, 3D 공간 전체가 미세한 입자들로 채워진 **‘반투명한 빛의 구름(볼륨)’**이라고 가정하고, 카메라에서 쏜 광선이 그 구름을 통과하며 모으는 빛을 적분하여 이미지를 합성합니다. 놀랍게도 이 **볼륨 렌더링(Volume Rendering)** 과정은 처음부터 끝까지 매끄럽게 미분 가능하기 때문에, 2D 사진 한 장 한 장의 픽셀 색상 오차만으로 3D 공간의 밀도와 색상을 역전파로 학습할 수 있습니다. 이제 우리 실습의 주인공인 머그컵과 실내 장면을 볼륨 렌더링의 세계로 옮겨, 그 우아한 수학과 코드를 바닥부터 함께 만들어 봅시다.
+
+=== 볼륨 렌더링의 물리학: 흡수·방출 모델과 연속 적분 유도
+
+[NOTE]
+.입문자 직관 먼저 잡기: 안개 속 가로등 빛으로 이해하는 투과율 latexmath:[T(t)]와 밀도 latexmath:[\sigma(t)]
+====
+볼륨 렌더링 적분은 **“색깔 있는 안개(구름) 속을 뚫고 들어오는 빛의 합”**입니다.
+
+* **밀도 latexmath:[\sigma(t)]**: 그 지점의 안개가 얼마나 짙은가(허공은 latexmath:[0], 단단한 벽은 매우 큰 값).
+
+* **투과율 latexmath:[T(t)]**: 카메라에서 거리 latexmath:[t]까지 오는 동안 앞쪽 안개에 막히지 않고 **살아남은 시야 비율**(latexmath:[1]에서 시작해 벽을 만나면 latexmath:[0]으로 뚝 떨어짐).
+
+그래서 픽셀 최종 색은 “각 지점의 시야 생존율 latexmath:[T(t) \times] 안개 농도 latexmath:[\sigma(t) \times] 그 지점 색 latexmath:[\mathbf{c}(t)]”를 광선 전체에 대해 더한 값입니다.
+====
+
+==== 핵심 직관: 빛이 반투명한 구름을 통과할 때 일어나는 일
+
+화이트보드에 작은 유리 머그컵 하나를 그려 봅시다. 컵 안에는 뜨거운 커피가 담겨 있고, 그 위로 하얀 김이 모락모락 피어오르고 있습니다. 만약 여러분이 카메라를 들고 이 머그컵을 찍는다면, 센서 위의 한 픽셀에 도달하는 빛은 어디서 왔을까요? 불투명한 도자기 손잡이 부분이라면 광선이 표면에 딱 부딪히는 단 한 점에서 빛이 반사되어 들어옵니다. 하지만 커피 위를 감싼 김이나 반투명한 유리벽을 지나는 광선은 다릅니다. 광선은 단 한 점이 아니라 **경로 위의 수많은 지점**을 지나면서 조금씩 빛을 잃기도 하고, 반대로 그 지점의 입자가 내뿜는 빛을 얻기도 합니다.
+
+물리학에서 매질(구름, 안개, 연기 등)을 통과하는 빛의 세기 변화를 기술하는 가장 일반적인 식을 **복사 전달 방정식(Radiative Transfer Equation, RTE)**이라고 합니다 (Max 1995; Kajiya 1986). 광선이 입자 구름을 지날 때 빛과 입자 사이에는 크게 네 가지 상호작용이 일어납니다.
+
+. **흡수(Absorption)**: 입자가 광선의 빛 에너지를 흡수해 열 등으로 바꾸어 버립니다. 광선의 밝기가 줄어듭니다.
+
+. **방출(Emission)**: 입자 자체가 스스로 빛을 내어(예: 불꽃, 혹은 외부 조명을 받아 반사하는 것을 자체 발광으로 근사) 광선에 빛을 더해 줍니다.
+
+. **외산란(Out-scattering)**: 광선을 따라 직진하던 빛이 입자에 부딪혀 다른 방향으로 튕겨 나갑니다. 광선 입장에서는 에너지가 줄어드므로 흡수와 비슷한 효과를 냅니다.
+
+. **내산란(In-scattering)**: 다른 방향에서 날아오던 빛이 입자에 부딪혀 마침 우리 광선 방향으로 꺾여 들어옵니다.
+
+이 네 가지를 모두 다중 반사까지 정확히 계산하려면 3D 공간 전체의 모든 방향에 대해 연립 적분방정식을 풀어야 하므로 계산량이 기하급수적으로 커집니다. 그래서 실시간 그래픽스와 NeRF에서는 외산란을 흡수에 합치고, 복잡한 내산란을 ’각 입자가 특정 시선 방향 latexmath:[\mathbf{d}]로 내보내는 방출 색상 latexmath:[\mathbf{c}(\mathbf{x}, \mathbf{d})]’으로 묶어 단순화한 **방출-흡수(Emission-Absorption) 모델**을 사용합니다 (Max 1995). 일상 비유로 생각하면, 각 지점의 입자들이 ‘얼마나 빽빽한지(밀도 latexmath:[\sigma])’와 ‘그 방향에서 볼 때 어떤 색으로 빛나는지(색상 latexmath:[\mathbf{c}])’만 알면 광선 전체의 색을 적분할 수 있다는 뜻입니다.
+
+[NOTE]
+.아키텍처 노트
+====
+**레오나르도 다빈치의 대기 원근법에서 비어-람베르트(Beer-Lambert) 법칙까지**
+
+멀리 있는 산일수록 뿌옇고 푸르스름하게 보이는 현상을 레오나르도 다빈치는 ‘대기 원근법’이라 불렀습니다. 공기 중의 미세 입자들이 먼 산에서 오는 빛을 경로 길이에 따라 지수적으로 감쇄(흡수 및 외산란)시키고, 대신 대기가 산란시키는 푸른빛을 덧붙이기 때문입니다. 이 감쇄를 수식으로 나타낸 것이 물리학의 **비어-람베르트(Beer-Lambert) 법칙**이며, 바로 볼륨 렌더링의 핵심인 투과율 latexmath:[T(t) = \exp\!\left(-\int_{t_n}^{t}\sigma(s)\,ds\right)]의 물리적 기원입니다. 밀도가 균일한 안개 속을 거리 latexmath:[L]만큼 통과하면 살아남는 빛의 비율은 latexmath:[e^{-\sigma L}]로 지수적으로 줄어듭니다.
+====
+
+==== 수학적 원리: 투과율 미분방정식과 연속 볼륨 렌더링 적분 유도
+
+이제 직관을 엄밀한 수식으로 옮겨 봅시다. 1부에서 정의한 핀홀 카메라 규약에 따라, 월드 좌표계에서 카메라 중심 latexmath:[\mathbf{o} \in \mathbb{R}^3]로부터 단위 방향 벡터 latexmath:[\mathbf{d} \in \mathbb{S}^2] (latexmath:[\|\mathbf{d}\|_2 = 1])로 뻗어 나가는 광선을 매개변수 latexmath:[t \ge 0]로 표현합니다.
+[stem]
+++++
+\begin{equation}
+  \mathbf{r}(t) = \mathbf{o} + t\mathbf{d}, \qquad t \in [t_n, t_f].
+  \label{eq:ch06_ray_param}
+\end{equation}
+++++
+
+여기서 latexmath:[t_n > 0]는 카메라에서 가장 가까운 탐색 경계(near plane), latexmath:[t_f > t_n]은 가장 먼 탐색 경계(far plane)입니다. 광선 위의 임의의 지점 latexmath:[\mathbf{x} = \mathbf{r}(t)]에는 두 가지 물리량이 정의됩니다.
+
+* **부피 밀도(Volume Density)** latexmath:[\sigma(\mathbf{x}) \in [0, \infty)]: 단위 길이당 광선이 입자에 부딪혀 멈출 미분 확률(단위: latexmath:[\text{길이}^{-1}])입니다. 빈 공간에서는 latexmath:[\sigma = 0]이며, 단단한 머그컵 표면 근처에서는 매우 큰 양수가 됩니다.
+
+* **방사 색상(Emitted Radiance / Color)** latexmath:[\mathbf{c}(\mathbf{x}, \mathbf{d}) \in [0, 1\]^3]: 위치 latexmath:[\mathbf{x}]에 있는 입자가 시선 방향 latexmath:[\mathbf{d}]를 향해 방출하는 RGB 색상 벡터입니다.
+
+먼저 **투과율(Transmittance)** latexmath:[T(t) \in (0, 1\]]를 정의합시다. latexmath:[T(t)]는 빛이 latexmath:[t_n]에서 출발해 latexmath:[t] 지점까지 **단 한 번도 입자에 막히지 않고 무사히 통과할 확률**입니다. 출발점에서는 아직 아무것도 지나지 않았으므로 경계 조건 latexmath:[T(t_n) = 1]이 성립합니다. 이제 광선이 latexmath:[t]에서 아주 짧은 구간 latexmath:[dt]만큼 더 나아갈 때, 이 미소 구간 안에서 입자에 막힐 확률은 latexmath:[\sigma(\mathbf{r}(t))\,dt]입니다. 따라서 latexmath:[t + dt]까지 무사히 도달할 확률은 다음과 같이 감소합니다.
+[stem]
+++++
+\begin{equation}
+  T(t + dt) = T(t)\bigl(1 - \sigma(\mathbf{r}(t))\,dt\bigr)
+  \quad\Longrightarrow\quad
+  \frac{dT(t)}{dt} = -\sigma(\mathbf{r}(t))\,T(t).
+  \label{eq:ch06_transmittance_ode}
+\end{equation}
+++++
+
+위 식은 변수분리가 가능한 1계 선형 상미분방정식입니다. 양변을 latexmath:[T(t)]로 나누어 latexmath:[t_n]부터 latexmath:[t]까지 적분하면 다음을 얻습니다.
+[stem]
+++++
+\begin{align}
+  \int_{t_n}^{t} \frac{1}{T(s)}\frac{dT(s)}{ds}\,ds
+  &= -\int_{t_n}^{t} \sigma(\mathbf{r}(s))\,ds, \nonumber \\
+  \ln T(t) - \ln T(t_n)
+  &= -\int_{t_n}^{t} \sigma(\mathbf{r}(s))\,ds.
+  \label{eq:ch06_transmittance_step}
+\end{align}
+++++
+
+초기 조건 latexmath:[T(t_n) = 1] (latexmath:[\ln T(t_n) = 0])을 대입하고 양변에 지수함수를 취하면, 비어-람베르트 법칙과 정확히 일치하는 투과율 공식이 도출됩니다.
+[stem]
+++++
+\begin{equation}
+  T(t) = \exp\!\left(-\int_{t_n}^{t} \sigma(\mathbf{r}(s))\,ds\right).
+  \label{eq:ch06_transmittance}
+\end{equation}
+++++
+
+위 식의 성질을 잠깐 확인해 봅시다. latexmath:[\sigma(\mathbf{r}(s)) \ge 0]이므로 누적 밀도 적분 latexmath:[\int_{t_n}^t \sigma(\mathbf{r}(s))\,ds]는 latexmath:[t]에 대해 단조 증가하며, 따라서 latexmath:[T(t)]는 latexmath:[1]에서 출발해 latexmath:[0]을 향해 단조 감소합니다. 만약 광선 앞에 불투명한 벽(latexmath:[\sigma \to \infty])이 있다면, 벽을 지나자마자 latexmath:[T(t) \to 0]이 되어 벽 뒤쪽의 물체는 카메라에 전혀 보이지 않게 됩니다. 가려짐(Occlusion)이 자연스럽게 수학 속에 녹아 있는 것입니다!
+
+이제 최종 픽셀 색상 latexmath:[C(\mathbf{r}) \in \mathbb{R}^3]을 구해 봅시다. 미소 구간 latexmath:[ [t, t + dt\]]에서 카메라에 기여하는 빛은 세 항의 곱으로 이루어집니다.
+
+. latexmath:[T(t)]: 카메라에서 latexmath:[t] 지점까지 앞쪽 매질에 가려지지 않고 뚫려 있을 확률,
+
+. latexmath:[\sigma(\mathbf{r}(t))\,dt]: 하필 latexmath:[t] 지점의 미소 구간 latexmath:[dt] 안에서 입자를 만날 확률,
+
+. latexmath:[\mathbf{c}(\mathbf{r}(t), \mathbf{d})]: 그 입자가 카메라 방향 latexmath:[\mathbf{d}]로 내보내는 색상.
+
+이 미소 기여분을 latexmath:[t_n]부터 latexmath:[t_f]까지 모두 더하면(적분하면) **연속 볼륨 렌더링 방정식(Continuous Volume Rendering Equation)** (Max 1995; Mildenhall et al. 2020)이 완성됩니다.
+[stem]
+++++
+\begin{equation}
+  C(\mathbf{r}) = \int_{t_n}^{t_f} T(t)\,\sigma(\mathbf{r}(t))\,\mathbf{c}(\mathbf{r}(t), \mathbf{d})\,dt,
+  \qquad
+  T(t) = \exp\!\left(-\int_{t_n}^{t} \sigma(\mathbf{r}(s))\,ds\right).
+  \label{eq:ch06_continuous_vr}
+\end{equation}
+++++
+
+흥미로운 확률론적 해석도 가능합니다. latexmath:[p(t) = T(t)\sigma(\mathbf{r}(t)) = -\frac{dT(t)}{dt}]로 두면, 적분 latexmath:[\int_{t_n}^{t_f} p(t)\,dt = T(t_n) - T(t_f) = 1 - T(t_f) \le 1]이 됩니다. 즉 latexmath:[p(t)]는 광선이 구간 latexmath:[ [t_n, t_f\]] 안의 위치 latexmath:[t]에서 __최초로 멈출 확률밀도함수(PDF)__이고, 남은 확률 latexmath:[T(t_f)]는 광선이 아무 입자도 만나지 않고 배경으로 빠져나갈 확률입니다. 따라서 latexmath:[C(\mathbf{r})]는 광선이 멈추는 지점의 색상에 대한 **기댓값**에 해당합니다.
+
+**작은 수치 예제(균일 매질 검증):** 머그컵 위를 감싼 김의 밀도가 구간 latexmath:[ [t_n, t_f\] = [0, 2\]]에서 일정하게 latexmath:[\sigma = 0.5]이고, 색상이 순백색 latexmath:[\mathbf{c} = (1, 1, 1)]이라고 가정해 봅시다. 그러면 latexmath:[T(t) = e^{-0.5 t}]이고, 위 식을 해석적으로 적분하면 다음과 같습니다.
+[stem]
+++++
+\begin{equation*}
+  C(\mathbf{r})
+  = \int_{0}^{2} e^{-0.5 t} \cdot 0.5 \cdot \mathbf{c}\,dt
+  = \Bigl[-e^{-0.5 t}\Bigr]_{0}^{2}\mathbf{c}
+  = (1 - e^{-1})\mathbf{c} \approx 0.6321\,\mathbf{c}.
+\end{equation*}
+++++
+
+즉, 광선 에너지의 약 latexmath:[63.21\%]가 김에 의해 흡수·방출되어 흰색으로 보이고, 나머지 latexmath:[T(2) = e^{-1} \approx 36.79\%]는 뒤쪽 배경이 비쳐 보이게 됩니다.
+
+==== PyTorch 구현: 연속 볼륨 적분과 해석해의 수치 검증
+
+방금 손으로 푼 균일 매질 예제를 PyTorch에서 아주 촘촘한 리만 합(Riemann sum)으로 계산해 해석해 latexmath:[1 - e^{-\sigma L}]와 일치하는지 확인해 봅시다.
+
+[source,python]
+----
+import torch
+
+def verify_uniform_volume_integral(
+    sigma_val: float = 0.5,
+    t_near: float = 0.0,
+    t_far: float = 2.0,
+    num_steps: int = 1000,
+) -> None:
+    # [N] 광선 구간을 촘촘히 분할
+    t = torch.linspace(t_near, t_far, num_steps)        # [N]
+    dt = (t_far - t_near) / (num_steps - 1)             # scalar
+
+    sigma = torch.full_like(t, sigma_val)               # [N]
+    color = torch.ones(num_steps, 3)                    # [N, 3]
+
+    # 누적 적분: int_{t_n}^{t} sigma(s) ds (첫 점은 0)
+    cum_sigma = torch.cumsum(sigma * dt, dim=0) - sigma * dt
+    transmittance = torch.exp(-cum_sigma)               # [N]
+
+    # 연속 볼륨 렌더링 리만 합: sum T(t) * sigma(t) * c(t) * dt
+    weights = transmittance * sigma * dt                # [N]
+    c_numeric = (weights[:, None] * color).sum(dim=0)   # [3]
+
+    # 해석해: (1 - exp(-sigma * (t_far - t_near))) * c
+    c_exact = (1.0 - torch.exp(torch.tensor(-sigma_val * (t_far - t_near))))
+    print(f"Numeric RGB : {c_numeric[0].item():.6f}")
+    print(f"Exact   RGB : {c_exact.item():.6f}")
+    print(f"Remain T(tf): {transmittance[-1].item():.6f}")
+
+if __name__ == "__main__":
+    verify_uniform_volume_integral()
+----
+
+[[fig-l3dv_ch06_vol_weights]]
+.반투명 구름(latexmath:[t = 1.6])과 불투명 벽면(latexmath:[t = 3.2])을 통과하는 단일 광선 위의 밀도 latexmath:[σ(t)](a)와 투과율 latexmath:[T(t)]·렌더링 가중치 latexmath:[w(t)](b) 변화. 무엇을 봐야 하는가: 앞쪽 반투명 물체를 지날 때 투과율 latexmath:[T(t)]가 일부 감소하고, 뒤쪽 불투명 표면에서 latexmath:[T(t)]가 급격히 latexmath:[0]으로 떨어지며 가중치 latexmath:[w(t)]가 표면에 집중됩니다.
+image::fig_l3dv_ch06_vol_weights.png[반투명 구름()과 불투명 벽면()을 통과하는 단일 광선 위의 밀도 (a)와 투과율 ·렌더링 가중치 (b) 변, width=90%]
+
+=== 이산 볼륨 렌더링(레이 마칭)과 복셀 그리드의 한계
+
+==== 핵심 직관: 색셀로판지 겹치기와 3D 복셀 볼륨
+
+실제 장면에서는 밀도 latexmath:[\sigma(\mathbf{r}(t))]와 색상 latexmath:[\mathbf{c}(\mathbf{r}(t), \mathbf{d})]가 머그컵의 손잡이, 컵 안의 커피, 뒤쪽 책상 등에 따라 복잡하게 변하므로 위 식을 해석적으로 적분할 수 없습니다. 대신 컴퓨터는 광선을 latexmath:[N]개의 작은 구간으로 쪼개어 차례대로 걸어가며 값을 누적하는 **이산 레이 마칭(Ray Marching)** (Mildenhall et al. 2020)을 수행합니다.
+
+이 과정을 가장 쉽게 이해하는 비유는 **반투명 색셀로판지 latexmath:[N]장을 일렬로 세워 두고 앞에서 바라보는 것**입니다. latexmath:[i]번째 셀로판지가 빛을 가리는 정도(불투명도)를 latexmath:[\alpha_i \in [0, 1\]]라고 합시다.
+
+* 1번 셀로판지 앞에는 아무것도 없으므로 빛이 latexmath:[T_1 = 1]만큼 온전히 도달하고, 그중 latexmath:[\alpha_1]만큼이 1번 색으로 기여합니다(latexmath:[w_1 = 1 \cdot \alpha_1]). 통과하는 빛은 latexmath:[(1 - \alpha_1)]입니다.
+
+* 2번 셀로판지에는 latexmath:[T_2 = (1 - \alpha_1)]만큼의 빛만 도달하고, 그중 latexmath:[\alpha_2]만큼이 2번 색으로 기여합니다(latexmath:[w_2 = (1 - \alpha_1)\alpha_2]).
+
+* 일반화하면 latexmath:[i]번째 셀로판지에는 앞선 latexmath:[1, \dots, i-1]번을 모두 통과한 빛 latexmath:[T_i = \prod_{j=1}^{i-1}(1 - \alpha_j)]가 도달하며, 최종 기여 가중치는 latexmath:[w_i = T_i \alpha_i]가 됩니다.
+
+이것이 컴퓨터 그래픽스에서 반투명 레이어를 겹칠 때 쓰는 **알파 합성(Alpha Compositing, Over 연산자)**이며, 놀랍게도 연속 볼륨 적분을 구간별 상수로 정확히 적분했을 때 똑같은 공식이 튀어나옵니다!
+
+그렇다면 광선 위의 각 샘플 점 latexmath:[\mathbf{x}_i]에서 밀도와 색상 latexmath:[(\sigma_i, \mathbf{c}_i)]를 어디서 가져와야 할까요? 가장 먼저 떠오르는 방법은 1부에서 배운 **3D 복셀 그리드(Voxel Grid)**입니다. 가로·세로·높이가 latexmath:[R \times R \times R]인 3D 배열의 각 격자점에 latexmath:[(\sigma, r, g, b)] 4개 숫자를 저장해 두고, 광선 위의 연속 좌표 latexmath:[\mathbf{x}_i]가 주어지면 주변 8개 격자점을 **삼선형 보간(Trilinear Interpolation)**해 값을 꺼내 쓰는 것입니다. 삼선형 보간도 미분 가능하므로 2D 사진 손실로 복셀 값을 직접 최적화할 수 있습니다.
+
+하지만 복셀 그리드에는 두 가지 치명적인 벽이 있습니다. 첫째는 **메모리 폭증(latexmath:[O(R^3)])**입니다. 머그컵 표면의 글자나 실내 장면의 세밀한 무늬를 담으려 해상도를 latexmath:[R = 512]로만 올려도 latexmath:[512^3 \times 4 \times 4\text{ bytes} \approx 2.15\text{ GB}]가 필요하고, latexmath:[R = 1024]면 무려 latexmath:[17\text{ GB}]를 넘깁니다. 게다가 그중 대부분은 비어 있는 공기입니다. 둘째는 **시점 의존 반사광(View-dependent Appearance)의 부재**입니다. 도자기 머그컵에 반짝이는 하이라이트는 바라보는 각도 latexmath:[\mathbf{d}]에 따라 위치가 달라지는데, 복셀 하나에 고정된 RGB 3개 숫자만 저장해서는 방향에 따른 빛의 변화를 표현할 수 없습니다(구면 조화 함수 계수를 각 복셀에 추가하면 메모리가 10배 이상 더 커집니다).
+
+==== 수학적 원리: 구간별 상수 가정을 통한 레이 마칭 공식 유도
+
+이제 연속 방정위 식으로부터 알파 합성 공식을 엄밀하게 유도해 봅시다. 구간 latexmath:[ [t_n, t_f\]]를 latexmath:[N]개의 분할점 latexmath:[t_n = t_1 < t_2 < \dots < t_N < t_{N+1} = t_f]로 나누고, 각 latexmath:[i]번째 소구간 latexmath:[ [t_i, t_{i+1}\]]의 길이를 latexmath:[\delta_i = t_{i+1} - t_i]라고 둡니다. 각 소구간 안에서는 밀도 latexmath:[\sigma(\mathbf{r}(t)) \equiv \sigma_i]와 색상 latexmath:[\mathbf{c}(\mathbf{r}(t), \mathbf{d}) \equiv \mathbf{c}_i]가 **상수(piecewise-constant)**라고 가정합니다.
+
+먼저 latexmath:[t_i] 지점까지의 투과율 latexmath:[T_i \triangleq T(t_i)]를 계산합니다. 지수함수의 덧셈 법칙을 이용하면 적분이 곱셈으로 바뀝니다.
+[stem]
+++++
+\begin{equation}
+  T_i
+  = \exp\!\left(-\int_{t_n}^{t_i} \sigma(\mathbf{r}(s))\,ds\right)
+  = \exp\!\left(-\sum_{j=1}^{i-1} \sigma_j \delta_j\right)
+  = \prod_{j=1}^{i-1} \exp(-\sigma_j \delta_j).
+  \label{eq:ch06_discrete_transmittance}
+\end{equation}
+++++
+
+여기서 빈 곱(empty product, latexmath:[i = 1]일 때)은 latexmath:[T_1 = 1]로 정의합니다. 이제 latexmath:[i]번째 소구간 latexmath:[ [t_i, t_{i+1}\]]에서의 적분 기여분 latexmath:[C_i]를 정확히 계산해 봅시다. 구간 내부의 latexmath:[t \in [t_i, t_{i+1}\]]에 대해 latexmath:[T(t) = T_i \exp(-\sigma_i (t - t_i))]이므로 다음이 성립합니다.
+[stem]
+++++
+\begin{align}
+  C_i
+  &= \int_{t_i}^{t_{i+1}} T(t)\,\sigma_i\,\mathbf{c}_i\,dt
+   = T_i \mathbf{c}_i \int_{t_i}^{t_{i+1}} \exp\bigl(-\sigma_i(t - t_i)\bigr)\,\sigma_i\,dt \nonumber \\
+  &= T_i \mathbf{c}_i \Bigl[-\exp\bigl(-\sigma_i(t - t_i)\bigr)\Bigr]_{t_i}^{t_{i+1}}
+   = T_i \bigl(1 - \exp(-\sigma_i \delta_i)\bigr)\mathbf{c}_i.
+  \label{eq:ch06_piecewise_exact}
+\end{align}
+++++
+
+이제 각 구간의 **불투명도(Alpha / Opacity)** latexmath:[\alpha_i]를 다음과 같이 정의합시다.
+[stem]
+++++
+\begin{equation}
+  \alpha_i \triangleq 1 - \exp(-\sigma_i \delta_i) \in [0, 1).
+  \label{eq:ch06_alpha_def}
+\end{equation}
+++++
+
+그러면 latexmath:[\exp(-\sigma_j \delta_j) = 1 - \alpha_j]가 되어, 위 식과 위 수식이 깔끔한 **이산 볼륨 렌더링(Discrete Volume Rendering)** 공식으로 합쳐집니다.
+[stem]
+++++
+\begin{equation}
+  \hat{C}(\mathbf{r}) = \sum_{i=1}^{N} w_i \mathbf{c}_i,
+  \qquad
+  w_i = T_i \alpha_i,
+  \qquad
+  T_i = \prod_{j=1}^{i-1} (1 - \alpha_j).
+  \label{eq:ch06_discrete_vr}
+\end{equation}
+++++
+
+이 식의 성질과 경계 조건을 두 가지 더 짚고 넘어갑시다.
+
+. **배경 방사휘도(Background Radiance) 합성**: 모든 가중치의 합 latexmath:[A(\mathbf{r}) = \sum_{i=1}^{N} w_i]는 광선이 장면 안의 입자에 의해 누적 차단된 총 불투명도(accumulated opacity)입니다. 망원합(telescoping sum) 성질에 의해 latexmath:[w_i = T_i - T_{i+1}]이므로 다음 항등식이 항상 성립합니다.
+[stem]
+++++
+    \begin{equation}
+        \sum_{i=1}^{N} w_i = T_1 - T_{N+1} = 1 - T_{N+1}.
+        \label{eq:ch06_telescoping}
+    \end{equation}
+++++
+
+    따라서 광선이 물체를 맞히지 못하고 배경으로 빠져나간 잔여 투과율 latexmath:[T_{N+1} = 1 - \sum_{i=1}^{N} w_i]에 배경 색상 latexmath:[\mathbf{c}_{\mathrm{bg}}](예: 흰 배경 latexmath:[(1, 1, 1)])를 곱해 더해 주면, 배경과 자연스럽게 합성된 색상 latexmath:[\hat{C}_{\mathrm{comp}}(\mathbf{r}) = \hat{C}(\mathbf{r}) + T_{N+1}\mathbf{c}_{\mathrm{bg}}]를 얻습니다.
+
+. **기대 깊이(Expected Depth)**: latexmath:[w_i]가 광선이 latexmath:[i]번째 구간에서 멈출 확률이므로, 카메라로부터 물체 표면까지의 기대 깊이 latexmath:[\hat{D}(\mathbf{r})]는 샘플 깊이 latexmath:[t_i]의 가중 평균으로 바로 계산할 수 있습니다.
+[stem]
+++++
+    \begin{equation}
+        \hat{D}(\mathbf{r}) = \sum_{i=1}^{N} w_i t_i.
+        \label{eq:ch06_expected_depth}
+    \end{equation}
+++++
+
+**작은 수치 예제(3개 구간 손계산):** 한 광선 위의 3개 구간에서 불투명도가 latexmath:[(\alpha_1, \alpha_2, \alpha_3) = (0.2, 0.5, 0.8)]이고, 색상이 각각 빨강 latexmath:[(1,0,0)], 초록 latexmath:[(0,1,0)], 파랑 latexmath:[(0,0,1)]이라고 합시다.
+[stem]
+++++
+\begin{align*}
+  T_1 &= 1.00, & w_1 &= 1.00 \times 0.2 = 0.20, \\
+  T_2 &= 1 - 0.2 = 0.80, & w_2 &= 0.80 \times 0.5 = 0.40, \\
+  T_3 &= 0.80 \times (1 - 0.5) = 0.40, & w_3 &= 0.40 \times 0.8 = 0.32.
+\end{align*}
+++++
+
+가중치 합은 latexmath:[0.20 + 0.40 + 0.32 = 0.92]이고, 잔여 투과율은 latexmath:[T_4 = 0.40 \times (1 - 0.8) = 0.08 = 1 - 0.92]로 정확히 일치합니다. 최종 픽셀 색상은 latexmath:[\hat{C} = (0.20, 0.40, 0.32)]이며, 만약 흰 배경 latexmath:[\mathbf{c}_{\mathrm{bg}} = (1, 1, 1)]을 합성하면 latexmath:[(0.28, 0.48, 0.40)]이 됩니다.
+
+[TIP]
+.실무 및 구현 팁
+====
+**누적곱(`cumprod`)의 인덱스 시프트 주의!**
+
+PyTorch에서 투과율 latexmath:[T_i = \prod_{j=1}^{i-1}(1 - \alpha_j)]를 구현할 때 `torch.cumprod(1 - alpha, dim=-1)`를 그대로 쓰면 latexmath:[T_i]에 자기 자신의 latexmath:[(1 - \alpha_i)]까지 곱해지는 치명적인 버그가 생깁니다! 첫 번째 샘플의 투과율은 **항상 latexmath:[T_1 = 1]**이어야 합니다. 이를 위해 latexmath:[(1 - \alpha)] 텐서 맨 앞에 latexmath:[1]을 하나 이어 붙인 뒤 누적곱을 계산하고 마지막 원소를 잘라내는 **배타적 누적곱(exclusive cumprod)** 패턴을 반드시 사용하세요. 또한 수치 안정성을 위해 `1.0 - alpha + 1e-10`처럼 아주 작은 latexmath:[\epsilon]을 더해 latexmath:[0] 곱셈으로 인한 기울기 소실을 방지하는 것이 실무 정석입니다.
+====
+
+==== PyTorch 구현: 미분 가능한 PyTorch `volume_render` 함수
+
+위 식–위 수식을 그대로 옮긴 PyTorch 레이 마칭 구현입니다. 배치 단위 광선 latexmath:[R]개와 광선당 샘플 latexmath:[N]개를 한 번의 벡터화 연산으로 처리합니다.
+
+[source,python]
+----
+import torch
+from typing import Dict
+
+def volume_render(
+    sigma: torch.Tensor,      # [R, N] 양수 밀도 (ReLU/Softplus 통과 후)
+    rgb: torch.Tensor,        # [R, N, 3] 시그모이드 통과 색상 [0, 1]
+    t_vals: torch.Tensor,     # [R, N] 각 샘플의 광선 위 깊이 t_i
+    white_bg: bool = False,   # 흰 배경 합성 여부
+) -> Dict[str, torch.Tensor]:
+    # 1. 구간 길이 delta_i = t_{i+1} - t_i 계산
+    # 마지막 구간은 무한대(1e10)로 두어 배경까지 이어지게 처리
+    dists = t_vals[:, 1:] - t_vals[:, :-1]              # [R, N-1]
+    inf_dist = torch.full_like(dists[:, :1], 1e10)      # [R, 1]
+    deltas = torch.cat([dists, inf_dist], dim=-1)       # [R, N]
+
+    # 2. 불투명도 alpha_i = 1 - exp(-sigma_i * delta_i)
+    alpha = 1.0 - torch.exp(-sigma * deltas)            # [R, N]
+
+    # 3. 배타적 누적곱으로 투과율 T_i = prod_{j<i} (1 - alpha_j) 계산
+    ones = torch.ones_like(alpha[:, :1])                # [R, 1]
+    trans_in = torch.cat([ones, 1.0 - alpha + 1e-10], dim=-1)
+    trans = torch.cumprod(trans_in, dim=-1)[:, :-1]     # [R, N]
+
+    # 4. 가중치 w_i = T_i * alpha_i 및 색상/깊이/누적 불투명도
+    weights = trans * alpha                             # [R, N]
+    rgb_map = torch.sum(weights.unsqueeze(-1) * rgb, dim=1)  # [R, 3]
+    depth_map = torch.sum(weights * t_vals, dim=1)           # [R]
+    acc_map = torch.sum(weights, dim=1)                      # [R]
+
+    # 5. 배경 방사휘도 합성: C_comp = C + (1 - sum w_i) * c_bg
+    if white_bg:
+        rgb_map = rgb_map + (1.0 - acc_map).unsqueeze(-1)
+
+    return {
+        "rgb": rgb_map,        # [R, 3]
+        "depth": depth_map,    # [R]
+        "acc": acc_map,        # [R]
+        "weights": weights,    # [R, N]
+    }
+----
+
+이제 지금까지 다룬 세 가지 3D 표현 및 렌더링 방식의 트레이드오프를 위 표에 정리해 봅시다. 이 표를 보면 왜 3D 복셀 볼륨에서 곧장 연속 신경망인 NeRF로 진화해야 했는지가 한눈에 들어옵니다.
+
+[[tab-ch06_representation_comparison]]
+
+.3D 장면 표현 및 렌더링 패러다임 비교: 표면 메쉬, 3D 복셀 볼륨, 그리고 NeRF
+[cols="4*", options="header"]
+|===
+| **비교 항목** | **삼각형 메쉬 (래스터화)** | **3D 복셀 볼륨 (그리드)** | **NeRF (연속 MLP 볼륨)**
+
+| 표현 방식 | 명시적 경계 (latexmath:[V, F]) | 이산 3D 격자 + 삼선형 보간 | 연속 함수 latexmath:[F_\Theta(\mathbf{x}, \mathbf{d})]
+| 메모리 복잡도 | 표면적에 비례 latexmath:[O(V + F)] | 해상도 세제곱 latexmath:[O(R^3)] (폭증) | 네트워크 가중치 고정 latexmath:[O(\vert \Theta\vert )] (latexmath:[\sim 5\text{ MB}])
+| 반투명·복잡 위상 | 표현·위상 변경 어려움 | 자연스럽게 표현 가능 | 자연스럽게 표현 가능
+| 시점 의존 반사광 | 별도 BRDF·조명 모델 필요 | 격자당 고정 RGB로 한계 | 시선 방향 latexmath:[\mathbf{d}] 입력으로 자연 모델링
+| 미분 가능성 | 경계 불연속(근사 필요) | 전 구간 매끄럽게 미분 가능 | 전 구간 매끄럽게 미분 가능
+| 렌더링 속도 | 매우 빠름 (실시간 GPU) | 빠름 (삼선형 조회) | 느림 (픽셀당 수백 회 MLP 순전파)
+|===
+
+<<fig-ch06_nerf_volume_rendering_ray_marching>>은 방금 유도한 이산 볼륨 렌더링(레이 마칭)이 다음 절에서 배울 NeRF 아키텍처, 푸리에 위치 인코딩, 그리고 계층적 샘플링과 어떻게 하나의 파이프라인으로 이어지는지를 한눈에 보여 줍니다.
+
+[[fig-ch06_nerf_volume_rendering_ray_marching]]
+[NOTE]
+.핵심 구조 도식 요약
+====
+NeRF 광선 투사, 이산 볼륨 렌더링(투과율·불투명도 누적), 그리고 Coarse-to-Fine 계층적 샘플링의 전체 흐름도. 밀도 latexmath:[σ_{i}]는 위치 인코딩 latexmath:[γ(\mathbf{x}_{i})]에만 의존하여 다중 시점 기하 일관성을 보장하며, 색상 latexmath:[\mathbf{c}_{i}]는 방향 인코딩 latexmath:[γ(\mathbf{d})]를 추가로 받아 비람베르트 반사광을 표현합니다.
+====
+
+=== NeRF 아키텍처, 푸리에 위치 인코딩, 그리고 계층적 샘플링
+
+[NOTE]
+.입문자 직관 먼저 잡기: NeRF의 3대 핵심 장치 한눈에 잡기
+====
+. **푸리에 위치 인코딩**: latexmath:[(x,y,z)]를 그냥 넣으면 신경망이 뿌옇게 뭉개므로, latexmath:[\sin/\cos] 여러 주파수로 잘게 쪼개 넣어 선명한 디테일을 살립니다.
+
+. **시점 의존 분리**: 물체의 모양(밀도 latexmath:[\sigma])은 어느 각도에서 봐도 같지만 반짝임(색 latexmath:[\mathbf{c}])은 시선에 따라 달라지므로, 시선 방향 latexmath:[\mathbf{d}]는 네트워크 후반부 색 출력 직전에만 넣습니다.
+
+. **계층적 샘플링(Coarse latexmath:[\to] Fine)**: 빈 허공에 샘플을 낭비하지 않도록, 1차로 성기게 훑어 물체 표면 위치를 찾은 뒤 2차로 그 주변에 샘플을 집중 배치합니다.
+====
+
+==== 핵심 직관: 하나의 신경망 안에 3D 세계 전체를 압축하기
+
+복셀 그리드의 latexmath:[O(R^3)] 메모리 문제를 해결하는 가장 우아한 방법은 무엇일까요? 3D 공간의 모든 점에 숫자를 미리 적어 두는 대신, **"좌표 latexmath:[\mathbf{x} = (x, y, z)]와 시선 방향 latexmath:[\mathbf{d} = (d_x, d_y, d_z)]를 물어보면 그 자리의 밀도 latexmath:[\sigma]와 색상 latexmath:[\mathbf{c}]를 대답해 주는 연속 함수"**를 하나의 작은 다층 퍼셉트론(MLP) latexmath:[F_\Theta]로 학습시키는 것입니다 (Mildenhall et al. 2020; Xie et al. 2022). 이것이 바로 **뉴럴 래디언스 필드(NeRF)**입니다. 해상도라는 개념 자체가 사라지고, 수백만 픽셀의 다중 시점 사진으로 학습한 3D 장면 전체가 고작 수 메가바이트 크기의 MLP 가중치 latexmath:[\Theta] 안에 압축됩니다.
+
+하지만 단순히 latexmath:[(x, y, z, d_x, d_y, d_z)]를 평범한 MLP에 넣고 위 식로 렌더링하면 놀라울 정도로 흐릿하고 뭉개진 결과가 나옵니다. NeRF 논문이 세상을 놀라게 한 진짜 비결은 단순한 아이디어 위에 얹힌 **세 가지 핵심 설계**에 있습니다 (Mildenhall et al. 2020).
+
+. **기하(latexmath:[\sigma])와 외형(latexmath:[\mathbf{c}])의 구조적 분리**: 머그컵을 왼쪽에서 보든 오른쪽에서 보든 컵의 ‘모양(밀도 latexmath:[\sigma])’은 변하지 말아야 합니다. 반면 컵 표면에 맺히는 하이라이트 ‘색상(latexmath:[\mathbf{c}])’은 보는 방향 latexmath:[\mathbf{d}]에 따라 달라져야 합니다. 그래서 NeRF는 MLP 앞단에서 위치 latexmath:[\mathbf{x}]만으로 밀도 latexmath:[\sigma]와 특징 벡터 latexmath:[\mathbf{h}]를 먼저 예측하고, 그다음 층에 시선 방향 latexmath:[\mathbf{d}]를 합쳐 색상 latexmath:[\mathbf{c}]를 예측합니다.
+
+. **푸리에 위치 인코딩(Positional Encoding)**: 신경망(특히 ReLU MLP)은 입력 공간에서 부드럽게 변하는 저주파 함수는 아주 잘 배우지만, 급격하게 변하는 고주파 디테일(머그컵의 로고 글자, 나무결 무늬)은 극도로 느리게 배우는 **스펙트럼 편향(Spectral Bias)**을 갖습니다. 좌표 latexmath:[p]를 그대로 넣는 대신 여러 주파수의 사인·코사인 파동으로 펼쳐서 넣어 주면, MLP가 고주파 경계를 칼같이 선명하게 복원할 수 있습니다.
+
+. **계층적 볼륨 샘플링(Hierarchical Sampling)**: 광선 위에 균일하게 64개의 점을 찍으면 그중 55개 이상은 아무것도 없는 빈 공기나 이미 불투명한 벽 뒤쪽(latexmath:[T_i \approx 0])에 떨어져 연산만 낭비합니다. 그래서 먼저 성긴 **Coarse 네트워크**로 광선을 대략 훑어 물체가 있을 법한 구간(가중치 latexmath:[w_i]가 큰 곳)을 찾은 뒤, 그 구간에 집중적으로 추가 샘플을 배치해 **Fine 네트워크**로 정밀 렌더링합니다.
+
+[WARNING]
+.주의할 함정과 디버깅
+====
+**시선 방향 latexmath:[\mathbf{d}]를 밀도(latexmath:[\sigma]) 예측 층에 넣으면 생기는 ‘치팅(Cheating)’ 현상**
+
+만약 구현 실수로 시선 방향 latexmath:[\mathbf{d}]를 MLP 맨 처음 입력에 함께 넣어 밀도 latexmath:[\sigma(\mathbf{x}, \mathbf{d})]가 방향에 의존하게 만들면 어떤 일이 벌어질까요? 신경망은 진짜 3D 머그컵 형상을 배우는 대신, "카메라가 1번 각도에서 볼 때는 1번 사진을 띄우고, 2번 각도에서 볼 때는 2번 사진을 띄우는" 식의 2D 평면 치팅을 저지릅니다! 학습 시점(training views)에서는 손실이 latexmath:[0]에 가깝게 떨어지지만, 조금만 새로운 각도(novel view)로 카메라를 돌리면 장면이 산산조각 나며 다중 시점 일관성(multi-view consistency)이 완전히 무너집니다. 밀도 latexmath:[\sigma]는 반드시 3D 위치 latexmath:[\mathbf{x}]만의 함수여야 합니다.
+====
+
+==== 수학적 원리: 위치 인코딩, 계층적 역변환 샘플링, 그리고 손실 함수
+
+세 가지 핵심 설계를 수식으로 정확히 적어 봅시다.
+
+===== 1. NeRF 네트워크 매핑 수식
+
+위치 인코딩 함수 latexmath:[\gamma_{L_x}: \mathbb{R}^3 \to \mathbb{R}^{6 L_x}]와 방향 인코딩 함수 latexmath:[\gamma_{L_d}: \mathbb{S}^2 \to \mathbb{R}^{6 L_d}]가 주어졌을 때, NeRF의 2단계 매핑은 다음과 같이 정의됩니다(원본 구현에서는 입력 좌표 자체를 인코딩 앞에 붙여 차원이 latexmath:[3 + 6L]이 되기도 합니다).
+[stem]
+++++
+\begin{align}
+  (\sigma, \mathbf{h}) &= F_{\Theta_1}\bigl(\gamma_{L_x}(\mathbf{x})\bigr),
+  \qquad \sigma \in [0, \infty),\; \mathbf{h} \in \mathbb{R}^{256}, \label{eq:ch06_nerf_geo} \\
+  \mathbf{c} &= F_{\Theta_2}\bigl(\mathbf{h}, \gamma_{L_d}(\mathbf{d})\bigr),
+  \qquad \mathbf{c} \in [0, 1]^3. \label{eq:ch06_nerf_col}
+\end{align}
+++++
+
+여기서 latexmath:[F_{\Theta_1}]은 8개의 완전연결층(은닉 차원 256, 5번째 층에 입력 latexmath:[\gamma_{L_x}(\mathbf{x})]를 다시 연결하는 스킵 커넥션 포함)으로 구성되며, 밀도 latexmath:[\sigma]는 음수가 되지 않도록 ReLU 또는 Softplus를 통과합니다. latexmath:[F_{\Theta_2}]는 특징 벡터 latexmath:[\mathbf{h}]와 latexmath:[\gamma_{L_d}(\mathbf{d})]를 이어 붙여 1개의 은닉층(차원 128)과 Sigmoid를 거쳐 최종 RGB 색상 latexmath:[\mathbf{c}]를 출력합니다.
+
+===== 2. 푸리에 위치 인코딩(Positional Encoding)
+
+스칼라 좌표 성분 latexmath:[p \in [-1, 1\]]를 latexmath:[L]개의 옥타브(주파수 대역)로 매핑하는 함수 latexmath:[\gamma_L: \mathbb{R} \to \mathbb{R}^{2L}]는 다음과 같습니다 (Mildenhall et al. 2020).
+[stem]
+++++
+\begin{equation}
+  \gamma_L(p) = \bigl(
+    \sin(2^0 \pi p),\; \cos(2^0 \pi p),\;
+    \sin(2^1 \pi p),\; \cos(2^1 \pi p),\;
+    \dots,\;
+    \sin(2^{L-1} \pi p),\; \cos(2^{L-1} \pi p)
+  \bigr).
+  \label{eq:ch06_pos_enc}
+\end{equation}
+++++
+
+이 함수를 3D 위치 latexmath:[\mathbf{x} = (x, y, z)]의 각 성분에 독립적으로 적용하면 NeRF 기본 설정 latexmath:[L_x = 10]에서 latexmath:[3 \times 2 \times 10 = 60]차원(원좌표 포함 시 63차원), 단위 시선 방향 latexmath:[\mathbf{d} = (d_x, d_y, d_z)]에는 latexmath:[L_d = 4]를 적용해 latexmath:[3 \times 2 \times 4 = 24]차원(원방향 포함 시 27차원) 벡터를 얻습니다. 왜 방향에는 latexmath:[L_d = 4]로 낮은 주파수를 쓸까요? 기하 형상은 날카로운 경계가 많아 고주파(latexmath:[L_x = 10])가 필수지만, 표면의 반사광 변화는 시선 각도에 대해 비교적 부드럽게 변하기 때문입니다. Tancik 등(2020)의 신경 탄젠트 커널(NTK) 분석에 따르면, 위 식과 같은 고주파 푸리에 특징은 MLP가 유도하는 커널의 대역폭을 넓혀 주어 저차원 좌표 입력에서도 고주파 성분이 빠르게 수렴하도록 만들어 줍니다.
+
+===== 3. 계층적 볼륨 샘플링(Inverse Transform Sampling)
+
+먼저 구간 latexmath:[ [t_n, t_f\]]를 latexmath:[N_c]개의 균등 구간으로 나누고, 각 구간 안에서 무작위로 하나씩 뽑는 **계층화 샘플링(Stratified Sampling)**을 수행합니다.
+[stem]
+++++
+\begin{equation}
+  t_i \sim \mathcal{U}\!\left[
+    t_n + \frac{i - 1}{N_c}(t_f - t_n),\;
+    t_n + \frac{i}{N_c}(t_f - t_n)
+  \right],
+  \qquad i = 1, \dots, N_c.
+  \label{eq:ch06_stratified}
+\end{equation}
+++++
+
+매 학습 스텝마다 구간 안에서 위치를 살짝 흔들어 주면, 이산 점들만 암기하는 과적합을 막고 연속 공간 전체를 매끄럽게 학습할 수 있습니다.
+
+이 latexmath:[N_c]개의 점으로 Coarse 네트워크를 통과시켜 가중치 latexmath:[\{w_i\}_{i=1}^{N_c}]와 Coarse 색상 latexmath:[\hat{C}_c(\mathbf{r})]를 얻습니다. 이제 가중치를 정규화하여 조각별 상수 확률밀도함수(PDF) latexmath:[\hat{w}_i]와 누적분포함수(CDF) latexmath:[F_k]를 구성합니다.
+[stem]
+++++
+\begin{equation}
+  \hat{w}_i = \frac{w_i + \epsilon}{\sum_{j=1}^{N_c} (w_j + \epsilon)},
+  \qquad
+  F_0 = 0,
+  \qquad
+  F_k = \sum_{j=1}^{k} \hat{w}_j \quad (k = 1, \dots, N_c).
+  \label{eq:ch06_pdf_cdf}
+\end{equation}
+++++
+
+이제 latexmath:[N_f]개의 균등 난수 latexmath:[u \sim \mathcal{U}[0, 1\]]를 뽑아 latexmath:[F_k \le u < F_{k+1}]을 만족하는 구간 인덱스 latexmath:[k]를 찾고, 구간 경계(빈의 양 끝점 latexmath:[b_k, b_{k+1}]) 사이를 선형 보간하여 Fine 샘플 깊이 latexmath:[t_{\mathrm{fine}}]을 생성합니다.
+[stem]
+++++
+\begin{equation}
+  t_{\mathrm{fine}} = b_k + \frac{u - F_k}{F_{k+1} - F_k}(b_{k+1} - b_k).
+  \label{eq:ch06_inverse_cdf}
+\end{equation}
+++++
+
+이 **역변환 샘플링(Inverse Transform Sampling)**을 거치면 밀도가 높은 머그컵 표면 근처에 latexmath:[N_f]개의 Fine 샘플이 촘촘히 몰리게 됩니다. 최종적으로 Coarse 샘플과 Fine 샘플을 합쳐 깊이 순으로 정렬한 총 latexmath:[N_c + N_f]개의 점으로 Fine 네트워크를 평가해 latexmath:[\hat{C}_f(\mathbf{r})]를 계산합니다.
+
+===== 4. 광도 손실 함수(Photometric MSE Loss)
+
+학습 시에는 카메라 포즈가 알려진 다중 시점 이미지들로부터 매 스텝 배치 크기 latexmath:[|\mathcal{R}|]개의 광선을 무작위 추출하고, Coarse와 Fine 렌더링 색상이 실제 관측 픽셀 색상 latexmath:[C(\mathbf{r})]과 일치하도록 평균제곱오차(MSE)를 최소화합니다 (Mildenhall et al. 2020).
+[stem]
+++++
+\begin{equation}
+  \mathcal{L}(\Theta_c, \Theta_f)
+  = \sum_{\mathbf{r} \in \mathcal{R}} \Bigl(
+    \bigl\|\hat{C}_c(\mathbf{r}) - C(\mathbf{r})\bigr\|_2^2
+    + \bigl\|\hat{C}_f(\mathbf{r}) - C(\mathbf{r})\bigr\|_2^2
+  \Bigr).
+  \label{eq:ch06_nerf_loss}
+\end{equation}
+++++
+
+Coarse 네트워크에도 손실을 걸어 두어야 Coarse 가중치 latexmath:[w_i]가 물체 표면을 정확히 가리키는 좋은 PDF로 학습되기 때문입니다.
+
+==== PyTorch 구현: 위치 인코딩, NeRF MLP, 역변환 샘플링 통합 구현
+
+이제 방금 유도한 세 가지 핵심 모듈을 하나의 깔끔한 PyTorch 코드로 조립해 봅시다. 앞 절의 `volume_render` 함수(해당 코드 리스팅)와 그대로 연결하여 바로 학습 루프를 돌릴 수 있습니다.
+
+[source,python]
+----
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class PositionalEncoding(nn.Module):
+    def __init__(self, num_freqs: int, include_input: bool = True):
+        super().__init__()
+        self.include_input = include_input
+        # 2^0 * pi, 2^1 * pi, ..., 2^{L-1} * pi
+        freqs = (2.0 ** torch.arange(num_freqs)) * math.pi
+        self.register_buffer("freqs", freqs)                # [L]
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: [..., D] -> out: [..., D * (1 + 2L)]
+        out = [x] if self.include_input else []
+        angles = x.unsqueeze(-1) * self.freqs               # [..., D, L]
+        out.append(torch.sin(angles).flatten(-2))           # [..., D*L]
+        out.append(torch.cos(angles).flatten(-2))           # [..., D*L]
+        return torch.cat(out, dim=-1)
+
+
+class NeRFMLP(nn.Module):
+    def __init__(
+        self,
+        l_pos: int = 10,
+        l_dir: int = 4,
+        hidden_dim: int = 256,
+        skip_layer: int = 4,
+    ):
+        super().__init__()
+        self.enc_x = PositionalEncoding(l_pos, include_input=True)
+        self.enc_d = PositionalEncoding(l_dir, include_input=True)
+        in_x = 3 * (1 + 2 * l_pos)                          # 63
+        in_d = 3 * (1 + 2 * l_dir)                          # 27
+        self.skip_layer = skip_layer
+
+        self.pts_layers = nn.ModuleList()
+        for i in range(8):
+            dim_in = in_x if i == 0 else (
+                hidden_dim + in_x if i == skip_layer else hidden_dim
+            )
+            self.pts_layers.append(nn.Linear(dim_in, hidden_dim))
+
+        self.sigma_head = nn.Linear(hidden_dim, 1)
+        self.feat_head = nn.Linear(hidden_dim, hidden_dim)
+        self.dir_layer = nn.Linear(hidden_dim + in_d, hidden_dim // 2)
+        self.rgb_head = nn.Linear(hidden_dim // 2, 3)
+
+    def forward(
+        self,
+        pts: torch.Tensor,     # [R, N, 3]
+        dirs: torch.Tensor,    # [R, 3] 단위 시선 방향
+    ):
+        R, N, _ = pts.shape
+        x_enc = self.enc_x(pts)                             # [R, N, 63]
+        d_exp = dirs.unsqueeze(1).expand(R, N, 3)           # [R, N, 3]
+        d_enc = self.enc_d(d_exp)                           # [R, N, 27]
+
+        h = x_enc
+        for i, layer in enumerate(self.pts_layers):
+            if i == self.skip_layer:
+                h = torch.cat([h, x_enc], dim=-1)           # 스킵 연결
+            h = F.relu(layer(h))
+
+        # 밀도 sigma는 위치 x에만 의존 (시선 방향 차단!)
+        sigma = F.softplus(self.sigma_head(h).squeeze(-1))  # [R, N]
+        feat = self.feat_head(h)                            # [R, N, H]
+
+        # 색상 rgb는 위치 특징 feat + 시선 방향 d_enc 결합
+        h_col = F.relu(self.dir_layer(torch.cat([feat, d_enc], dim=-1)))
+        rgb = torch.sigmoid(self.rgb_head(h_col))           # [R, N, 3]
+        return sigma, rgb
+
+
+@torch.no_grad()
+def sample_pdf(
+    bins: torch.Tensor,        # [R, M+1] 구간 경계 (t_vals 중간점들)
+    weights: torch.Tensor,     # [R, M] Coarse 가중치 (양 끝 제외)
+    n_samples: int,            # Fine 샘플 수 N_f
+) -> torch.Tensor:
+    # 1. PDF 및 CDF 구성 (0 나눗셈 방지)
+    weights = weights + 1e-5                                # [R, M]
+    pdf = weights / torch.sum(weights, dim=-1, keepdim=True)
+    cdf = torch.cumsum(pdf, dim=-1)                         # [R, M]
+    cdf = torch.cat([torch.zeros_like(cdf[:, :1]), cdf], dim=-1)
+
+    # 2. 균등 난수 u ~ U[0, 1] 생성 (계층화)
+    R = bins.shape[0]
+    u = torch.linspace(0.0, 1.0, n_samples, device=bins.device)
+    u = u.expand(R, n_samples).contiguous()                 # [R, N_f]
+
+    # 3. searchsorted로 F_k <= u < F_{k+1} 구간 찾기
+    inds = torch.searchsorted(cdf, u, right=True)           # [R, N_f]
+    below = torch.clamp(inds - 1, min=0)
+    above = torch.clamp(inds, max=cdf.shape[-1] - 1)
+
+    cdf_below = torch.gather(cdf, 1, below)                 # [R, N_f]
+    cdf_above = torch.gather(cdf, 1, above)                 # [R, N_f]
+    bin_below = torch.gather(bins, 1, below)                # [R, N_f]
+    bin_above = torch.gather(bins, 1, above)                # [R, N_f]
+
+    # 4. 역변환 선형 보간
+    denom = cdf_above - cdf_below
+    denom = torch.where(denom < 1e-5, torch.ones_like(denom), denom)
+    t_fine = bin_below + ((u - cdf_below) / denom) * (bin_above - bin_below)
+    return t_fine                                           # [R, N_f]
+----
+
+실제 학습 루프에서는 `sample_pdf`에서 얻은 `t_fine`을 Coarse 깊이 `t_coarse`와 `torch.cat`으로 합친 뒤 `torch.sort(..., dim=-1)`로 정렬해 총 latexmath:[N_c + N_f]개의 점을 만들고, 이를 Fine `NeRFMLP`와 `volume_render`에 통과시켜 위 식의 MSE 손실을 역전파합니다. (이때 `sample_pdf`의 출력에는 `detach()`가 적용되어 있어 Coarse와 Fine의 기울기 경로가 깔끔하게 분리됩니다.)
+
+=== 실전 함정과 디버깅 가이드 (Failure Modes & Debugging)
+
+NeRF를 처음 바닥부터 구현해 돌려보면, 코드에 문법 오류가 없는데도 화면이 새까맣거나 공중에 구름 같은 잡티가 떠다니는 경험을 거의 누구나 하게 됩니다. 자주 마주치는 네 가지 실패 원인과 진단법을 미리 짚어 둡시다.
+
+. **공중에 뜬 유령 밀도(Floaters)**: 카메라 시점 수가 적거나 카메라 포즈(COLMAP 등)에 미세한 오차가 있으면, NeRF가 카메라 바로 앞 허공에 반투명한 안개 덩어리를 띄워 특정 사진의 색만 끼워 맞추는 현상이 생깁니다. 진단하려면 렌더링된 색상 대신 **기대 깊이 맵 latexmath:[\hat{D}(\mathbf{r})]**(위 식)을 시각화해 보세요. 컵 앞 허공에 밝은 얼룩이 보이면 Floater입니다. 완화책으로는 latexmath:[t_n]을 물체보다 살짝 앞쪽으로 타이트하게 잡거나, 밀도 출력에 초기 학습 단계에서 작은 가우시안 노이즈를 더해 주는 것이 효과적입니다.
+
+. **초기화 직후 모든 픽셀이 검은색/흰색으로 고정(Dead ReLU)**: 밀도 헤드에 `ReLU`를 쓸 때 초기 편향(bias)이 음수로 잡히면 모든 점에서 latexmath:[\sigma = 0]이 되어 기울기가 latexmath:[0]으로 죽어 버릴 수 있습니다. 해당 코드 리스팅처럼 `F.softplus`를 쓰거나, `ReLU`를 쓸 경우 밀도 헤드의 초기 바이어스를 양수(예: latexmath:[0.1])로 설정하면 학습 초반에 안정적으로 기울기가 흐릅니다.
+
+. **좌표계 스케일 불일치와 Near/Far 범위 오류**: 1부에서 맞춘 월드 좌표계에서 머그컵이 원점 반경 latexmath:[1.0] 안에 있고 카메라가 거리 latexmath:[4.0]에 있다면, 탐색 범위는 latexmath:[ [t_n, t_f\] = [2.0, 6.0\]] 정도가 적절합니다. 만약 latexmath:[t_f = 100]처럼 지나치게 넓게 잡으면 Coarse 샘플 대부분이 물체를 비껴가 학습이 수렴하지 않으며, 반대로 좌표가 latexmath:[ [-1, 1\]] 범위를 크게 벗어나면 위치 인코딩 latexmath:[\sin(2^{L-1}\pi p)]가 과도하게 진동해 앨리어싱이 생깁니다.
+
+. **메모리 폭주(OOM)와 렌더링 속도 병목**: NeRF는 이미지 한 장 전체의 광선을 한 번에 GPU에 올릴 수 없습니다. 학습 시에는 반드시 광선 배치 단위(예: `R = 1024` 또는 `4096`개)로 나누어(chunking) 순전파해야 합니다. 이러한 수백만 번의 MLP 질의 병목은 이어지는 장에서 배울 멀티해시 그리드(Instant-NGP) (Müller et al. 2022), 암시적 표면 볼륨 렌더링(NeuS) (Wang et al. 2021), 그리고 실시간 래스터화 기반의 3D Gaussian Splatting (Kerbl et al. 2023)이 등장하게 된 직접적인 동기가 됩니다.
+
+[IMPORTANT]
+.누적 프로젝트 체크포인트 2: 한 장면 미니 NeRF 과적합
+====
+체크포인트 1의 카메라와 RGB 이미지 중 8–15장을 사용해 작은 NeRF를 한 장면에 과적합시킵니다. **필수 로그:** 학습/검증 PSNR, 광선별 누적 가중치 latexmath:[\sum_i w_i], 기대 깊이, 초당 광선 수, 최고 메모리. **통과 기준:** 먼저 단일 이미지에서 PSNR 30 dB 이상을 달성한 뒤 다중 시점으로 확장하고, 빈 광선의 latexmath:[\sum_iw_i]가 0에 가깝고 물체 광선은 1에 가까운지 확인합니다. 새 시점 품질이 낮을 때는 네트워크 크기보다 포즈·near/far·좌표 스케일을 먼저 점검합니다.
+====
+
+=== 핵심 요약 및 연습문제
+
+==== 핵심 요약
+
+* **연속에서 이산으로**: 볼륨 렌더링은 광선을 따라 빛이 매질에 흡수되고(투과율 latexmath:[T(t)]) 자체 방출되는(방출-흡수 모델) 물리 과정을 적분하며, 구간별 상수 가정을 통해 이산 레이 마칭 공식 latexmath:[\hat{C}(\mathbf{r}) = \sum_i T_i (1 - \exp(-\sigma_i \delta_i)) \mathbf{c}_i]로 완전 미분 가능하게 계산됩니다.
+
+* **NeRF의 3박자**: NeRF의 놀라운 3D 복원 품질은 단순히 MLP에 3D 좌표를 넣은 덕분이 아니라, (1) 밀도 latexmath:[\sigma(\mathbf{x})]와 시점 의존 색상 latexmath:[\mathbf{c}(\mathbf{x}, \mathbf{d})]의 구조적 분리, (2) 스펙트럼 편향을 깨는 푸리에 위치 인코딩 latexmath:[\gamma(\mathbf{p})], (3) 빈 공간 낭비를 줄이는 Coarse-to-Fine 계층적 샘플링의 결합에서 탄생합니다.
+
+==== 연습문제
+
+. **(수식 유도)** 일정한 밀도 latexmath:[\sigma > 0]와 색상 latexmath:[\mathbf{c}]를 가진 균일 구간 latexmath:[ [t_i, t_{i+1}\]] (길이 latexmath:[\delta_i = t_{i+1} - t_i])에 대해 연속 볼륨 렌더링 적분 latexmath:[\int_{t_i}^{t_{i+1}} \exp(-\sigma(t - t_i))\,\sigma\,\mathbf{c}\,dt]를 직접 적분하여 이산 불투명도 식 latexmath:[\alpha_i = 1 - \exp(-\sigma \delta_i)]를 유도해 봅시다. 또한 latexmath:[\sigma \delta_i \ll 1]일 때 테일러 1차 근사를 적용하면 latexmath:[\alpha_i \approx \sigma \delta_i]가 됨을 보이고, 이것이 해당 코드 리스팅의 리만 합과 어떤 관계인지 설명해 봅시다.
+
+. **(위치 인코딩 실험)** latexmath:[256 \times 256] 해상도의 고주파 2D 이미지(예: 체커보드나 머그컵 사진) 한 장을 준비하여, 정규화된 픽셀 좌표 latexmath:[(x, y) \in [-1, 1\]^2]에서 RGB를 예측하는 4층 MLP를 학습시켜 봅시다. 위치 인코딩 없이 latexmath:[(x, y)]를 그대로 넣었을 때와 해당 코드 리스팅의 `PositionalEncoding`을 주파수 대역 latexmath:[L \in \{2, 6, 10\}]으로 바꾸어 넣었을 때의 PSNR과 복원 선명도 차이를 비교해 봅시다.
+
+. **(연산량 및 병목 분석)** latexmath:[800 \times 800] 해상도 이미지 1장을 NeRF로 렌더링할 때 픽셀당 Coarse 64개, Fine 128개(총 latexmath:[N_c + N_f = 192]개)의 샘플을 질의한다고 가정합시다. 이미지 1장을 그리는 데 총 몇 번의 MLP 순전파가 필요한지 계산해 봅시다. (__힌트__: Coarse 네트워크는 픽셀당 64회, Fine 네트워크는 결합된 latexmath:[64 + 128 = 192]회를 질의하므로 픽셀당 총 256회입니다. 여기에 latexmath:[800 \times 800]을 곱해 보고, 왜 실시간 60 FPS 달성이 어려운지 논의해 봅시다.)
+
+. **(코드 확장: 기대 깊이 및 투과율 검증)** 해당 코드 리스팅의 `volume_render` 함수를 실행하여 임의의 양수 밀도 텐서 `sigma`에 대해 항상 latexmath:[0 \le \sum_{i=1}^{N} w_i \le 1]이 성립하는지, 그리고 `white_bg=True`일 때 latexmath:[\sigma \equiv 0]인 빈 공간 광선이 정확히 latexmath:[(1, 1, 1)]을 반환하는지 단위 테스트를 작성해 검증해 봅시다.
+=== 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
+
+[IMPORTANT]
+.인출 점검 (Retrieval Check — 책을 덮고 백지에 답해 보기)
+====
+. 연속 볼륨 렌더링 방정식에서 이산 레이 마칭 공식 latexmath:[\hat{C}(\mathbf{r}) = \sum_i T_i (1 - e^{-\sigma_i \delta_i}) \mathbf{c}_i]을 유도하고, latexmath:[T_i = \prod_{j<i}(1 - \alpha_j)]를 `torch.cumprod`로 구현할 때 왜 첫 원소에 `1.0`을 패딩(exclusive cumprod)해야 하는지 설명하십시오.
+. 표준 ReLU MLP에 3D 좌표 latexmath:[(x, y, z)]를 바로 넣으면 렌더링 결과가 흐릿해지는 이유(스펙트럴 편향)와 푸리에 위치 인코딩 latexmath:[\gamma(\mathbf{x})]이 이를 해결하는 원리를 설명하십시오.
+. NeRF에서 밀도 latexmath:[\sigma]는 위치 latexmath:[\mathbf{x}]에만 의존하고 색상 latexmath:[\mathbf{c}]는 시선 방향 latexmath:[\mathbf{d}]에도 의존하도록 아키텍처를 분리한 물리적 이유를 말하십시오.
+====
+
+[TIP]
+.10분 집중 드릴 & 직접성 연결 (Drill & Directness)
+====
+* **병목 드릴:** 균일 밀도 매질(latexmath:[\sigma=0.5, t \in [0, 2\], \mathbf{c}=(1,1,1)])에서 해석적 적분값 latexmath:[1 - e^{-1} \approx 0.6321]과 본인이 작성한 이산 레이 마칭 함수의 출력 오차가 샘플 수 `N=256`에서 `1e-3` 이하로 수렴하는지 검증하십시오.
+* **실습 연결:** 지금 바로 <<lab-03-nerf, 실습 3 (Assignment 3): 볼륨 렌더링, NeRF & VolSDF>>로 이동해 미분 가능한 볼륨 렌더러와 Lego 불도저 NeRF를 직접 구현하고 학습하십시오!
+====

@@ -1,0 +1,159 @@
+ifndef::imagesdir[:imagesdir: images]
+ifndef::stem[:stem: latexmath]
+ifndef::xrefstyle[:xrefstyle: short]
+
+[[ch-00b-setup-warmup]]
+== 실습 환경 구축과 3D 수학·PyTorch 워밍업
+
+[IMPORTANT]
+.이 장의 학습 목표
+====
+본격적인 3D 비전 이론에 들어가기 전에, CMU 16-825 실습 과제 5개를 막힘없이 따라갈 수 있도록 **개발 환경·필수 3D 선형대수·PyTorch 텐서 감각**을 30분 안에 워밍업합니다.
+
+* Linux(CUDA GPU), macOS(Apple Silicon), Google Colab 환경에서 PyTorch와 PyTorch3D를 깔끔하게 설치하고 동작을 확인합니다.
+* 3D 비전 전체에서 수백 번 반복되는 4가지 선형대수 도구(내적, 외적, 직교 회전 행렬, 동차 좌표)의 기하학적 직관을 잡습니다.
+* 3D 딥러닝 코드에서 가장 잦은 버그 원인인 텐서 차원(`[B, N, 3]`), 브로드캐스팅, `torch.bmm`·`einsum` 연산을 직접 실행해 검증합니다.
+====
+
+=== 1. PyTorch & PyTorch3D 실습 환경 구축
+
+CMU 16-825의 실습 과제는 **PyTorch**와 Meta가 공개한 3D 딥러닝 라이브러리 **PyTorch3D**를 기반으로 합니다. 입문자가 가장 먼저 겪는 장벽이 바로 PyTorch3D 설치이므로, 자신의 컴퓨터 환경에 맞는 경로 하나를 선택하십시오.
+
+[cols="1,2,2", options="header"]
+.환경별 권장 설치 경로 비교
+|===
+| 환경 | 추천 설치 방식 | 참고 사항
+
+| **Google Colab (입문자 최우선 추천)**
+| 무료 T4 GPU 런타임에서 사전 빌드된 wheel 설치
+| 로컬 환경 충돌 없이 3분 만에 Assignment 1–5 전체 실습 가능
+
+| **Linux + NVIDIA GPU**
+| `conda` 가상환경 + CUDA 버전에 맞는 PyTorch3D wheel 설치
+| NeRF(실습 3), 3DGS·SDS(실습 4) 학습 속도가 가장 빠름
+
+| **macOS (Apple Silicon M1/M2/M3/M4)**
+| `conda`/`venv` + CPU/MPS PyTorch + 소스 빌드(또는 순수 PyTorch 드릴 실행)
+| PyTorch3D의 일부 CUDA 커널은 CPU 모드로 동작; 대용량 학습은 Colab 병행 권장
+|===
+
+==== 기본 가상환경과 패키지 설치 명령
+
+[source,bash]
+----
+# 1) 가상환경 생성 (Python 3.10 또는 3.11 권장)
+python3 -m venv .venv
+source .venv/bin/activate
+
+# 2) 기본 패키지 설치 (PyTorch, NumPy, 이미지/GIF 저장, Marching Cubes)
+pip install torch torchvision numpy matplotlib imageio PyMCubes
+
+# 3) PyTorch3D 설치 (Colab / Linux CUDA 환경 예시)
+pip install "git+https://github.com/facebookresearch/pytorch3d.git@stable"
+----
+
+[TIP]
+.PyTorch3D 설치가 오래 걸리거나 에러가 날 때의 울트라 러닝 우회 전략
+====
+설치 문제로 첫날부터 의욕을 잃지 마십시오! 이 책의 이론 코드와 `examples/assignments/verify_all_drills.py`는 **PyTorch3D 없이도 순수 PyTorch와 NumPy만으로 100% 실행**되도록 설계되어 있습니다. 로컬에서는 순수 PyTorch 드릴로 수식과 텐서를 먼저 검증하고, PyTorch3D 렌더링(실습 1·2)과 GPU 학습(실습 3·4)은 Google Colab 무료 GPU에서 바로 돌리는 조합이 입문자에게 가장 효율적입니다.
+====
+
+==== 설치 확인 및 디바이스 선택 스니펫
+
+[source,python]
+----
+import torch
+
+def get_device() -> torch.device:
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+device = get_device()
+print(f"PyTorch {torch.__version__} | Active device: {device}")
+----
+
+=== 2. 3D 비전에서 매일 쓰는 선형대수 4대 도구
+
+선형대수 교과서 한 권을 다 복습할 필요는 없습니다. CMU 16-825 전체에서 실제로 반복 등장하는 연산은 딱 네 가지입니다.
+
+==== 도구 1: 내적(Dot Product) — 각도, 정렬 정도, 그리고 조명 밝기
+
+두 단위 벡터 latexmath:[\mathbf{a}, \mathbf{b} \in \mathbb{R}^3]의 내적은 사이각 latexmath:[\theta]의 코사인 값입니다.
+
+[stem]
+++++
+\mathbf{a} \cdot \mathbf{b} = \sum_{k=1}^{3} a_k b_k = \|\mathbf{a}\|_2 \|\mathbf{b}\|_2 \cos\theta
+++++
+
+* **어디에 쓰이나요?** 표면 법선 latexmath:[\mathbf{n}]과 광원 방향 latexmath:[\mathbf{l}]의 내적 latexmath:[\max(0, \mathbf{n} \cdot \mathbf{l})]이 바로 3장의 람베르트 확산 조명(Diffuse Shading)입니다. 내적이 양수면 빛을 정면으로 받고, 0 이하면 그림자(뒷면)입니다.
+
+==== 도구 2: 외적(Cross Product) — 표면 법선과 삼각형 면적
+
+두 3D 벡터 latexmath:[\mathbf{a}, \mathbf{b}]의 외적 latexmath:[\mathbf{a} \times \mathbf{b}]는 **두 벡터 모두에 수직인 새로운 3D 벡터**를 만들며, 그 크기는 두 벡터가 이루는 평행사변형의 넓이입니다.
+
+* **어디에 쓰이나요?** 삼각형의 세 정점 latexmath:[\mathbf{v}_0, \mathbf{v}_1, \mathbf{v}_2]에서 두 변 latexmath:[\mathbf{e}_1 = \mathbf{v}_1 - \mathbf{v}_0], latexmath:[\mathbf{e}_2 = \mathbf{v}_2 - \mathbf{v}_0]을 외적하면 **삼각형 면의 법선 방향**과 **면적**(latexmath:[\frac{1}{2}\|\mathbf{e}_1 \times \mathbf{e}_2\|_2])을 한 번에 얻습니다(2장, 실습 1).
+
+==== 도구 3: 직교 회전 행렬(Rotation Matrix, latexmath:[SO(3)])
+
+3D 회전을 나타내는 latexmath:[3 \times 3] 행렬 latexmath:[R]은 길이나 각도를 찌그러뜨리지 않으므로, 역행렬이 곧 전치 행렬(transpose)입니다.
+
+[stem]
+++++
+R^\top R = I, \qquad R^{-1} = R^\top, \qquad \det(R) = +1
+++++
+
+* **어디에 쓰이나요?** 카메라 외부 파라미터에서 월드 → 카메라 변환(latexmath:[\mathbf{X}_c = R \mathbf{X}_w + \mathbf{t}])을 역으로 되돌려 카메라 → 월드 변환을 구할 때 역행렬을 복잡하게 계산할 필요 없이 latexmath:[R^\top]만 곱하면 됩니다(3장, 실습 1).
+
+==== 도구 4: 동차 좌표(Homogeneous Coordinates)
+
+3D 점 latexmath:[(x, y, z)^\top] 끝에 숫자 `1`을 하나 붙여 4차원 벡터 latexmath:[(x, y, z, 1)^\top]로 표현하면, **회전과 평행이동을 단 하나의 latexmath:[4 \times 4] 행렬 곱셈으로 합칠 수 있습니다.**
+
+[stem]
+++++
+\begin{bmatrix} \mathbf{X}_c \\ 1 \end{bmatrix}
+=
+\begin{bmatrix} R & \mathbf{t} \\ \mathbf{0}^\top & 1 \end{bmatrix}
+\begin{bmatrix} \mathbf{X}_w \\ 1 \end{bmatrix}
+=
+\begin{bmatrix} R\mathbf{X}_w + \mathbf{t} \\ 1 \end{bmatrix}
+++++
+
+=== 3. PyTorch 3D 텐서 감각 워밍업
+
+3D 비전 코드를 읽고 쓸 때 텐서 차원(shape)을 주석으로 달아 두는 습관은 디버깅 시간을 절반 이하로 줄여 줍니다. 이 책 전체에서 사용하는 표준 텐서 차원 규약은 다음과 같습니다.
+
+* **배치 포인트 클라우드 / 메쉬 정점:** `[B, N, 3]` (`B`: 배치 크기, `N`: 점 개수, `3`: `(x, y, z)`)
+* **배치 회전 행렬 / 카메라 내부 행렬:** `[B, 3, 3]`
+* **배치 평행이동 벡터:** `[B, 3]`
+* **광선 원점과 단위 방향:** `[R, 3]` (`R`: 광선 개수), 광선 위 샘플 점: `[R, S, 3]` (`S`: 광선당 샘플 수)
+
+[source,python]
+----
+import torch
+
+# 1) 배치 점군 [B=2, N=100, 3]에 배치 회전 R [2, 3, 3]과 이동 t [2, 3] 적용
+B, N = 2, 100
+pts_w = torch.randn(B, N, 3)
+R = torch.eye(3).unsqueeze(0).repeat(B, 1, 1)  # [2, 3, 3]
+t = torch.tensor([[0.0, 0.0, 3.0], [1.0, 0.0, 3.0]])  # [2, 3]
+
+# 열벡터 규약 X_c = R @ X_w + t 를 배치 점군에 적용할 때는 R.transpose(1, 2)를 오른쪽에 곱합니다.
+pts_c = torch.bmm(pts_w, R.transpose(1, 2)) + t.unsqueeze(1)  # [2, 100, 3]
+assert pts_c.shape == (B, N, 3)
+
+# 2) 쌍별 거리 행렬 [B, N, M] 계산 (Chamfer Distance와 k-NN의 핵심!)
+P = torch.randn(B, 32, 3)
+Q = torch.randn(B, 48, 3)
+dist_matrix = torch.cdist(P, Q)  # [2, 32, 48]
+assert dist_matrix.shape == (B, 32, 48)
+print("3D 텐서 워밍업 통과!", pts_c.shape, dist_matrix.shape)
+----
+
+[TIP]
+.워밍업 완료 체크 (1분 점검)
+====
+위 스니펫에서 `t.unsqueeze(1)` 대신 `t`를 그대로 더하면 어떤 에러가 나는지, 그리고 `torch.bmm(pts_w, R.transpose(1, 2))` 대신 `torch.einsum("bij,bnj->bni", R, pts_w)`를 써도 완전히 같은 결과가 나오는지 직접 확인해 보십시오. 준비가 끝났다면 이제 <<ch-01-introduction-to-3d-vision, 1장>>으로 출발합시다!
+====

@@ -1,0 +1,186 @@
+ifndef::imagesdir[:imagesdir: images]
+ifndef::stem[:stem: latexmath]
+ifndef::xrefstyle[:xrefstyle: short]
+
+[[ch-01-introduction-to-3d-vision]]
+== 3D 비전이란 무엇인가?
+
+[IMPORTANT]
+.이 장의 학습 목표 (대응 강의: L01)
+====
+* 2D 이미지 격자에 익숙한 딥러닝 모델이 3D 공간 추론에서 왜 근본적인 벽(스케일-깊이 모호성, 자기 가림, 표현의 다양성)에 부딪히는지 직관·수식·PyTorch 코드로 직접 확인합니다.
+* CMU 16-825 전체 커리큘럼을 관통하는 **네 가지 큰 질문(표현·복원·렌더링·생성과 이해)**이 이 책의 12개 이론 장과 5개 PyTorch3D 실습 과제로 어떻게 연결되는지 전체 지도를 그립니다.
+* 3D 비전 논문이나 코드를 처음 만났을 때 당황하지 않고 구조를 파악할 수 있는 **네 가지 분석 프레임워크**를 익힙니다.
+====
+
+=== 1. 왜 3D 비전은 2D 비전보다 어려울까?
+
+2D 컴퓨터 비전의 세계는 매우 평화롭습니다. 사진 분류, 객체 탐지, 이미지 분할 등 거의 모든 문제가 latexmath:[(H, W, 3)] 크기의 규칙적인 2D 픽셀 격자라는 단 하나의 표준 표현 위에서 돌아가기 때문입니다.
+
+그런데 로봇 팔이 책상 위 머그컵의 손잡이를 잡거나, 자율주행차가 앞차와의 거리를 재거나, AR 안경이 방 안에 가상의 의자를 자연스럽게 올려놓으려면 2D 픽셀 상자만으로는 부족합니다. 물체의 정확한 3차원 위치, 크기, 표면의 방향, 심지어 지금 보이지 않는 뒷면의 모양까지 추론해야 합니다.
+
+그렇다면 “기존 2D CNN에 사진을 넣고 3D 좌표를 바로 예측하면 되지 않을까?”라는 생각이 듭니다. 하지만 3D 세계가 2D 사진으로 눌리는 순간, 물리적으로 복구하기 어려운 두 가지 정보 손실이 일어납니다.
+
+[NOTE]
+.입문자 직관 먼저 잡기: 사진 1장만으로는 왜 크기를 알 수 없을까?
+====
+손가락 끝에 올린 작은 장난감 자동차와 멀리 주차된 진짜 자동차는 카메라 사진 위에서 **완전히 똑같은 픽셀 크기**로 찍힐 수 있습니다. 3D 세계가 2D 사진으로 눌릴 때 **깊이(latexmath:[Z]) 정보 1차원이 증발**하기 때문입니다. *Learning for 3D Vision*은 이 사라진 깊이를 **기하학(여러 각도에서 보기)**과 **딥러닝(“의자는 보통 이렇게 생겼다”는 사전 지식)**의 결합으로 되살리는 학문입니다.
+====
+
+* **스케일-깊이 모호성(Scale-Depth Ambiguity):** 2배 멀리 있는 2배 큰 물체는 카메라 센서에 완전히 똑같은 픽셀로 맺힙니다.
+* **자기 가림(Self-Occlusion):** 머그컵 앞면 사진 한 장에는 뒷면에 손잡이가 있는지, 안쪽이 비어 있는지 기록되지 않습니다. 수학적으로 하나의 2D 사진에 대응하는 타당한 3D 형상은 무수히 많으며, 이를 **불량 설정 역문제(ill-posed inverse problem)**라고 부릅니다.
+* **표현의 다양성:** 2D에는 “픽셀 격자” 하나만 있지만, 3D에는 복셀(Voxel), 포인트 클라우드(Point Cloud), 메쉬(Mesh), 암시적 함수(SDF), NeRF, 3D 가우시안(3DGS) 등 목적에 따라 쓰는 그릇이 모두 다릅니다.
+
+=== 2. 수식과 코드로 직접 확인하는 투영 모호성
+
+카메라가 3D 세계의 한 점을 2D 이미지 픽셀로 옮기는 가장 기본적인 수학 모델은 **핀홀 카메라(Pinhole Camera)**입니다. 월드 좌표계의 3D 점 latexmath:[\mathbf{X}_w = (X_w, Y_w, Z_w)^\top]에 카메라 외부 파라미터(회전 latexmath:[R \in SO(3)], 평행이동 latexmath:[\mathbf{t} \in \mathbb{R}^3])를 적용하면 카메라 좌표계의 점 latexmath:[\mathbf{X}_c]를 얻습니다.
+
+[stem]
+++++
+\mathbf{X}_c = R \mathbf{X}_w + \mathbf{t}
+++++
+
+여기에 카메라 내부 파라미터 행렬 latexmath:[K] (초점거리 latexmath:[f_x, f_y], 주점 latexmath:[c_x, c_y])를 곱하고 깊이 latexmath:[Z_c]로 나누면 2D 픽셀 좌표 latexmath:[(u, v)]가 결정됩니다.
+
+[stem]
+++++
+Z_c \begin{bmatrix} u \\ v \\ 1 \end{bmatrix}
+=
+\begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}
+\begin{bmatrix} X_c \\ Y_c \\ Z_c \end{bmatrix}
+\quad\Longrightarrow\quad
+u = f_x \frac{X_c}{Z_c} + c_x, \qquad v = f_y \frac{Y_c}{Z_c} + c_y
+++++
+
+이제 latexmath:[\mathbf{X}_c]에 양수 latexmath:[\lambda > 0]를 곱해 크기와 깊이를 동시에 latexmath:[\lambda]배 키운 새로운 점 latexmath:[\mathbf{X}_c' = \lambda \mathbf{X}_c]를 대입해 보십시오.
+
+[stem]
+++++
+u' = f_x \frac{\lambda X_c}{\lambda Z_c} + c_x = u, \qquad
+v' = f_y \frac{\lambda Y_c}{\lambda Z_c} + c_y = v
+++++
+
+분자와 분모의 latexmath:[\lambda]가 정확히 약분됩니다. 즉, 카메라 원점에서 픽셀 latexmath:[(u, v)]를 지나 뻗어 나가는 광선(ray) 위의 **모든 3D 점은 완전히 동일한 픽셀에 찍힙니다.** 아래 PyTorch 코드로 이를 직접 확인해 봅시다.
+
+.핀홀 투영의 스케일-깊이 모호성 PyTorch 검증
+[source,python]
+----
+import torch
+
+def project_points_pinhole(
+    points_w: torch.Tensor,  # [B, N, 3] 월드 3D 점
+    K: torch.Tensor,         # [B, 3, 3] 카메라 내부 행렬
+    R: torch.Tensor,         # [B, 3, 3] W2C 회전 행렬
+    t: torch.Tensor,         # [B, 3]    W2C 평행이동 벡터
+    eps: float = 1e-6,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """월드 3D 점군을 핀홀 카메라로 2D 픽셀 좌표에 투영합니다."""
+    points_c = torch.bmm(points_w, R.transpose(1, 2)) + t.unsqueeze(1)  # [B, N, 3]
+    proj_h = torch.bmm(points_c, K.transpose(1, 2))                     # [B, N, 3]
+    depth = proj_h[..., 2:3]                                            # [B, N, 1]
+    if torch.any(depth <= eps):
+        raise ValueError("모든 점은 카메라 앞쪽(Z_c > 0)에 있어야 합니다.")
+    pixels = proj_h[..., :2] / depth                                    # [B, N, 2]
+    return pixels, depth.squeeze(-1)
+
+if __name__ == "__main__":
+    K = torch.tensor([[[500.0, 0.0, 320.0],
+                       [0.0, 500.0, 240.0],
+                       [0.0,   0.0,   1.0]]])
+    R = torch.eye(3).unsqueeze(0)
+    t = torch.zeros(1, 3)
+
+    # 깊이 Z=2.0m의 작은 머그컵 vs. 2배 멀고 2배 큰 머그컵(Z=4.0m)
+    small_mug = torch.tensor([[[-0.1, -0.1, 2.0], [ 0.1, -0.1, 2.0],
+                               [ 0.1,  0.1, 2.0], [-0.1,  0.1, 2.0]]])
+    large_mug = 2.0 * small_mug
+
+    uv_small, z_small = project_points_pinhole(small_mug, K, R, t)
+    uv_large, z_large = project_points_pinhole(large_mug, K, R, t)
+
+    print(f"깊이 비율: {(z_large / z_small).mean().item():.1f}x")
+    print(f"최대 2D 픽셀 차이: {(uv_small - uv_large).abs().max().item():.6f} px")
+    # 출력: 깊이 비율: 2.0x | 최대 2D 픽셀 차이: 0.000000 px
+----
+
+[WARNING]
+.초심자가 가장 자주 빠지는 함정: 2D 재투영 오차만 줄이면 3D가 맞을까?
+====
+단일 사진으로 3D 모델을 학습할 때, 예측한 3D를 다시 그 카메라로 투영한 2D 실루엣·픽셀 오차만 최소화하면 모델은 카메라 방향으로 물체를 납작한 판지(cardboard)처럼 찌그러뜨려도 오차를 0으로 만들 수 있습니다. 그래서 3D 비전에서는 반드시 **다중 시점 일관성**, **3D 정규화(평활화·에이코날 손실 등)**, 또는 **대규모 3D 사전 지식**을 함께 사용합니다.
+====
+
+=== 3. CMU 16-825 전체 지도: 네 가지 큰 질문
+
+이 강좌와 책은 방대한 3D 비전 분야를 **네 가지 명쾌한 질문**으로 나누어 차례대로 정복합니다. 처음부터 최신 논문 이름을 외울 필요는 없습니다. 아래 네 단계의 흐름만 머릿속에 그려 두십시오.
+
+. **1부 — 3D를 어떻게 표현하고 화면에 그릴까? (2–3장 + <<lab-01-pytorch3d-rendering, 실습 1>>)**
++
+복셀(레고 블록), 포인트 클라우드(점 구름), 메쉬(삼각형 종이접기), 암시적 함수(내·외부 판별 함수 SDF)의 차이를 익히고, 핀홀 카메라와 미분 가능한 렌더링을 배웁니다. 실습 1에서는 PyTorch3D로 360도 턴테이블, Dolly Zoom, RGB-D 점군, Marching Cubes를 직접 렌더링합니다.
+
+. **2부 — 사진 단 한 장에서 3D 모양을 어떻게 복원할까? (4–5장 + <<lab-02-single-view-to-3d, 실습 2>>)**
++
+기하학만으로는 풀 수 없는 단일 이미지 3D 복원을 딥러닝의 사전 지식으로 풀어냅니다. Chamfer Distance와 라플라시안 평활화 손실을 배우고, 실습 2에서 의자 사진 한 장으로부터 복셀·포인트·메쉬를 직접 예측해 F1@0.05 점수로 공정 비교합니다.
+
+. **3부 — 여러 장의 사진으로 사실적인 3D 장면을 어떻게 만들까? (6–9장 + <<lab-03-nerf, 실습 3>>)**
++
+3D 정답 메쉬 없이 2D 사진 여러 장만으로 장면을 복원하는 **역렌더링(Inverse Rendering)**의 세계로 들어갑니다. 볼륨 렌더링과 **NeRF**(실습 3), 매끄러운 표면을 뽑는 **VolSDF/NeuS**, 실시간 렌더링의 혁명 **3D 가우시안 스플래팅(3DGS)**, 나아가 조명 분리(Relighting)·동적 4D·다중 시점 트랜스포머(DUSt3R 등)까지 확장합니다.
+
+. **4부 — 3D를 새로 생성하고, 3D 데이터를 직접 이해하려면? (10–12장 + <<lab-04-3dgs-and-sds, 실습 4>>, <<lab-05-point-cloud-learning, 실습 5>>)**
++
+텍스트나 사진 한 장에서 새로운 3D를 만들어 내는 **Score Distillation Sampling(SDS)**과 3D 확산 모델(실습 4), 그리고 순서 없는 점군과 비정형 메쉬를 직접 입력받아 분류·분할하는 **PointNet**(실습 5)과 메쉬 딥러닝으로 여정을 완성합니다.
+
+[[tab-ch1_paradigm_comparison]]
+.CMU 16-825 4대 핵심 영역과 이 책의 이론·실습 대응표
+[cols="1,2,2,2", options="header"]
+|===
+| 영역 | 핵심 질문 | 대표 기법 | 대응 장 & 실습
+
+| **표현과 렌더링**
+| 3D를 메모리에 어떻게 담고 미분 가능하게 그릴까?
+| Voxel, Point Cloud, Mesh, SDF, SoftRasterizer
+| 2–3장, <<lab-01-pytorch3d-rendering, 실습 1>>
+
+| **단일 시점 복원**
+| 사진 1장에서 가려진 뒷면까지 어떻게 추론할까?
+| Depth/Normal, Chamfer Loss, DeepSDF, SMPL
+| 4–5장, <<lab-02-single-view-to-3d, 실습 2>>
+
+| **뉴럴 렌더링 & MVS**
+| 다중 시점 사진만으로 사실적 3D를 어떻게 복원할까?
+| NeRF, VolSDF/NeuS, 3DGS, Cost Volume, DUSt3R
+| 6–9장, <<lab-03-nerf, 실습 3>>
+
+| **생성 & 기하 딥러닝**
+| 3D를 새로 생성하고 점군·메쉬를 직접 분류하려면?
+| SDS, Zero-1-to-3, PointNet/PointNet++, MeshCNN
+| 10–12장, <<lab-04-3dgs-and-sds, 실습 4>>·<<lab-05-point-cloud-learning, 실습 5>>
+|===
+
+=== 4. 어떤 3D 비전 논문을 만나도 흔들리지 않는 4가지 질문
+
+앞으로 새로운 3D 비전 논문이나 오픈소스 저장소를 열 때마다, 복잡한 이름에 압도되지 말고 딱 **네 가지 질문**만 던져 보십시오.
+
+. **표현(Representation):** 이 모델은 3D를 무엇으로 저장하는가? (복셀? 점군? 메쉬? SDF? NeRF? 3DGS?)
+. **좌표계(Coordinate Frame):** 카메라 기준 좌표계인가, 물체 중심 정규 좌표계인가, 월드 좌표계인가?
+. **감독 신호(Supervision):** 비싼 3D 정답(메쉬·깊이)으로 학습하는가, 아니면 2D 다중 시점 사진과 미분 가능 렌더링만으로 학습하는가?
+. **기하 제약(Geometric Inductive Bias):** 핀홀 투영, 에피폴라 기하, 볼륨 적분, 순열 불변성 같은 물리·수학 법칙을 아키텍처 어디에 심어 두었는가?
+
+이 네 가지 질문에 답할 수 있다면, 여러분은 이미 CMU 16-825의 핵심 사고방식을 손에 넣은 것입니다.
+
+=== 울트라 러닝 체크포인트 (Ultralearning Checkpoint)
+
+[IMPORTANT]
+.인출 점검 (Retrieval Check — 책을 덮고 백지에 답해 보기)
+====
+. 단일 2D 이미지에서 스케일-깊이 모호성이 발생하는 이유를 핀홀 투영 수식 latexmath:[u = f_x X_c / Z_c + c_x]로 3줄 안에 증명해 보십시오.
+. 2D 재투영 오차만으로 단일 시점 3D 모델을 학습할 때 어떤 퇴화 해(degenerate solution)가 생기는지 설명하십시오.
+. 새로운 3D 비전 논문을 읽을 때 던져야 할 네 가지 질문(표현·좌표계·감독·기하 제약)을 스스로 적어 보십시오.
+====
+
+[TIP]
+.10분 집중 드릴 & 직접성 연결 (Drill & Directness)
+====
+* **병목 드릴:** 위 `project_points_pinhole` 코드에서 카메라 초점거리 `fx`를 `500`에서 `1000`으로 2배 키웠을 때, 투영된 2D 픽셀 좌표가 주점 `(320, 240)`에서 얼마나 멀어지는지 먼저 손으로 예측한 뒤 코드로 즉시 검증하십시오.
+* **파인만 직관 연습:** “왜 2D CNN에 3D 사진을 넣는 것만으로는 로봇이 머그컵 손잡이를 잡을 수 없는가?”를 비전공자 친구에게 1분 비유로 설명해 보십시오.
+* **다음 단계:** 이제 <<ch-02-3d-representations, 2장(3D 표현의 세계)>>으로 넘어가 복셀·포인트 클라우드·메쉬·SDF를 본격적으로 비교하고, 3장 직후 <<lab-01-pytorch3d-rendering, 실습 1 (Assignment 1)>>을 직접 구현합니다.
+====

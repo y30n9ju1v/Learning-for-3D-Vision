@@ -117,7 +117,7 @@ f_\theta\Bigl(\Phi\bigl(\pi(\mathbf{x})\bigr),\; z(\mathbf{x})\Bigr) = s \in [0,
 
 여기서 latexmath:[\hat{M}_v = \mathcal{R}_{\mathrm{sil}}(S, C_v)]는 예측된 3D 형상의 미분 가능 실루엣 투영, latexmath:[\hat{I}_v = \mathcal{R}_{\mathrm{rgb}}(S, C_v)]는 렌더링된 RGB 이미지, latexmath:[\odot]는 원소별 곱이며, 첫 항은 latexmath:[1 - \text{IoU}] 실루엣 손실입니다. 일반 래스터화는 픽셀이 삼각형 안쪽(1)인지 바깥쪽(0)인지 계단 함수로 끊겨 기울기가 0이지만, **Soft Rasterizer(SoftRas)**는 픽셀과 삼각형 변까지의 부호 있는 거리를 시그모이드 함수로 부드럽게 펴 주어 2D 실루엣 오차의 기울기가 3D 정점 좌표까지 매끄럽게 역전파되도록 만듭니다. 한 단계 더 나아가 같은 카테고리(예: 여러 종류의 새나 의자)의 단일 시점 이미지 컬렉션만 있는 경우에는, 카테고리 평균 템플릿과 좌우 대칭성·표면 평활성 같은 기하 사전 분포 latexmath:[\mathcal{L}_{\mathrm{prior}}(S)]를 결합해 카메라 포즈와 3D 형상을 함께 학습합니다 (Kanazawa et al. 2018).
 
-다만 2D 실루엣 감독에는 근본적인 기하학적 한계가 있습니다. 모든 카메라 시점의 실루엣 원뿔(visual cone)이 교차해 만들어 내는 최대 부피를 **Visual Hull(시각적 껍질)**이라고 부르는데, Visual Hull은 볼록한 바깥 윤곽은 잘 깎아 내지만 **머그컵 내부나 그릇 안쪽처럼 오목한(concave) 빈 공간**은 어떤 각도에서 바라보아도 바깥쪽 벽이 시선을 가려 실루엣이 항상 꽉 차 보이므로, 실루엣 손실만으로는 오목한 안쪽을 절대 파낼 수 없습니다. 이를 보완하려면 색상(광도 일관성), 음영(Shading), 또는 3부에서 다룰 볼륨 렌더링 기반 다중 시점 복원이 필요합니다.
+다만 2D 실루엣 감독에는 근본적인 기하학적 한계가 있습니다. 모든 카메라 시점의 실루엣 원뿔(visual cone)이 교차해 만들어 내는 최대 부피를 **Visual Hull(시각적 껍질)**이라고 부르는데, Visual Hull은 볼록한 바깥 윤곽과 시점에 드러나는 관통 구멍은 잘 깎아 내지만 **머그컵 안쪽 바닥처럼 관측된 어떤 실루엣에도 흔적을 남기지 않는 오목부(concave cavity)**는 실루엣 손실만으로는 복원할 수 없습니다. 이를 보완하려면 색상(광도 일관성), 음영(Shading), 또는 3부에서 다룰 볼륨 렌더링 기반 다중 시점 복원이 필요합니다.
 
 .전역 특징(Global Latent) vs. 픽셀 정렬 지역 특징(Pixel-Aligned Feature, PIFu)
 ****
@@ -543,12 +543,12 @@ LBS는 행렬 곱과 가중합만으로 이루어져 GPU에서 극도로 빠르�
 
 .선형 블렌드 스키닝(LBS) vs. 이중 쿼터니언 스키닝(DQS)
 ****
-**이중 쿼터니언 스키닝(Dual Quaternion Skinning, DQS)**은 latexmath:[4 \times 4] 강체 변환 행렬을 단위 이중 쿼터니언 latexmath:[\hat{\mathbf{q}}_k]로 표현한 뒤 가중 평균 후 정규화(latexmath:[\hat{\mathbf{q}} = \sum w_{ik}\hat{\mathbf{q}}_k / \|\sum w_{ik}\hat{\mathbf{q}}_k\|])함으로써 항상 순수한 강체 변환(부피 보존)을 유지하여 Candy-Wrapper 현상을 근본적으로 제거합니다. 다만 DQS는 비틀림 시 관절이 오히려 풍선처럼 부풀어 오르는(bulging) 경향이 있고 미분 구현이 다소 복잡합니다. 반면 SMPL은 계산이 단순하고 미분 안정성이 뛰어난 LBS를 채택하되, **데이터로 학습된 자세 블렌드셰이프 latexmath:[B_P(\boldsymbol{\theta})]**로 LBS의 부피 축소를 정교하게 보정하는 실용적 균형을 선택했습니다.
+**이중 쿼터니언 스키닝(Dual Quaternion Skinning, DQS)**은 latexmath:[4 \times 4] 강체 변환 행렬을 단위 이중 쿼터니언 latexmath:[\hat{\mathbf{q}}_k]로 표현한 뒤 가중 평균 후 정규화(latexmath:[\hat{\mathbf{q}} = \sum w_{ik}\hat{\mathbf{q}}_k / \|\sum w_{ik}\hat{\mathbf{q}}_k\|])함으로써 각 정점에 적용되는 개별 변환을 강체 변환으로 유지해, 회전 행렬 선형 혼합에서 생기는 국소 수축(Candy-Wrapper)을 크게 줄입니다(단, 정점별 스키닝 가중치가 달라지는 전체 변형장이 전역 부피를 반드시 보존하는 것은 아니며 비틀림 시 관절이 부풀어 오르는 bulging 경향이 있습니다). 반면 SMPL은 계산이 단순하고 미분 안정성이 뛰어난 LBS를 채택하되, **데이터로 학습된 자세 블렌드셰이프 latexmath:[B_P(\boldsymbol{\theta})]**로 LBS의 부피 축소를 정교하게 보정하는 실용적 균형을 선택했습니다.
 ****
 
 ===== 단일 시점 관절형 3D 복원 파이프라인(HMR 패러다임)
 
-이제 단일 RGB 사진 latexmath:[I] 한 장에서 3D 인체를 복원하는 엔드투엔드 학습 파이프라인(예: HMR 계열)을 살펴봅시다. CNN 또는 ViT 인코더가 이미지 latexmath:[I]로부터 형상 latexmath:[\hat{\boldsymbol{\beta}}], 자세 latexmath:[\hat{\boldsymbol{\theta}}] (축-각·오일러각의 경계 불연속성을 피하기 위해 2장에서 배운 **6D 연속 회전 표현** (Zhou et al. 2019)으로 출력 후 Gram–Schmidt 직교화로 latexmath:[SO(3)] 변환), 그리고 약원근 카메라 파라미터 latexmath:[\hat{\boldsymbol{\pi}}_{\mathrm{cam}} = (s, t_x, t_y)]를 예측합니다.
+이제 단일 RGB 사진 latexmath:[I] 한 장에서 3D 인체를 복원하는 엔드투엔드 학습 파이프라인(HMR 패러다임)을 살펴봅시다. CNN 또는 ViT 인코더가 이미지 latexmath:[I]로부터 형상 latexmath:[\hat{\boldsymbol{\beta}}], 자세 latexmath:[\hat{\boldsymbol{\theta}}], 그리고 약원근 카메라 파라미터 latexmath:[\hat{\boldsymbol{\pi}}_{\mathrm{cam}} = (s, t_x, t_y)]를 예측합니다(초기 HMR은 회전 행렬 기반 반복 회귀를 사용했고, 현대 후속 모델들은 오일러·축-각의 경계 불연속성을 피하기 위해 **6D 연속 회전 표현** (Zhou et al. 2019)으로 출력 후 Gram–Schmidt 직교화로 latexmath:[SO(3)]를 복원하는 방식을 널리 씁니다).
 
 SMPL 전체 과정(블렌드셰이프·관절 회귀·순기구학·LBS 식)이 완전히 미분 가능하므로, 생성된 3D 메쉬에서 추출한 포즈된 3D 관절 latexmath:[\hat{\mathbf{j}}_k = (x_k, y_k, z_k)^\top \in \mathbb{R}^3]을 약원근 투영 latexmath:[\Pi_{\hat{\boldsymbol{\pi}}_{\mathrm{cam}}}(\hat{\mathbf{j}}_k) = s \cdot (x_k, y_k)^\top + (t_x, t_y)^\top]으로 2D 이미지에 재투영하여 2D 관절 정답 latexmath:[\mathbf{x}_k^{\mathrm{2D}}]와 비교할 수 있습니다.
 [stem]

@@ -24,8 +24,8 @@ CMU 16-825의 실습 과제는 **PyTorch**와 Meta가 공개한 3D 딥러닝 라
 | 환경 | 추천 설치 방식 | 참고 사항
 
 | **Google Colab (입문자 추천)**
-| 무료 T4 GPU 런타임에서 검증된 PyTorch(2.1–2.4) + PyTorch3D 설치
-| 로컬 CUDA 충돌 없이 시작 가능(단, 데이터셋 다운로드와 NeRF/SDS 학습은 과제별 수십 분~수 시간 소요)
+| 무료 T4 GPU(사용 가능한 경우) 런타임에서 본서 검증 조합(PyTorch 2.4.1 + PyTorch3D) 설치
+| 로컬 CUDA 충돌 없이 시작 가능(Colab 기본 런타임은 수시로 갱신되므로 2026-12 검증 기준 버전을 명시적으로 맞추는 편이 안전; 데이터셋·장시간 학습은 별도 시간 소요)
 
 | **Linux + NVIDIA GPU**
 | ``conda`` 가상환경 + CUDA 버전에 맞는 PyTorch3D wheel 설치
@@ -40,7 +40,7 @@ CMU 16-825의 실습 과제는 **PyTorch**와 Meta가 공개한 3D 딥러닝 라
 
 [source,bash]
 ----
-# 1) 가상환경 생성 (PyTorch3D 공식 호환 범위인 Python 3.10 또는 3.11 권장)
+# 1) 가상환경 생성 (공식 PyTorch3D 문서 명시 범위: PyTorch 2.1.0–2.4.1 / 본서 재현 검증 환경: Python 3.10–3.11, PyTorch 2.4.1, 2026-12 기준)
 # - conda 예시: conda create -n l43dv python=3.11 -y && conda activate l43dv
 # - uv 예시   : uv venv --python 3.11 .venv && source .venv/bin/activate
 python3.11 -m venv .venv

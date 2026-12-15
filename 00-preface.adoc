@@ -18,9 +18,9 @@ ifndef::xrefstyle[:xrefstyle: short]
 .원전 출처, 판본 범위, 라이선스 및 비제휴 고지
 ====
 * **비제휴 고지:** 본서는 CMU 16-825 __Learning for 3D Vision__ 공개 강의 커리큘럼에서 영감을 받아 독자적으로 집필된 한국어 학습 해설서이며, 카네기 멜런 대학교(CMU)나 해당 강좌의 공식 출판물 또는 제휴 교재가 아닙니다.
-* **강의·과제 판본 기준 (중요):** 이론 본문은 **2025–2026 강의 커리큘럼**(LVSM, VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습은 준비 단계인 **Assignment 0(환경 구축 및 웹페이지 제출, <<ch-00b-setup-warmup, 환경 구축·워밍업 장>>)**과 **PyTorch3D 기반 5개 본과제(실습 1–5)**로 구성했습니다. 특히 **Assignment 3**은 Fall 2026 트랙(**NeRF + 3DGS**)과 Spring 2025 트랙(**NeRF + VolSDF**)을 함께 안내하며, **Assignment 4**는 Spring 2025 트랙(**3DGS & SDS**)과 Fall 2026 트랙(**Multi-View Transformers: mini-LVSM / mini-VGGT**, 9장 연계)을 모두 반영해 9장 및 <<lab-04-3dgs-and-sds, 실습 4>> 서두에 명시했습니다.
+* **강의·과제 판본 기준 (중요):** 이론 본문은 **2025–2026 강의 커리큘럼**(LVSM, VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습은 준비 단계인 **Assignment 0(환경 구축 및 웹페이지 제출, <<ch-00b-setup-warmup, 환경 구축·워밍업 장>>)**과 **PyTorch3D 기반 5개 본과제(실습 1–5)**를 중심으로 구성했습니다. 특히 **Assignment 3**은 Fall 2026 트랙(**NeRF + 3DGS**)과 Spring 2025 트랙(**NeRF + VolSDF**)을 함께 안내하며, **Assignment 4**는 Spring 2025 트랙(**3DGS & SDS**) 구현과 Fall 2026 트랙(**Multi-View Transformers: mini-LVSM / mini-VGGT**)의 **CPU 스모크 구현**을 구분해 <<lab-04-3dgs-and-sds, 실습 4>>에 수록했습니다.
 * **권리 및 라이선스:** 본문과 자체 제작 도표는 **CC BY-NC-SA 4.0**, 본문 내 Python 코드 및 ``examples/`` 스크립트는 **MIT 라이선스**를 따릅니다(루트 ``LICENSE`` 참조). 원전 강의 자료와 인용 논문의 저작권은 각 권리자에게 있습니다.
-* **코드 검증 및 정오표:** 본문의 모든 AsciiDoc Python 코드 블록은 ``python examples/test_book_listings.py``로 정적 구문(AST) 검사를, ``python examples/test_book_listings.py --run``으로 전체 독립 실행 검증을 수행할 수 있습니다. 오탈자나 기술 오류 제보는 https://github.com/y30n9ju1v/Learning-for-3D-Vision/issues[GitHub Issues]를 이용해 주십시오.
+* **코드 검증 및 정오표:** 본문의 모든 AsciiDoc Python 코드 블록(60개)은 ``python examples/test_book_listings.py``로 정적 구문(AST) 검사를 수행할 수 있으며, PyTorch 실행 환경에서는 ``--run`` 옵션으로 순수 PyTorch/NumPy 리스팅을 독립 실행할 수 있습니다(PyTorch3D 의존 리스팅은 ``--with-pytorch3d``로 별도 검증; CI 기준 환경은 ``.github/workflows/ci.yml`` 참조). 오탈자나 기술 오류 제보는 https://github.com/y30n9ju1v/Learning-for-3D-Vision/issues[GitHub Issues]를 이용해 주십시오.
 ====
 
 === 이 책의 대상 독자와 선수 지식
@@ -33,7 +33,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 * 오픈소스 3D 비전 저장소를 단순히 실행하는 수준을 넘어, 좌표계·손실 함수·렌더링 파이프라인을 직접 설계하고 디버깅할 수 있는 실무 역량을 기르고 싶은 개발자
 
-이 책은 **2D 딥러닝 경험자가 대학원 수준 3D 비전으로 진입하기 위한 브리지 교재**입니다. 트랙별 권장 선수 지식은 다음과 같습니다.
+이 책은 **PyTorch와 기초 선형대수를 아는 독자가 CMU 16-825 강의 슬라이드와 공개 과제를 독학하기 전에 읽는 한국어 브리지 교재**입니다. 트랙별 권장 선수 지식은 다음과 같습니다.
 
 * **필수 (1회독 핵심 직관·구현 트랙):** 기초 Python/PyTorch(``autograd``·브로드캐스팅), 선형대수·다변수 미적분, 2D 딥러닝(CNN·MLP), 그리고 **확률분포·기댓값·KL 발산의 기초**.
 

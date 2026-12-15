@@ -115,7 +115,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 \end{equation}
 ++++
 
-흥미로운 확률론적 해석도 가능합니다. 광선을 하나의 ‘빛 알갱이(광자)’가 걸어가는 여행이라고 생각해 봅시다. latexmath:[p(t) = T(t)\sigma(\mathbf{r}(t)) = -\frac{dT(t)}{dt}]는 "latexmath:[t] 직전까지 무사히 살아남은 광자가 하필 latexmath:[t] 지점에서 처음 입자와 부딪혀 여행을 마칠 확률밀도"입니다. 실제로 latexmath:[t_n]부터 latexmath:[t_f]까지 적분하면 latexmath:[\int_{t_n}^{t_f} p(t)\,dt = T(t_n) - T(t_f) = 1 - T(t_f) \le 1]이 되어, 광선이 구간 latexmath:[ [t_n, t_f\]] 안의 위치 latexmath:[t]에서 __최초로 멈출 확률밀도함수(PDF)__가 됩니다. 남은 확률 latexmath:[T(t_f)]는 광선이 아무 입자도 만나지 않고 배경으로 빠져나갈 확률이며, 따라서 latexmath:[C(\mathbf{r})]는 광선이 멈추는 지점의 색상에 대한 **기댓값**에 해당합니다.
+흥미로운 확률론적 해석도 가능합니다. 광선을 하나의 ‘빛 알갱이(광자)’가 걸어가는 여행이라고 생각해 봅시다. latexmath:[p(t) = T(t)\sigma(\mathbf{r}(t)) = -\frac{dT(t)}{dt}]는 "latexmath:[t] 직전까지 무사히 살아남은 광자가 하필 latexmath:[t] 지점에서 처음 입자와 부딪혀 여행을 마칠 확률밀도"입니다. 실제로 latexmath:[t_n]부터 latexmath:[t_f]까지 적분하면 latexmath:[\int_{t_n}^{t_f} p(t)\,dt = T(t_n) - T(t_f) = 1 - T(t_f) \le 1]이 되어, 광선이 구간 latexmath:[ [t_n, t_f\]] 안의 위치 latexmath:[t]에서 __최초로 멈출 확률밀도함수(PDF)__가 됩니다. 남은 확률 latexmath:[T(t_f)]는 광선이 아무 입자도 만나지 않고 배경으로 빠져나갈 확률입니다. 따라서 배경 색을 더하지 않은 latexmath:[C(\mathbf{r})]는 엄밀히 **탈출 사건의 색상을 0으로 둔 전체 기댓값(또는 적중 확률 latexmath:[1 - T(t_f)]에 적중 조건부 기대 색상을 곱한 비정규화 색상 모멘트)**에 해당하며, 여기에 배경 항 latexmath:[T(t_f)\mathbf{c}_{\mathrm{bg}}]를 더해야 전체 확률 질량 1에 대한 기대 색상이 됩니다.
 
 **작은 수치 예제(균일 매질 검증):** 머그컵 위를 감싼 김의 밀도가 구간 latexmath:[ [t_n, t_f\] = [0, 2\]]에서 일정하게 latexmath:[\sigma = 0.5]이고, 색상이 순백색 latexmath:[\mathbf{c} = (1, 1, 1)]이라고 가정해 봅시다. 그러면 latexmath:[T(t) = e^{-0.5 t}]이고, 위 식을 해석적으로 적분하면 다음과 같습니다.
 [stem]

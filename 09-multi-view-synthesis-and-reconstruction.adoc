@@ -307,7 +307,7 @@ image::fig_l3dv_ch09_epipolar_cost.png["에피폴라 선 위 1차원 대응점 �
 ****
 . **3D 특징 투영 + 볼륨 렌더링 (pixelNeRF (Yu et al. 2021))**: 광선 위 3D 샘플 점을 입력 이미지들에 투영해 CNN 특징을 뽑아 집계합니다. 기하학적 정합성이 높지만, 픽셀당 수백 번 투영과 MLP 질의를 반복해야 해 렌더링 속도가 **약 1.3 fps** 수준으로 매우 느립니다.
 
-. **기하 없는 트랜스포머 (SRT (Sajjadi et al. 2022), LVSM (Jin et al. 2025))**: 명시적인 3D 볼륨이나 광선 적분을 과감히 버리고, 입력 이미지와 카메라 광선 정보를 토큰화해 트랜스포머만으로 타깃 시점의 픽셀 색상을 직접 디코딩합니다. 초기 SRT가 입력을 Set-Latent 잠재 표현으로 압축했다면, **LVSM(Large View Synthesis Model)**은 입력 이미지와 픽셀별 Plücker 광선 패치 토큰을 인코더-디코더 또는 순수 디코더-온리(Decoder-only) 트랜스포머에 넣어 타깃 광선 토큰에서 직접 RGB를 예측함으로써 고화질 피드포워드 시점 합성을 달성했습니다(CMU 16-825 Fall 2026 Assignment 4의 ``mini-LVSM`` 실습과 직접 연결됩니다). 다만 보이지 않는 영역에서는 결정론적 회귀 특유의 **흐림(blurriness)**이 남을 수 있습니다.
+. **명시적 3D 볼륨 비명시형 트랜스포머 (SRT (Sajjadi et al. 2022), LVSM (Jin et al. 2025))**: 명시적인 3D 복셀·비용 볼륨이나 볼륨 광선 적분을 두지 않고, 입력 이미지와 카메라 광선 기하 정보를 토큰화해 트랜스포머만으로 타깃 시점의 픽셀 색상을 직접 디코딩합니다. 초기 SRT가 입력을 Set-Latent 잠재 표현으로 압축했다면, **LVSM(Large View Synthesis Model)**은 입력 이미지와 픽셀별 Plücker 광선 패치 토큰을 인코더-디코더 또는 순수 디코더-온리(Decoder-only) 트랜스포머에 넣어 타깃 광선 토큰에서 직접 RGB를 예측함으로써 고화질 피드포워드 시점 합성을 달성했습니다(CMU 16-825 Fall 2026 Assignment 4의 ``mini-LVSM`` 스모크 실습과 연결됩니다). 다만 보이지 않는 영역에서는 결정론적 회귀 특유의 **흐림(blurriness)**이 남을 수 있습니다.
 
 . **다중 시점 확산 모델 (Stable Virtual Camera (Zhou et al. 2025), ReconFusion (R. Wu et al. 2024))**: 결정론적 평균 예측 대신 생성형 확산(Diffusion) 모델을 다중 시점 조건으로 학습시켜, 머그컵의 보이지 않는 뒷면도 선명하고 일관된 하나의 그럴듯한 모드로 샘플링합니다.
 
@@ -331,7 +331,7 @@ image::fig_l3dv_ch09_epipolar_cost.png["에피폴라 선 위 1차원 대응점 �
 
 여기서 latexmath:[\gamma(\cdot)]는 포지셔널 인코딩입니다. 이 식은 뷰 개수 latexmath:[V]가 변해도 동작하지만, 해상도 latexmath:[H \times W]와 광선당 샘플 수 latexmath:[S]에 대해 총 latexmath:[O(V \cdot H \cdot W \cdot S)]번의 투영과 MLP 연산이 필요해 실시간 합성에 병목이 생깁니다.
 
-둘째, 기하 없는 트랜스포머(SRT (Sajjadi et al. 2022), **LVSM** (Jin et al. 2025))나 다중 시점 확산 모델(Stable Virtual Camera (Zhou et al. 2025))에서는 카메라 포즈를 픽셀 단위 토큰에 자연스럽게 녹여 넣기 위해 **Plücker 광선 좌표(Plücker Ray Coordinates)**를 널리 사용합니다. 월드 좌표계에서 광선의 원점을 latexmath:[\mathbf{o} \in \mathbb{R}^3], 단위 방향 벡터를 latexmath:[\mathbf{d} \in \mathbb{S}^2](latexmath:[\|\mathbf{d}\|_2 = 1])라 할 때, 광선의 모멘트(moment) 벡터 latexmath:[\mathbf{m} = \mathbf{o} \times \mathbf{d}]를 정의하면 6차원 Plücker 표현은 다음과 같습니다.
+둘째, 명시적 3D 볼륨이 없는 트랜스포머(SRT (Sajjadi et al. 2022), **LVSM** (Jin et al. 2025))나 다중 시점 확산 모델(Stable Virtual Camera (Zhou et al. 2025))에서는 카메라 포즈를 픽셀 단위 토큰에 자연스럽게 녹여 넣기 위해 **Plücker 광선 좌표(Plücker Ray Coordinates)**를 널리 사용합니다. 월드 좌표계에서 광선의 원점을 latexmath:[\mathbf{o} \in \mathbb{R}^3], 단위 방향 벡터를 latexmath:[\mathbf{d} \in \mathbb{S}^2](latexmath:[\|\mathbf{d}\|_2 = 1])라 할 때, 광선의 모멘트(moment) 벡터 latexmath:[\mathbf{m} = \mathbf{o} \times \mathbf{d}]를 정의하면 6차원 Plücker 표현은 다음과 같습니다.
 [stem]
 ++++
 \begin{equation}
@@ -351,14 +351,14 @@ Plücker 좌표가 카메라 원점 latexmath:[(\mathbf{o}, \mathbf{d})]을 그�
 \end{equation}
 ++++
 
-이므로 동일한 3D 직선은 카메라가 앞뒤로 얼마나 떨어져 있든 정확히 같은 6차원 벡터로 표현됩니다.
+이므로 동일한 3D 직선은 카메라가 **같은 3D 직선(광선) 위에서** 앞뒤로 얼마나 이동해 있든 정확히 같은 6차원 벡터로 표현됩니다(단, 광선에 수직인 임의의 방향으로 이동하면 다른 직선이 되어 모멘트가 바뀝니다).
 
 **작은 수치 예제(Plücker 원점 이동 불변성)**: 원점 latexmath:[\mathbf{o} = (1, 0, 0)^T], 단위 방향 latexmath:[\mathbf{d} = (0, 0, 1)^T]인 광선을 생각해 봅시다.
 
 * 원래 모멘트: latexmath:[\mathbf{m} = \mathbf{o} \times \mathbf{d} = (1, 0, 0)^T \times (0, 0, 1)^T = (0, -1, 0)^T].
 * 광선 방향으로 latexmath:[\lambda = 5]만큼 이동한 원점 latexmath:[\mathbf{o}' = (1, 0, 0)^T + 5(0, 0, 1)^T = (1, 0, 5)^T]의 모멘트: latexmath:[\mathbf{m}' = (1, 0, 5)^T \times (0, 0, 1)^T = (0 \cdot 1 - 5 \cdot 0,\, 5 \cdot 0 - 1 \cdot 1,\, 1 \cdot 0 - 0 \cdot 0)^T = (0, -1, 0)^T = \mathbf{m}].
 
-또한 두 광선 latexmath:[\mathbf{r}_1 = (\mathbf{d}_1, \mathbf{m}_1)]과 latexmath:[\mathbf{r}_2 = (\mathbf{d}_2, \mathbf{m}_2)]가 3D 공간에서 교차(또는 평행)할 필요충분조건은 latexmath:[\mathbf{d}_1^T \mathbf{m}_2 + \mathbf{d}_2^T \mathbf{m}_1 = 0]이라는 쌍선형 내적 형태로 떨어지므로, LVSM 같은 멀티뷰 트랜스포머의 어텐션 내적이 에피폴라 기하 관계를 암묵적으로 학습하기에 매우 유리합니다.
+또한 두 광선 latexmath:[\mathbf{r}_1 = (\mathbf{d}_1, \mathbf{m}_1)]과 latexmath:[\mathbf{r}_2 = (\mathbf{d}_2, \mathbf{m}_2)]가 3D 공간에서 교차(또는 평행)할 필요충분조건은 latexmath:[\mathbf{d}_1^T \mathbf{m}_2 + \mathbf{d}_2^T \mathbf{m}_1 = 0]이라는 쌍선형 내적 형태로 떨어집니다. 따라서 Plücker 좌표의 쌍선형 관계는 LVSM 같은 멀티뷰 트랜스포머에서 학습된 query/key 선형 사영이 광선 간 에피폴라 기하 관계를 표현하기 좋은 입력 구조를 제공합니다.
 
 셋째, 왜 SRT 같은 결정론적 모델은 보이지 않는 영역을 흐리게 만들까요? 입력 이미지 latexmath:[I_{\mathrm{src}}]로부터 타깃 이미지 latexmath:[I_{\mathrm{tgt}}]를 L2(MSE) 손실로 학습하면, 베이즈 최적 예측기는 조건부 분포의 평균이 됩니다.
 [stem]
@@ -475,7 +475,7 @@ Multi-view tokens shape: (2, 3, 16, 128)
 * **현대 피드포워드 다중 시점 트랜스포머(DUSt3R / VGGT / latexmath:[\pi^3]):** 포즈 없는 latexmath:[N]장 이미지 latexmath:[\to] 공유 ViT 패치 인코딩 latexmath:[\to] 프레임 내(Frame-wise) · 전역 다중 시점(Global) 교차 어텐션 latexmath:[\to] 카메라·깊이·3D 포인트맵·신뢰도 동시 예측. 단 한 번의 순전파로 전역 기하를 추론합니다.
 ****
 
-=== 피드포워드 다중 시점 복원 트랜스포머: DUSt3R에서 VGGT·Depth Anything 3까지
+=== 피드포워드 다중 시점 복원 트랜스포머: DUSt3R에서 VGGT·Depth Anything 3까지 (2026 강의 대응 절, 2026-12 기준)
 
 ==== “SfM 파이프라인을 통째로 건너뛰자!”
 
@@ -537,7 +537,7 @@ DUSt3R (Wang et al. 2024)는 두 이미지 쌍의 포인트맵 latexmath:[X_i]�
 \end{equation}
 ++++
 
-여기서 latexmath:[\alpha > 0]는 정규화 계수입니다. 신뢰도를 latexmath:[c_i(p) > 0]이 아니라 latexmath:[c_i(p) > 1]로 제약하는 이유는 latexmath:[\log c_i(p) > 0]이 되도록 보장해, 모델이 모든 픽셀의 신뢰도를 latexmath:[0] 근처로 떨어뜨려 첫째 항을 없애려 할 때 둘째 항이 발산하거나 음수 손실 폭주를 일으키는 것을 막고 해석 가능한 하한(latexmath:[c=1]일 때 페널티 보너스 latexmath:[0])을 두기 위해서입니다.
+여기서 latexmath:[\alpha > 0]는 정규화 계수입니다. 식의 latexmath:[-\alpha \log c_i(p)] 항 자체가 latexmath:[c_i(p) \to 0]을 벌하지만, 실전 구현에서 latexmath:[c_i(p) \ge 1] (예: ``c = 1 + exp(raw)`` 또는 ``1 + softplus(raw)``)로 하한을 두는 이유는 **신뢰도의 해석 가능한 기준 하한(latexmath:[c=1]일 때 로그 보너스 latexmath:[0])을 고정**하기 위해서입니다. 주어진 오차 latexmath:[e > 0]에 대해 위 손실의 내부 최적점은 latexmath:[c = \alpha / e]가 되며, 만약 오차가 latexmath:[e = 0]으로 떨어지면 이 식만으로는 latexmath:[c \to \infty]가 되어 아래로 제한되지 않으므로 실제 학습에서는 파라미터화·상한 클리핑이나 별도 정규화를 함께 고려합니다.
 
 **작은 수치 예제(신뢰도 손실 비교)**: latexmath:[\alpha = 0.2]이고 정규화된 3D 오차를 latexmath:[e = \|\hat{X}_i/\hat{z} - X_i^*/z^*\|_2]라 합시다.
 
@@ -557,7 +557,7 @@ DUSt3R (Wang et al. 2024)는 두 이미지 쌍의 포인트맵 latexmath:[X_i]�
 \end{equation}
 ++++
 
-이 구조 덕분에 모델 latexmath:[f]는 임의의 입력 순열 latexmath:[\sigma]에 대해 엄밀한 **순열 등변성** latexmath:[f(I_{\sigma(1)}, \dots, I_{\sigma(N)}) = (\hat{Y}_{\sigma(1)}, \dots, \hat{Y}_{\sigma(N)})]을 만족합니다. 마지막으로 뷰당 패치 수가 latexmath:[P], 임베딩 차원이 latexmath:[D]일 때 프레임 내 어텐션의 연산량은 latexmath:[O(N P^2 D)], 전역 다중 시점 어텐션의 연산량은 latexmath:[O(N^2 P^2 D)]입니다. 두 층을 교차 배치하면 모든 층에 전역 어텐션을 쓰는 것보다 메모리와 연산량을 절반 가까이 아끼면서도 모든 뷰 쌍의 기하 정보를 충분히 교환할 수 있습니다.
+정렬 손실은 좌표계 자유도를 해결해 주며, 여기에 **뷰별 공유 가중치, 뷰 순서에 의존하지 않는 토큰화(순서 전용 위치 임베딩 제거), 대칭적인 어텐션·집계 구조, 그리고 출력도 입력 뷰 순서대로 재배열되는 구조**가 함께 결합되어 모델 latexmath:[f]가 임의의 입력 순열 latexmath:[\sigma]에 대해 **순열 등변성** latexmath:[f(I_{\sigma(1)}, \dots, I_{\sigma(N)}) = (\hat{Y}_{\sigma(1)}, \dots, \hat{Y}_{\sigma(N)})]을 만족하게 됩니다. 마지막으로 뷰당 패치 수가 latexmath:[P], 임베딩 차원이 latexmath:[D]일 때 프레임 내 어텐션의 연산량은 latexmath:[O(N P^2 D)], 전역 다중 시점 어텐션의 연산량은 latexmath:[O(N^2 P^2 D)]입니다. 두 층을 교차 배치하면 모든 층에 전역 어텐션을 쓰는 것보다 메모리와 연산량을 절반 가까이 아끼면서도 모든 뷰 쌍의 기하 정보를 충분히 교환할 수 있습니다.
 
 ==== 교차 다중 시점 어텐션 기반 미니 기하 트랜스포머
 
@@ -652,7 +652,7 @@ cam  : (2, 4, 9)
 
 | 고전 SfM+MVS (COLMAP (Schönberger and Frahm 2016), MVSNet (Yao et al. 2018)) | 불필요 (SfM 추정) | 매우 느림 (분–시간) | 포즈, 희소 점군, 밀집 깊이 | 조밀·정적 장면에서 최고 수준의 기하 정밀도. 희소 뷰·무텍스처·동적 장면에서 붕괴.
 | 3D 특징 투영 (pixelNeRF (Yu et al. 2021)) | 필요 | 느림 (약 1.3 fps) | 연속 밀도·색상 (볼륨 렌더링) | 에피폴라 투영으로 기하 일관성 우수. 광선당 수백 번 투영·MLP 질의로 속도 병목.
-| 기하 없는 트랜스포머 (SRT (Sajjadi et al. 2022), LVSM (Jin et al. 2025)) | 필요 (또는 약한 포즈) | 빠름 (실시간급) | 타깃 시점 RGB 픽셀 | Plücker 광선 토큰 기반 명시적 3D 볼륨 없는 고속 추론(LVSM으로 고화질 달성). MSE 회귀 시 가려진 영역 흐림 가능.
+| 명시적 3D 볼륨 비명시형 트랜스포머 (SRT (Sajjadi et al. 2022), LVSM (Jin et al. 2025)) | 필요 (또는 약한 포즈) | 빠름 (실시간급) | 타깃 시점 RGB 픽셀 | Plücker 광선 토큰 기반 명시적 3D 볼륨 없는 고속 추론(LVSM으로 고화질 달성). MSE 회귀 시 가려진 영역 흐림 가능.
 | 멀티뷰 확산 (Stable Virtual Camera (Zhou et al. 2025)) | 필요 | 보통 (수 초) | 고화질 다중 시점 RGB | 보이지 않는 영역도 선명한 생성 품질. 샘플링 단계 필요 및 미세 3D 불일치 가능.
 | 피드포워드 3DGS (Pixel-aligned GS) | 필요 | 매우 빠름 (latexmath:[> 60] fps) | 픽셀 정렬 3D 가우시안 | 단일 순전파 생성 후 초고속 자유 시점 렌더링. 입력 뷰 밖 영역 외삽에 한계.
 | 다중 시점 복원 트랜스포머 (DUSt3R (Wang et al. 2024), VGGT (Wang et al. 2025), latexmath:[\pi^3] (Wang et al. 2026)) | **불필요** | 빠름 (약 1초) | 포즈, 깊이, 전역 3D 포인트맵 | 포즈 없는 희소 뷰에서도 3D 기하와 카메라를 동시 복원. 초다수 뷰(latexmath:[N \gg 50]) 시 latexmath:[O(N^2 P^2)] 메모리 부담.
@@ -697,7 +697,7 @@ DUSt3R·VGGT·DA3·latexmath:[\pi^3]가 대규모 3D 라벨 데이터에 강점�
 . **(에피폴라 기하)** 두 카메라의 상대 회전 latexmath:[R], 평행이동 latexmath:[\mathbf{t}], 내부 행렬 latexmath:[K_1, K_2]가 주어졌을 때 본질 행렬 latexmath:[E = [\mathbf{t}\]_\times R]과 기본 행렬 latexmath:[F = K_2^{-T} E K_1^{-1}]을 공면 조건에서 직접 유도하고, 한 이미지의 점 latexmath:[\tilde{\mathbf{x}}_1]에 대응하는 다른 이미지의 에피폴라 직선 latexmath:[\mathbf{l}_2 = F\tilde{\mathbf{x}}_1]의 기하학적 의미를 설명해 봅시다. +
 __힌트__: 공면 조건의 스칼라 삼중적 식에서 시작해 latexmath:[\hat{\mathbf{x}}_i = K_i^{-1}\tilde{\mathbf{x}}_i]를 대입하고, 순수 평행이동 스테레오 예제(latexmath:[v_2 = v_1] 유도)로 검산해 보세요.
 
-. **(피드포워드 아키텍처)** pixelNeRF가 초당 약 1.3프레임 수준으로 느린 이유를 pixelNeRF 투영 집계 식의 연산량 관점에서 분석하고, 이를 기하 없는 트랜스포머(SRT·LVSM), 다중 시점 확산 모델(Stable Virtual Camera), 그리고 피드포워드 3D 가우시안 예측으로 바꿀 때 얻는 속도·화질·일반화 트레이드오프를 비교해 봅시다. +
+. **(피드포워드 아키텍처)** pixelNeRF가 초당 약 1.3프레임 수준으로 느린 이유를 pixelNeRF 투영 집계 식의 연산량 관점에서 분석하고, 이를 명시적 3D 볼륨 비명시형 트랜스포머(SRT·LVSM), 다중 시점 확산 모델(Stable Virtual Camera), 그리고 피드포워드 3D 가우시안 예측으로 바꿀 때 얻는 속도·화질·일반화 트레이드오프를 비교해 봅시다. +
 __힌트__: 광선당 샘플 수 latexmath:[S]와 MSE 회귀의 조건부 기댓값 식을 중심으로 <<tab-ch09_multiview_comparison>>과 연결해 정리해 보세요.
 
 . **(스케일·좌표계와 순열 등변성)** 포즈가 없는 latexmath:[N]장의 이미지에서 3D 포인트맵을 직접 예측하는 DUSt3R/VGGT 계열 모델이 왜 ‘첫 번째 카메라 좌표계 기준 정규화’와 ‘평균 거리 스케일 정규화 식’을 도입했는지 설명하고, 기준 뷰를 없앤 순열 등변적 학습(latexmath:[\pi^3]의 유사 변환 정렬 손실 식)이 어떤 실전 장점을 주는지 논의해 봅시다. +

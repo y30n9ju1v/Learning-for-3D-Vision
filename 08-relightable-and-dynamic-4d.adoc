@@ -92,7 +92,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 \end{equation}
 ++++
 
-둘째는 **주파수(합성곱) 모호성(Frequency / Convolution Ambiguity)**입니다. 반구 적분은 구면 위에서 입사 조명 latexmath:[L_i]와 반사 커널 latexmath:[K(\boldsymbol{\omega}_i) = f_r(\boldsymbol{\omega}_i, \boldsymbol{\omega}_o)(\boldsymbol{\omega}_i \cdot \mathbf{n})_+]의 구면 합성곱(spherical convolution)으로 볼 수 있습니다. 푸리에(구면 조화) 영역에서 합성곱은 주파수별 곱셈 latexmath:[\hat{L}_o(\ell) = \hat{L}_i(\ell) \cdot \hat{K}(\ell)]이 되므로, 높은 주파수의 조명 latexmath:[\times] 낮은 주파수(거친) BRDF와 낮은 주파수의 조명 latexmath:[\times] 높은 주파수(매끈한) BRDF가 동일한 출력 latexmath:[\hat{L}_o(\ell)]을 만들 수 있습니다.
+둘째는 **주파수(합성곱) 모호성(Frequency / Convolution Ambiguity)**입니다. 회전 대칭인 조널(zonal) 커널이나 제한된 BRDF·조명 조건 아래에서 반구 적분은 구면 위 합성곱으로 근사되며, 구면 조화(SH) 영역에서 주파수별 곱셈 latexmath:[\hat{L}_o(\ell) = \hat{L}_i(\ell) \cdot \hat{K}(\ell)]처럼 작동합니다(일반적인 공간 변화·비등방 BRDF에서는 단순한 스칼라 계수 곱으로 줄어들지 않습니다). 이 경우에도 높은 주파수의 조명 latexmath:[\times] 낮은 주파수(거친) BRDF와 낮은 주파수의 조명 latexmath:[\times] 높은 주파수(매끈한) BRDF가 비슷한 출력 스펙트럼을 만들 수 있어, 단일 조명 환경에서는 재질과 조명의 분리가 불량 설정 문제가 됩니다.
 
 ===== 해결 전략 1: PhySG의 구면 가우시안(Spherical Gaussians, SG) 기반 닫힌 형태 적분
 
@@ -422,11 +422,11 @@ D-NeRF (Pumarola et al. 2021)는 신경망을 두 개로 나눕니다. 첫째는
 
 흥미롭게도 3DGS 기반의 동적 모델인 **4DGS** (G. Wu et al. 2024)에서는 정반대로 **정방향 워핑(latexmath:[c \to t], Forward Warping)**이 훨씬 자연스럽습니다! 3DGS는 광선을 쏘아 공간을 질의(query)하는 방식이 아니라, 명시적인 3D 가우시안 프리미티브 집합 latexmath:[\mathcal{G}_c = \{(\boldsymbol{\mu}_i, \mathbf{q}_i, \mathbf{s}_i, \alpha_i, \mathbf{c}_i)\}_{i=1}^{N}]을 카메라 화면에 직접 투영(splatting)하는 방식이기 때문입니다.
 
-따라서 4DGS는 정규 공간에 놓인 각 가우시안 latexmath:[i]의 중심 latexmath:[\boldsymbol{\mu}_i], 회전 쿼터니언 latexmath:[\mathbf{q}_i], 스케일 latexmath:[\mathbf{s}_i]를 시각 latexmath:[t]에 맞게 정방향으로 변형합니다.
+따라서 4DGS는 정규 공간에 놓인 각 가우시안 latexmath:[i]의 중심 latexmath:[\boldsymbol{\mu}_i], 회전 쿼터니언 latexmath:[\mathbf{q}_i], 로그 스케일 latexmath:[\log \mathbf{s}_i]를 시각 latexmath:[t]에 맞게 정방향으로 변형합니다(스케일 자체에 직접 더하면 음수 스케일이 생길 수 있으므로 로그 공간에서 갱신 후 지수화합니다).
 [stem]
 ++++
 \begin{equation}
-    (\Delta\boldsymbol{\mu}_i, \Delta\mathbf{q}_i, \Delta\mathbf{s}_i)
+    (\Delta\boldsymbol{\mu}_i, \Delta\mathbf{q}_i, \Delta\tilde{\mathbf{s}}_i)
     = \mathcal{D}_\phi\!\left(\mathcal{H}(\boldsymbol{\mu}_i, t)\right)
     \label{eq:ch08_4dgs_delta}
 \end{equation}
@@ -437,7 +437,7 @@ D-NeRF (Pumarola et al. 2021)는 신경망을 두 개로 나눕니다. 첫째는
 \begin{equation}
     \boldsymbol{\mu}_i(t) = \boldsymbol{\mu}_i + \Delta\boldsymbol{\mu}_i, \quad
     \mathbf{q}_i(t) = \frac{\mathbf{q}_i + \Delta\mathbf{q}_i}{\|\mathbf{q}_i + \Delta\mathbf{q}_i\|_2}, \quad
-    \mathbf{s}_i(t) = \mathbf{s}_i + \Delta\mathbf{s}_i
+    \mathbf{s}_i(t) = \exp\!\left(\log \mathbf{s}_i + \Delta\tilde{\mathbf{s}}_i\right)
     \label{eq:ch08_4dgs_update}
 \end{equation}
 ++++

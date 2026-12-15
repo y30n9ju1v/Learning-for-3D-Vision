@@ -45,7 +45,7 @@ NeRF는 공간의 모든 점에 부피 밀도 latexmath:[\sigma(\mathbf{x}) \ge 
 \end{equation}
 ++++
 
-여기서 latexmath:[f_\theta]가 외부에서는 양수, 내부에서는 음수를 가지는 유효한 SDF, 즉 1-립시츠(1-Lipschitz) 조건 latexmath:[|f_\theta(\mathbf{x}) - f_\theta(\mathbf{y})| \le \|\mathbf{x} - \mathbf{y}\|_2]를 만족한다고 가정합니다. 이때 스피어 트레이싱은 초기값 latexmath:[t_0 \ge 0]에서 시작하여 다음 점화식을 반복합니다.
+여기서 latexmath:[f_\theta]가 다음 네 가지 조건을 만족한다고 가정합니다: (1) 광선 원점 latexmath:[\mathbf{o}]가 물체 외부(latexmath:[f_\theta(\mathbf{o}) > 0])에 있고, (2) 외부 양수·내부 음수 부호 규약을 따르며, (3) 방향 벡터가 단위 정규화(latexmath:[\|\mathbf{d}\|_2 = 1])되어 있고, (4) 첫 교차점까지의 거리 하계로 쓸 수 있는 유효한 1-립시츠(1-Lipschitz) SDF 조건 latexmath:[|f_\theta(\mathbf{x}) - f_\theta(\mathbf{y})| \le \|\mathbf{x} - \mathbf{y}\|_2]를 만족합니다. 이때 스피어 트레이싱은 초기값 latexmath:[t_0 \ge 0]에서 시작하여 다음 점화식을 반복합니다.
 [stem]
 ++++
 \begin{equation}
@@ -129,18 +129,23 @@ def sphere_sdf(x: torch.Tensor, radius: torch.Tensor) -> torch.Tensor:
     return torch.linalg.norm(x, dim=-1) - radius
 
 def sphere_trace(
-    o: torch.Tensor, d: torch.Tensor, radius: torch.Tensor, n_steps: int = 64
-) -> torch.Tensor:
-    # o, d: [B, 3] (d is unit-norm) -> return t_star: [B]
+    o: torch.Tensor, d: torch.Tensor, radius: torch.Tensor,
+    n_steps: int = 64, t_far: float = 10.0,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    # o, d: [B, 3] (d is unit-norm) -> return t_star: [B], hit: [B]
     t = torch.zeros(o.shape[0], device=o.device, dtype=o.dtype)
     with torch.no_grad():
         for _ in range(n_steps):
             pts = o + t.unsqueeze(-1) * d  # [B, 3]
             dist = sphere_sdf(pts, radius)  # [B]
-            t = t + dist.clamp(min=0.0)
-            if (dist.abs() < 1e-6).all():
+            active = (dist > 1e-6) & (t < t_far) & torch.isfinite(dist)
+            if not active.any():
                 break
-    return t
+            step = torch.where(active, dist.clamp(min=0.0), torch.zeros_like(dist))
+            t = torch.clamp(t + step, max=t_far)
+        final_dist = sphere_sdf(o + t.unsqueeze(-1) * d, radius)
+        hit = (final_dist.abs() < 1e-4) & (t < t_far)
+    return t, hit
 
 if __name__ == "__main__":
     # 1. 정면 적중 광선과 빗나가는 배경 광선 2개를 함께 테스트
@@ -148,13 +153,12 @@ if __name__ == "__main__":
     o = torch.tensor([[0.0, 0.0, -3.0], [2.5, 0.0, -3.0]])  # [2, 3]
     d = torch.tensor([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]])    # [2, 3]
 
-    # 2. 반복 루프는 no_grad로 실행해 계산 그래프 폭증 방지
-    t_det = sphere_trace(o, d, radius)                      # [2]
+    # 2. 반복 루프는 no_grad로 실행해 계산 그래프 폭증 방지 (t_far/active 마스킹으로 miss 조기 종료)
+    t_det, hit = sphere_trace(o, d, radius)                 # [2], [2]
     x_star = (o + t_det.unsqueeze(-1) * d).detach().requires_grad_(True)
 
-    # 3. 교차점에서 법선(nabla_x f) 및 SDF 값 평가 + 교차 판정 마스크
+    # 3. 교차점에서 법선(nabla_x f) 및 SDF 값 평가
     f_val = sphere_sdf(x_star, radius)                      # [2]
-    hit = (f_val.abs() < 1e-4).detach()                     # [2] 적중 광선만 True
     grad_x = torch.autograd.grad(
         f_val.sum(), x_star, create_graph=False, retain_graph=True
     )[0]

@@ -690,7 +690,7 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 \end{align}
 ++++
 
-앞선 Gram-Schmidt 직교화 수식에서 세 열벡터 latexmath:[\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_3]는 서로 직교하고 길이가 latexmath:[1]이며 오른손 법칙을 만족하므로, 항상 latexmath:[R^\top R = I_3]과 latexmath:[\det(R) = +1]을 보장합니다. 반대로 임의의 latexmath:[R \in SO(3)]에서 단순히 첫 두 열을 취하는 역매핑 latexmath:[g(R) = (\mathbf{r}_1, \mathbf{r}_2) \in \mathbb{R}^6]이 명백히 __전역 연속(globally continuous)__이므로, 신경망이 경계 불연속 없이 안정적으로 회전을 학습할 수 있습니다. (단, latexmath:[\mathbf{a}_1 = \mathbf{0}]이거나 latexmath:[\mathbf{a}_1 \parallel \mathbf{a}_2]인 영측도 집합에서는 분모가 latexmath:[0]이 되므로 구현 시 작은 latexmath:[\epsilon]을 더해 수치 안정성을 확보합니다.)
+앞선 Gram-Schmidt 직교화 수식에서 세 열벡터 latexmath:[\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_3]는 **비퇴화 입력(latexmath:[\mathbf{a}_1 \neq \mathbf{0}]이고 latexmath:[\mathbf{a}_1 \nparallel \mathbf{a}_2])**에 대해 서로 직교하고 길이가 latexmath:[1]이며 오른손 법칙을 만족하므로 latexmath:[R^\top R = I_3], latexmath:[\det(R) = +1]을 생성합니다. 반대로 임의의 latexmath:[R \in SO(3)]에서 단순히 첫 두 열을 취하는 역매핑 latexmath:[g(R) = (\mathbf{r}_1, \mathbf{r}_2) \in \mathbb{R}^6]이 __전역 연속(globally continuous)__이므로, 신경망이 경계 불연속 없이 안정적으로 회전을 학습할 수 있습니다. 주의할 점으로, 코드에서 ``F.normalize(..., eps=...)``를 쓰더라도 이는 0 나눗셈 ``NaN``만 피할 뿐 영벡터나 평행한 두 벡터가 들어왔을 때 유효한 latexmath:[SO(3)] 행렬을 만들어 주지는 못합니다. 따라서 실무에서는 입력의 비퇴화성(norm과 공선성)을 검증하거나 출력 행렬에 ``check_so3``를 적용해야 합니다.
 
 * **손계산 예제:** 신경망이 latexmath:[\mathbf{a}_1 = (2, 0, 0)^\top], latexmath:[\mathbf{a}_2 = (1, 1, 0)^\top]을 출력했다고 합시다. 1단계에서 latexmath:[\mathbf{b}_1 = \mathbf{a}_1 / 2 = (1, 0, 0)^\top], 2단계에서 latexmath:[\mathbf{u}_2 = (1, 1, 0)^\top - 1 \cdot (1, 0, 0)^\top = (0, 1, 0)^\top \Rightarrow \mathbf{b}_2 = (0, 1, 0)^\top], 3단계에서 latexmath:[\mathbf{b}_3 = \mathbf{b}_1 \times \mathbf{b}_2 = (0, 0, 1)^\top]이 되어 완벽한 직교 회전 행렬 latexmath:[R = I_3]가 복원됩니다.
 
@@ -745,12 +745,15 @@ def axis_angle_to_matrix(rotvec: torch.Tensor, eps: float = 1e-8) -> torch.Tenso
     return eye + c1 * W + c2 * (W @ W)  # (B, 3, 3)
 
 def rot6d_to_matrix(d6: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
-    """6D 연속 표현 -> SO(3) (Gram-Schmidt). d6: (B, 6) -> R: (B, 3, 3)"""
+    """비퇴화 6D 연속 표현 -> SO(3) (Gram-Schmidt). d6: (B, 6) -> R: (B, 3, 3)"""
     a1 = d6[:, 0:3]  # (B, 3)
     a2 = d6[:, 3:6]  # (B, 3)
+    assert (a1.norm(dim=-1) > 1e-5).all(), "Degenerate zero a1 vector in 6D rotation!"
     b1 = F.normalize(a1, dim=-1, eps=eps)  # (B, 3)
     dot = (b1 * a2).sum(dim=-1, keepdim=True)  # (B, 1)
-    b2 = F.normalize(a2 - dot * b1, dim=-1, eps=eps)  # (B, 3)
+    u2 = a2 - dot * b1
+    assert (u2.norm(dim=-1) > 1e-5).all(), "Collinear (a1 || a2) degenerate input in 6D rotation!"
+    b2 = F.normalize(u2, dim=-1, eps=eps)  # (B, 3)
     b3 = torch.cross(b1, b2, dim=-1)  # (B, 3)
     return torch.stack([b1, b2, b3], dim=-1)  # 열 벡터로 쌓기: (B, 3, 3)
 

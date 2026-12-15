@@ -7,11 +7,12 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 .이 장에서 다루는 내용
 ****
-본격적인 3D 비전 이론에 들어가기 전에, CMU 16-825 실습 과제 5개를 막힘없이 따라갈 수 있도록 **개발 환경·필수 3D 선형대수·PyTorch 텐서 감각**을 30분 안에 워밍업합니다.
+본격적인 3D 비전 이론에 들어가기 전에, CMU 16-825 실습 과제 5개를 막힘없이 따라갈 수 있도록 **개발 환경·필수 3D 선형대수·PyTorch 텐서 감각·데이터셋 구조**를 점검합니다.
 
-* Linux(CUDA GPU), macOS(Apple Silicon), Google Colab 환경에서 PyTorch와 PyTorch3D를 깔끔하게 설치하고 동작을 확인합니다.
-* 3D 비전 전체에서 수백 번 반복되는 4가지 선형대수 도구(내적, 외적, 직교 회전 행렬, 동차 좌표)의 기하학적 직관을 잡습니다.
-* 3D 딥러닝 코드에서 가장 잦은 버그 원인인 텐서 차원(``[B, N, 3]``), 브로드캐스팅, ``torch.bmm``·``einsum`` 연산을 직접 실행해 검증합니다.
+* **예상 소요 시간 분리 안내:** 순수 PyTorch 기반 수학 사전 진단과 스모크 테스트는 **약 30분**, ``conda``/``venv`` 기반 권장 환경 설치는 **1–2시간**, 로컬 CUDA 버전 충돌이나 소스 빌드가 필요한 **PyTorch3D/CUDA 문제 해결은 별도 시간**(또는 Google Colab 우회)으로 배분하는 것이 현실적입니다.
+* Linux(CUDA GPU), macOS(Apple Silicon), Google Colab 환경에서 PyTorch와 PyTorch3D를 설치하고 동작을 확인합니다.
+* 3D 비전 전체에서 반복되는 4가지 선형대수 도구(내적, 외적, 직교 회전 행렬, 동차 좌표)와 6문항 사전 수학 진단을 점검합니다.
+* 3D 딥러닝 코드에서 가장 잦은 버그 원인인 텐서 차원(``[B, N, 3]``), 브로드캐스팅, ``torch.bmm``·``einsum`` 연산, 그리고 실제 데이터셋 폴더 구조를 확인합니다.
 ****
 
 === PyTorch & PyTorch3D 실습 환경 구축
@@ -93,6 +94,40 @@ PyTorch 2.4.1 | Active device: mps   # (NVIDIA GPU면 cuda, CPU 환경이면 cpu
 ----
 
 * ``PyTorch`` 버전이 ``2.1`` 이상으로 출력되고, 오류 없이 사용 가능한 디바이스(``cuda``, ``mps``, ``cpu`` 중 하나)가 표시되면 정상입니다.
+
+=== 3D 비전 선수 수학 6문항 자가 진단
+
+본문(2–12장)은 4대 선형대수 도구 외에도 역행렬, 편미분·야코비안, 기댓값·KL 발산, 고유값·SVD, 어텐션 텐서 연산을 사용합니다. 아래 6문항을 종이에 5분 안에 풀어 보고, 막히는 항목이 있다면 안내된 보충 절을 먼저 읽고 출발하십시오.
+
+[cols="1,2,2", options="header"]
+.3D 비전 선수 수학 6문항 자가 진단 및 복습 경로
+|===
+| 영역 | 자가 진단 문제 | 막힐 때 먼저 볼 곳
+
+| 1. 벡터 노름·정규화
+| latexmath:[\mathbf{v} = (3, 4, 0)^\top]의 latexmath:[\ell_2] 노름 latexmath:[\|\mathbf{v}\|_2]와 단위 방향 벡터 latexmath:[\hat{\mathbf{v}}]를 구하시오. (정답: latexmath:[5], latexmath:[(0.6, 0.8, 0)^\top])
+| 본 절 도구 1(내적) 및 2장 2.4절(단위 벡터와 ``eps`` 안정화)
+
+| 2. 역행렬·좌표 변환
+| 직교 회전 행렬 latexmath:[R \in SO(3)]에 대해 latexmath:[R^{-1} = R^\top]이 성립하는 이유와 latexmath:[\mathbf{X}_c = R\mathbf{X}_w + \mathbf{t}]의 역변환 latexmath:[\mathbf{X}_w]를 적으시오. (정답: latexmath:[R^\top(\mathbf{X}_c - \mathbf{t})])
+| 본 절 도구 3(회전 행렬) 및 <<ch-03-camera-geometry-and-rendering, 3장>> 3.1절(W2C vs C2W)
+
+| 3. 미분·야코비안·연쇄법칙
+| latexmath:[u = f_x X / Z]일 때 편미분 latexmath:[\partial u / \partial X]와 latexmath:[\partial u / \partial Z]를 구하고, 2D 손실 latexmath:[\mathcal{L}(u)]가 latexmath:[Z]로 역전파되는 연쇄법칙 식을 쓰시오. (정답: latexmath:[f_x/Z], latexmath:[-f_x X / Z^2])
+| <<ch-03-camera-geometry-and-rendering, 3장>> 3.4절 및 <<ch-07-neural-surfaces-and-3dgs, 7장>> 7.3절(3DGS 야코비안)
+
+| 4. 기댓값·로그·Softmax
+| 확률 질량 latexmath:[w_1 = 0.5, w_2 = 0.25]이고 탈출 확률이 latexmath:[0.25]일 때, 비정규화 깊이 모멘트 latexmath:[\sum w_i t_i]와 적중 조건부 기댓값 latexmath:[\frac{\sum w_i t_i}{\sum w_i}]가 왜 다른지 설명하시오.
+| <<ch-06-volume-rendering-and-nerf, 6장>> 6.1–6.2절(볼륨 렌더링 확률 해석)
+
+| 5. 고유값·SVD 직관
+| 대칭 양의 준정부호 행렬 latexmath:[\Sigma = U \Lambda U^\top]에서 고유벡터와 고유값의 기하학적 의미(타원체 주축 방향과 반축 길이 제곱)를 설명하시오.
+| <<ch-07-neural-surfaces-and-3dgs, 7장>> 7.3절(3DGS 공분산) 및 <<ch-12-mesh-deep-learning-and-future, 12장>> 12.2절(LBO 고유분해)
+
+| 6. Q/K/V 어텐션 텐서 흐름
+| latexmath:[Q \in \mathbb{R}^{B \times N_q \times d}, K \in \mathbb{R}^{B \times N_k \times d}, V \in \mathbb{R}^{B \times N_k \times d_v}]일 때 latexmath:[\mathrm{softmax}(QK^\top / \sqrt{d})V]의 출력 shape를 쓰시오. (정답: ``[B, N_q, d_v]``)
+| <<ch-09-multi-view-synthesis-and-reconstruction, 9장>> 9.0절(3D 비전을 위한 Transformer 워밍업)
+|===
 
 === 3D 비전에서 매일 쓰는 선형대수 4대 도구
 
@@ -222,6 +257,48 @@ All book listings passed syntax and execution checks. (test_book_listings.py --r
 
 .워밍업 점검
 ****
-위 스니펫에서 ``t.unsqueeze(1)`` 대신 ``t``를 그대로 더하면 어떤 에러가 나는지, 그리고 ``torch.bmm(pts_w, R.transpose(1, 2))`` 대신 ``torch.einsum("bij,bnj->bni", R, pts_w)``를 써도 완전히 같은 결과가 나오는지 직접 확인해 보십시오. 준비가 끝났다면 이제 <<ch-01-introduction-to-3d-vision, 1장>>으로 출발합시다!
+위 스니펫에서 ``t.unsqueeze(1)`` 대신 ``t``를 그대로 더하면 어떤 에러가 나는지, 그리고 ``torch.bmm(pts_w, R.transpose(1, 2))`` 대신 ``torch.einsum("bij,bnj->bni", R, pts_w)``를 써도 완전히 같은 결과가 나오는지 직접 확인해 보십시오.
 ****
+
+=== 3D 비전 데이터셋 하나의 해부: 공식 과제 폴더 열기 전에
+
+공식 과제나 공개 데이터셋(Co3D, ScanNet++, ShapeNet, Blender NeRF)을 처음 내려받으면 모델 코드보다 먼저 **폴더 구조와 단위 규약**에서 막히는 경우가 많습니다. 전형적인 다중 시점 3D 데이터셋 디렉터리 하나를 해부해 두면 이후 어떤 과제를 열어도 즉시 데이터 로더를 읽을 수 있습니다.
+
+[source,text]
+----
+case_study/                 # 또는 dataset/scene_01/
+├── images/                 # RGB 영상: 0000.png, 0001.png, ... (uint8 [0, 255] 또는 float [0, 1])
+├── masks/                  # 전경 실루엣 마스크: 0000.png, ... (1=물체, 0=배경; alpha 채널에 합쳐지기도 함)
+├── depth/                  # 깊이 맵: 0000.png (uint16 mm 단위) 또는 0000.npy (float32 meter 단위)
+├── cameras.json            # 또는 transforms.json / scene.npz — 카메라 K, R, t, width, height, split
+└── pointcloud.ply          # 정답 점군 또는 메쉬(mesh.obj / .ply) — 보통 월드 좌표계 기준
+----
+
+[cols="1,2,2", options="header"]
+.실제 데이터셋에서 가장 자주 헷갈리는 6가지 확인 항목
+|===
+| 항목 | 흔한 함정 | 반드시 확인할 사항
+
+| **Depth 단위와 무효값**
+| PNG(16-bit 정수)를 그대로 미터(m)로 쓰거나 ``0``/``NaN``을 실제 깊이 0m로 처리
+| ``depth_m = depth_raw / 1000.0`` 여부와 무효 마스크(``(depth > 0) & torch.isfinite(depth)``) 분리
+
+| **포즈 방향 (W2C vs C2W)**
+| NeRF ``transforms.json``은 보통 C2W(OpenGL), COLMAP/OpenCV는 W2C를 저장
+| ``cameras.json`` 메타데이터 키(``c2w`` vs ``w2c``) 확인 후 <<app-a-lectures, 부록 A>> 변환 규칙 적용
+
+| **이미지 리사이즈와 ``K``**
+| 이미지를 절반으로 줄이고 ``K``를 그대로 두어 투영이 2배 어긋남
+| 가로 latexmath:[s_x], 세로 latexmath:[s_y] 리사이즈 시 ``K[0, :] *= s_x``, ``K[1, :] *= s_y`` 동시 갱신
+
+| **정답 점군/메쉬 좌표계**
+| 월드 좌표계 GT 점군에 카메라 좌표계 예측 점군을 바로 Chamfer 비교
+| 예측과 GT가 동일한 월드 좌표계(또는 정규화된 물체 좌표계)에 있는지 먼저 정렬
+
+| **Train / Val / Test 분할**
+| 테스트 뷰를 학습에 섞거나, 단일 시점 평가 시 물체 정규화 스케일이 다름
+| ``transforms_train.json`` / ``transforms_test.json`` 또는 ``split`` 키 엄격 분리
+|===
+
+준비가 끝났다면 이제 <<ch-01-introduction-to-3d-vision, 1장>>으로 출발합시다!
 

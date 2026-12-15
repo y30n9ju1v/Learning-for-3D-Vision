@@ -6,7 +6,13 @@ ifndef::xrefstyle[:xrefstyle: short]
 [appendix]
 == 주요 연습문제 해답 및 풀이 힌트
 
-독학하는 독자가 각 장의 핵심 수학·구현·설계 문제를 스스로 점검할 수 있도록 1장부터 12장까지의 대표 해답과 수치 정답, 그리고 나머지 문제를 채점할 수 있는 장별 체크포인트를 정리했습니다. 설계 문제는 하나의 정답보다 **가정–선택–근거–검증**의 연결이 중요합니다.
+독학하는 독자가 각 장의 핵심 수학·구현·설계 문제를 스스로 점검할 수 있도록 1장부터 12장까지의 대표 해답과 수치 정답, 그리고 기초 계산 문제의 단계별 풀이를 정리했습니다. 문제는 학습 목적에 따라 세 단계로 구분합니다.
+
+* **[기본 확인]**: 수식 정의·텐서 shape·단위 변환을 손계산으로 확인하는 기초 문항
+* **[과제 준비]**: 실제 실습 코드 작성 전 알고리즘·불변량·디버깅 포인트를 검증하는 문항
+* **[연구 심화]**: 아키텍처 트레이드오프·실패 사례 분석·파이프라인 설계 문항
+
+설계 문제는 하나의 정답보다 **가정–선택–근거–검증**의 연결이 중요합니다.
 
 .연습문제 공통 4점 채점 기준
 ****
@@ -15,25 +21,29 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 === 1장–4장 (기초 표현 · 카메라 · 단일 시점 3D)
 
-* **1장 스케일-깊이 모호성과 2D 퇴화 해:** 핀홀 투영식 latexmath:[u = f_x \frac{X_c}{Z_c} + c_x]에서 3D 좌표를 양수 latexmath:[s > 0]배 키운 latexmath:[(sX_c, sY_c, sZ_c)]를 대입하면 latexmath:[f_x \frac{sX_c}{sZ_c} + c_x = f_x \frac{X_c}{Z_c} + c_x]로 소거되어 2D 투영 좌표가 완전히 동일합니다. 따라서 2D 재투영 오차만으로 단일 시점 모델을 학습하면, 카메라 앞에 납작한 판(billboard)을 세우거나 배경·크기를 임의로 늘린 **퇴화 해(degenerate solution)**도 손실 latexmath:[0]을 달성할 수 있습니다. 또한 병목 드릴에서 ``fx``를 ``500``에서 ``1000``으로 2배 키우면, 주점 ``(320, 240)``으로부터의 가로 오프셋 latexmath:[u - c_x = f_x (X_c / Z_c)]가 정확히 **2배** 멀어집니다(예: latexmath:[X_c/Z_c = 0.2]일 때 ``u = 420`` latexmath:[\to] ``520``).
+* **[기본 확인] 1장 스케일-깊이 모호성과 2D 퇴화 해:** 핀홀 투영식 latexmath:[u = f_x \frac{X_c}{Z_c} + c_x]에서 3D 좌표를 양수 latexmath:[s > 0]배 키운 latexmath:[(sX_c, sY_c, sZ_c)]를 대입하면 latexmath:[f_x \frac{sX_c}{sZ_c} + c_x = f_x \frac{X_c}{Z_c} + c_x]로 소거되어 2D 투영 좌표가 완전히 동일합니다. 따라서 2D 재투영 오차만으로 단일 시점 모델을 학습하면, 카메라 앞에 납작한 판(billboard)을 세우거나 배경·크기를 임의로 늘린 **퇴화 해(degenerate solution)**도 손실 latexmath:[0]을 달성할 수 있습니다. 또한 병목 드릴에서 ``fx``를 ``500``에서 ``1000``으로 2배 키우면, 주점 ``(320, 240)``으로부터의 가로 오프셋 latexmath:[u - c_x = f_x (X_c / Z_c)]가 정확히 **2배** 멀어집니다(예: latexmath:[X_c/Z_c = 0.2]일 때 ``u = 420`` latexmath:[\to] ``520``).
 
-* **2장 구 SDF Eikonal 증명:** latexmath:[f(\mathbf{x}) = \|\mathbf{x}\|_2 - r]에서 latexmath:[\nabla_{\mathbf{x}} f(\mathbf{x}) = \mathbf{x} / \|\mathbf{x}\|_2]이므로, 원점을 제외한 모든 점에서 latexmath:[\|\nabla f\|_2 = 1]이 항등적으로 성립합니다.
+* **[기본 확인] 2장 구 SDF Eikonal 증명:** latexmath:[f(\mathbf{x}) = \|\mathbf{x}\|_2 - r]에서 latexmath:[\nabla_{\mathbf{x}} f(\mathbf{x}) = \mathbf{x} / \|\mathbf{x}\|_2]이므로, 원점을 제외한 모든 점에서 latexmath:[\|\nabla f\|_2 = 1]이 항등적으로 성립합니다.
 
-* **3장 핀홀 투영과 깊이 모호성:** latexmath:[u = f_x \frac{X}{Z} + c_x]에서 latexmath:[(X, Y, Z)]를 임의의 양수 latexmath:[s]배 확대해도 latexmath:[(sX)/(sZ) = X/Z]이므로 2D 투영 좌표 latexmath:[(u, v)]는 불변입니다.
+* **[기본 확인] 3장 W2C↔C2W 변환 및 크롭/리사이즈 후 K 갱신(단계별 풀이):**
+  1. W2C latexmath:[\mathbf{X}_c = R\mathbf{X}_w + \mathbf{t}]를 latexmath:[\mathbf{X}_w]에 대해 풀면 latexmath:[\mathbf{X}_w = R^\top(\mathbf{X}_c - \mathbf{t}) = R^\top \mathbf{X}_c - R^\top\mathbf{t}]이므로, C2W는 latexmath:[R_{\mathrm{c2w}} = R^\top], 카메라 중심은 latexmath:[\mathbf{C}_w = -R^\top\mathbf{t}]입니다. 예: latexmath:[R = I_3, \mathbf{t} = (0, 0, 4)^\top]이면 카메라는 월드 latexmath:[(0, 0, -4)^\top]에 위치합니다.
+  2. latexmath:[640 \times 480]에서 latexmath:[(x_0, y_0) = (100, 50)]부터 크롭하면 주점만 latexmath:[c_x' = c_x - 100 = 220], latexmath:[c_y' = c_y - 50 = 190]으로 이동합니다(초점거리 latexmath:[f_x, f_y] 불변). 이어서 2배 리사이즈하면 0행과 1행 전체에 2를 곱하므로 latexmath:[f_x'' = 2f_x, f_y'' = 2f_y, c_x'' = 440, c_y'' = 380]이 됩니다.
 
-* **3장 보정·PnP 문제:** latexmath:[k_1<0]인 배럴 왜곡을 무시하면 가장자리 관측점이 중심 쪽으로 당겨진 채 PnP에 들어가므로 회전·초점거리·평행이동이 그 오차를 대신 흡수합니다. RANSAC 임계값은 보통 측정 잡음의 2–3배에서 시작하고, 인라이어 수뿐 아니라 중앙값 및 95백분위 재투영 오차가 함께 안정적인 값을 선택해야 합니다.
+* **[과제 준비] 3장 보정·PnP 문제:** latexmath:[k_1<0]인 배럴 왜곡을 무시하면 가장자리 관측점이 중심 쪽으로 당겨진 채 PnP에 들어가므로 회전·초점거리·평행이동이 그 오차를 대신 흡수합니다. RANSAC 임계값은 보통 측정 잡음의 2–3배에서 시작하고, 인라이어 수뿐 아니라 중앙값 및 95백분위 재투영 오차가 함께 안정적인 값을 선택해야 합니다.
 
-* **4장 Chamfer Distance 양방향성:** 예측 점군 latexmath:[P]에서 정답 latexmath:[Q]로의 단방향 거리만 최소화하면 latexmath:[P]의 모든 점이 latexmath:[Q]의 단 한 점으로 붕괴해도 손실이 latexmath:[0]이 되므로, latexmath:[Q \to P] 방향 항을 반드시 함께 더해야 전체 형상을 덮습니다.
+* **[기본 확인] 4장 Chamfer Distance 작은 수치 예제(단계별 풀이):** 1D 정답 점군 latexmath:[Q = \{0, 1\}]에 대해 예측이 한 점으로 붕괴한 latexmath:[P_{\mathrm{collapse}} = \{0, 0\}]을 대입해 봅시다. 제곱 거리 기준 정방향 항 latexmath:[P \to Q]는 latexmath:[\frac{1}{2}(0^2 + 0^2) = 0]이지만, 역방향 항 latexmath:[Q \to P]는 latexmath:[\frac{1}{2}(0^2 + 1^2) = 0.5]이므로 양방향 Chamfer 합은 latexmath:[0.5]가 되어 붕괴를 잡아냅니다. 반면 단방향 Chamfer만 쓰면 손실이 latexmath:[0]이 되어 붕괴를 막지 못합니다.
 
 === 5장–8장 (관절형 3D · NeRF · 3DGS · 재조명/4D)
 
 * **5장 SMPL LBS와 캔디-래퍼:** 두 회전 행렬 latexmath:[R(+90^\circ)]와 latexmath:[R(-90^\circ)]를 latexmath:[0.5:0.5]로 선형 평균하면 직교성이 깨지며 단면 반지름이 latexmath:[\cos(\phi/2)] 비율로 수축합니다(latexmath:[180^\circ] 비틀림 시 latexmath:[0]).
 
-* **6장 볼륨 렌더링 투과율:** latexmath:[\alpha_1 = 0.5, \alpha_2 = 0.5]일 때 첫 샘플 앞에는 장애물이 없으므로 latexmath:[T_1 = 1.0], 두 번째 샘플까지 도달할 투과율은 latexmath:[T_2 = 1 - \alpha_1 = 0.5]입니다. 따라서 각 샘플의 가중치는 latexmath:[w_1 = T_1 \alpha_1 = 1.0 \times 0.5 = 0.5], latexmath:[w_2 = T_2 \alpha_2 = 0.5 \times 0.5 = 0.25]이며, 뒤쪽 배경으로 빠져나가는 잔여 투과율은 latexmath:[T_{\mathrm{bg}} = (1 - \alpha_1)(1 - \alpha_2) = 0.25]입니다(총합 latexmath:[0.5 + 0.25 + 0.25 = 1.0]).
+* **[기본 확인] 6장 볼륨 렌더링 exclusive cumprod와 배경 확률 질량(단계별 풀이):** 두 샘플의 불투명도가 latexmath:[\alpha_1 = 0.5, \alpha_2 = 0.5]일 때, 투과율 배열에 ``1.0``을 앞에 붙여 exclusive 누적곱을 계산하면 ``[1.0, 1 - 0.5] = [1.0, 0.5]``입니다(즉 latexmath:[T_1 = 1.0, T_2 = 0.5]). 각 샘플의 가중치는 latexmath:[w_1 = T_1 \alpha_1 = 0.5], latexmath:[w_2 = T_2 \alpha_2 = 0.25]이며, 광선이 물체에 맞지 않고 배경으로 빠져나가는 잔여 확률 질량은 latexmath:[T_{\mathrm{bg}} = \prod_{j=1}^{2}(1 - \alpha_j) = 0.5 \times 0.5 = 0.25]입니다. 검산: latexmath:[w_1 + w_2 + T_{\mathrm{bg}} = 0.5 + 0.25 + 0.25 = 1.0].
 
-* **7장 음함수 정리 교차점 미분:** latexmath:[f_\theta(\mathbf{o} + t^*(\theta)\mathbf{d}) = 0]을 latexmath:[\theta]로 미분하면 latexmath:[\frac{\partial f}{\partial \theta} + (\nabla_{\mathbf{x}} f \cdot \mathbf{d})\frac{\partial t^*}{\partial \theta} = 0 \implies \frac{\partial t^*}{\partial \theta} = -\frac{\partial f / \partial \theta}{\nabla_{\mathbf{x}} f \cdot \mathbf{d}}]입니다. 반지름 latexmath:[R]인 구에서 정면 광선은 latexmath:[\frac{\partial f}{\partial R} = -1], latexmath:[\nabla_{\mathbf{x}} f \cdot \mathbf{d} = -1]이므로 latexmath:[\frac{\partial t^*}{\partial R} = -1]입니다.
+* **[기본 확인] 7장 3DGS 공분산 투영 텐서 shape:** latexmath:[N]개 가우시안의 3D 공분산 ``Sigma3D [N, 3, 3]``, 카메라 회전 ``R [3, 3]``, 투영 야코비안 ``J [N, 2, 3]``(또는 ``[N, 3, 3]``의 상위 2행)이 주어지면, 2D 화면 공분산은 ``Sigma2D = J @ R @ Sigma3D @ R.T @ J.T``로 계산되며 결과 shape는 ``[N, 2, 2]``입니다(브로드캐스팅 시 ``R``은 ``[1, 3, 3]``).
 
-* **8장 알베도–조명 척도 모호성:** latexmath:[L_o = \rho \cdot L_i]에서 latexmath:[(\rho, L_i)]와 latexmath:[(k\rho, L_i/k)]가 동일한 픽셀 밝기를 만들므로, 다중 시점 정반사 하이라이트나 그림자·사전 분포 정규화가 필요합니다.
+* **[과제 준비] 7장 음함수 정리 교차점 미분:** latexmath:[f_\theta(\mathbf{o} + t^*(\theta)\mathbf{d}) = 0]을 latexmath:[\theta]로 미분하면 latexmath:[\frac{\partial f}{\partial \theta} + (\nabla_{\mathbf{x}} f \cdot \mathbf{d})\frac{\partial t^*}{\partial \theta} = 0 \implies \frac{\partial t^*}{\partial \theta} = -\frac{\partial f / \partial \theta}{\nabla_{\mathbf{x}} f \cdot \mathbf{d}}]입니다. 반지름 latexmath:[R]인 구에서 정면 광선은 latexmath:[\frac{\partial f}{\partial R} = -1], latexmath:[\nabla_{\mathbf{x}} f \cdot \mathbf{d} = -1]이므로 latexmath:[\frac{\partial t^*}{\partial R} = -1]입니다.
+
+* **[연구 심화] 8장 알베도–조명 척도 모호성:** latexmath:[L_o = \rho \cdot L_i]에서 latexmath:[(\rho, L_i)]와 latexmath:[(k\rho, L_i/k)]가 동일한 픽셀 밝기를 만들므로, 다중 시점 정반사 하이라이트나 그림자·사전 분포 정규화가 필요합니다.
 
 === 9장–12장 (다중 시점 · 생성형 3D · 포인트/메쉬 딥러닝)
 
@@ -41,9 +51,9 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 * **10장 SDS 야코비안 생략:** latexmath:[\nabla_\theta \mathcal{L}_{\mathrm{SDS}} \approx \mathbb{E}_{t,\epsilon}\!\left[w(t)(\hat{\boldsymbol{\epsilon}}_\phi(\mathbf{z}_t; y, t) - \boldsymbol{\epsilon})\frac{\partial \mathbf{x}}{\partial \theta}\right\]]에서 거대한 U-Net 야코비안 latexmath:[\frac{\partial \hat{\boldsymbol{\epsilon}}_\phi}{\partial \mathbf{z}_t}]를 생략해 계산량과 분산을 크게 줄입니다.
 
-* **11장 PointNet 순열 불변성:** 모든 점에 동일한 공유 MLP latexmath:[h(\mathbf{x}_i)]를 적용한 뒤 대칭 함수(latexmath:[\max] 또는 latexmath:[\sum])로 집계하면 입력 점 순열 latexmath:[\pi]에 대해 latexmath:[f(\{\mathbf{x}_{\pi(i)}\}) = f(\{\mathbf{x}_i\})]가 엄밀히 성립합니다.
+* **[기본 확인] 11장 PointNet 순열 불변성(단계별 검증):** 입력 ``pts [B, N, 3]``에 대해 모든 점에 동일한 공유 MLP(``Conv1d(..., kernel_size=1)``)로 ``feat [B, C, N]``을 얻은 뒤 ``torch.max(feat, dim=-1).values``로 집계합니다. 검증 시에는 ``model.eval()``로 전환한 뒤 무작위 순열 ``perm = torch.randperm(N)``을 생성해 ``out1 = model(pts)``와 ``out2 = model(pts[:, perm, :])``의 차이 ``(out1 - out2).abs().max()``가 부동소수점 오차(latexmath:[< 10^{-5}]) 이내인지 확인합니다.
 
-* **12장 DiffusionNet 이산화 불변성:** 고유값 latexmath:[\lambda_k]와 고유함수 latexmath:[\phi_k] 기반 스펙트럴 열 확산 latexmath:[e^{-t\lambda_k}]는 메쉬 삼각형 분할 밀도가 달라도 동일한 물리적 반경의 특징을 집계하므로 해상도 변화에 강건합니다.
+* **[기본 확인] 12장 LBO 작은 행렬 계산 및 DiffusionNet 이산화 불변성(단계별 풀이):** 정점 3개가 일직선(경로 그래프 latexmath:[1 - 2 - 3])으로 연결되고 모든 엣지 가중치가 latexmath:[1]일 때, 차수 행렬 latexmath:[D = \mathrm{diag}(1, 2, 1)]과 인접 행렬 latexmath:[A]로 조합론적 라플라시안 latexmath:[L = D - A = \begin{bmatrix}1 & -1 & 0 \\ -1 & 2 & -1 \\ 0 & -1 & 1\end{bmatrix}]을 얻습니다. 상수 벡터 latexmath:[\mathbf{1} = (1, 1, 1)^\top]을 곱하면 latexmath:[L\mathbf{1} = \mathbf{0}](고유값 latexmath:[\lambda_0 = 0])이고, 모든 행의 합이 latexmath:[0]이며 대칭 양의 준정부호입니다. 스펙트럴 열 확산 latexmath:[e^{-t\lambda_k}]는 이 고유값·고유함수 기저에서 메쉬 밀도가 달라져도 동일한 물리적 반경의 특징을 집계하도록 설계됩니다.
 
 === 부록 A (좌표계 규약 · 내부 파라미터 · 청크 메모리)
 

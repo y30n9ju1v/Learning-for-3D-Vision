@@ -4,7 +4,7 @@
 
 > **판본 및 비제휴 고지**
 > - **비제휴 고지:** 본 프로젝트는 공개된 CMU 16-825 강의 커리큘럼에서 영감을 받아 독자적으로 작성된 한국어 학습서이며, CMU의 공식 출판물이나 제휴 교재가 아닙니다.
-> - **강의·과제 기준 판본:** 이론 본문은 **2025–2026 강의 커리큘럼**(VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습 1–5는 **PyTorch3D 기반 5개 과제(Assignment 1–3, 5 + 3DGS·SDS 트랙의 Assignment 4[Spring 2025 판본])**를 수록합니다. 9장은 2026년 최신 Assignment 4(Multi-View Transformers: mini-LVSM / mini-VGGT)를 이해하기 위한 이론적 선행 지식을 제공합니다.
+> - **강의·과제 기준 판본:** 이론 본문은 **2025–2026 강의 커리큘럼**(LVSM, VGGT, $\pi^3$, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영합니다. 실습 장은 **Assignment 0**(환경·웹페이지 설정)부터 **Assignment 5**까지 수록하며, 특히 **Assignment 3**(Fall 2026: NeRF·3DGS / Spring 2025: NeRF·VolSDF)과 **Assignment 4**(Fall 2026: Multi-View Transformers `mini-LVSM`·`mini-VGGT` / Spring 2025: 3DGS·SDS)는 두 판본 트랙을 함께 안내합니다.
 
 ---
 
@@ -26,12 +26,12 @@ l43dv/
 ├── 05-implicit-and-articulated-3d.adoc             # 5장: 암시적 단일 시점 & 관절형 3D (L07b–L08)
 ├── L2-assignment-2-single-view-to-3d.adoc          # [실습 2] Single-View to 3D (A2)
 ├── 06-volume-rendering-and-nerf.adoc               # 6장: 볼륨 렌더링과 NeRF (L09–L10)
-├── L3-assignment-3-nerf.adoc                       # [실습 3] 볼륨 렌더링, NeRF & VolSDF (A3)
 ├── 07-neural-surfaces-and-3dgs.adoc                # 7장: 암시적 표면 & 3DGS (L11–L12)
+├── L3-assignment-3-nerf.adoc                       # [실습 3] 볼륨 렌더링, NeRF, VolSDF & 3DGS (A3)
 ├── 08-relightable-and-dynamic-4d.adoc              # 8장: 재조명 3D & 동적 4D (L13–L14)
-├── 09-multi-view-synthesis-and-reconstruction.adoc # 9장: 다중 시점 합성 & 복원 (L15–L16)
+├── 09-multi-view-synthesis-and-reconstruction.adoc # 9장: 다중 시점 합성 & 복원 (L15–L16, LVSM·VGGT)
 ├── 10-generative-3d.adoc                           # 10장: 3D 생성 모델 & SDS (L17–L18)
-├── L4-assignment-4-3dgs-and-sds.adoc               # [실습 4] 3DGS & SDS 구현 (A4 — 3DGS·SDS 트랙)
+├── L4-assignment-4-3dgs-and-sds.adoc               # [실습 4] 3DGS·SDS & Multi-View Transformers (A4)
 ├── 11-point-cloud-deep-learning.adoc               # 11장: 포인트 클라우드 딥러닝 (L19, L21)
 ├── L5-assignment-5-point-cloud-learning.adoc       # [실습 5] PointNet 분류·분할·강건성 (A5)
 ├── 12-mesh-deep-learning-and-future.adoc           # 12장: 메쉬 딥러닝과 3D 비전의 미래 (L22–L23)
@@ -67,7 +67,7 @@ bash scripts/build_pdf.sh
 
 ## 실습 환경 설치 및 자동 검증
 
-PyTorch3D 공식 호환 범위에 맞춰 `torch>=2.1.0,<=2.4.1`과 Python 3.10/3.11을 권장합니다.
+PyTorch3D 공식 호환 범위에 맞춰 `torch>=2.1.0,<=2.4.1`과 Python 3.10/3.11을 권장합니다. macOS(Apple Silicon)나 로컬 CUDA 충돌로 PyTorch3D 소스 빌드가 어려운 경우에도 1) `requirements.txt`만으로 본서 순수 PyTorch 리스팅과 자동 검증 드릴(`verify_all_drills.py`, `run_mug_pipeline.py`)을 CPU에서 즉시 실행하고, PyTorch3D 풀 렌더링만 Google Colab에서 병행할 수 있습니다.
 
 ```bash
 python3 -m venv .venv

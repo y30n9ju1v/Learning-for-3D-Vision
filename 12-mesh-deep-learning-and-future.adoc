@@ -14,6 +14,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 * 1D 푸리에 변환에서 3D 곡면의 라플라스-벨트라미 연산자(LBO) 고유함수, Functional Maps, 그리고 DiffusionNet의 학습 가능한 열 확산(Heat Diffusion) 방정식으로 이어지는 내재적 곡면 처리 수학을 이해하고 PyTorch로 구현할 수 있습니다.
 
 * CMU 16-825 전체 과정을 관통하는 3D 비전의 핵심 설계 원리(신경망의 이중 역할, 좌표계, 표현 변환, 감독 스펙트럼)를 총정리하고 3D/4D 파운데이션 모델과 로보틱스 미래 방향을 조망할 수 있습니다.
+* 이 장의 모든 Python 코드는 외부 C++/CUDA 확장(PyTorch3D 등) 없이 **순수 PyTorch만 설치된 CPU/macOS·Colab 환경**에서도 그대로 실행하고 수치 불변량을 검증할 수 있습니다.
 ****
 
 사람이 팔을 차렷 자세로 내리고 서 있으면 손등과 허벅지는 3D 유클리드 공간에서 겨우 몇 센티미터 떨어져 있습니다. 앞 장에서 배운 포인트 클라우드 기반 네트워크(PointNet++ (Qi, Yi, et al. 2017), DGCNN (Wang et al. 2019))는 유클리드 거리 기준으로 가까운 이웃을 묶기 때문에, 손의 점들과 허벅지의 점들을 같은 국소 영역으로 착각하기 쉽습니다. 하지만 피부(메쉬 표면)를 따라 개미가 걸어간다고 상상해 봅시다. 손에서 출발해 팔뚝, 어깨, 몸통, 골반을 거쳐 허벅지까지 가는 길은 아주 먼 거리입니다.
@@ -46,6 +47,19 @@ ifndef::xrefstyle[:xrefstyle: short]
 **Half-edge(반변) 자료구조와 MeshCNN의 발상 전환:** 이 불규칙성을 해결하는 절묘한 발상이 바로 **정점이 아니라 엣지(Edge)를 주인공으로 삼는 것**입니다 (Hanocka et al. 2019; Botsch et al. 2010). 구멍이 없는 매끄러운 닫힌 삼각형 메쉬(2-다양체, 2-Manifold)에서 임의의 엣지 latexmath:[e]를 하나 골라 봅시다. 정점의 차수는 제각각이지만, **모든 비경계(interior) 엣지는 예외 없이 정확히 2개의 삼각형에 공유되며, 그 두 삼각형을 이루는 정확히 4개의 이웃 엣지**를 갖습니다!
 
 컴퓨터 그래픽스에서는 이 연결 관계를 빠르게 탐색하기 위해 하나의 무방향 엣지를 방향이 반대인 두 개의 **반변(Half-edge)** latexmath:[h]와 latexmath:[\text{twin}(h)]로 쪼개 저장합니다 (Botsch et al. 2010). 각 반변은 (1) 자신이 속한 면 ``face``, (2) 출발 또는 도착 정점 ``vertex``, (3) 같은 삼각형 안의 다음 반변 ``next``, (4) 반대쪽 삼각형의 짝꿍 반변 ``twin`` 포인터를 갖습니다. 이 네 포인터만 있으면 임의의 엣지 latexmath:[e] 주변의 두 삼각형과 네 이웃 엣지 latexmath:[(a, b, c, d)]를 상수 시간 latexmath:[O(1)]에 찾아낼 수 있습니다.
+
+.Half-edge 4-포인터 순회 추적: O(1)에 4개 이웃 엣지 찾기
+****
+내부 엣지 latexmath:[e = (u, v)]를 공유하는 두 삼각형이 latexmath:[T_1 = (u, v, w_1)]과 latexmath:[T_2 = (v, u, w_2)]라고 합시다. 방향 반변 latexmath:[h = (u \to v)]에서 출발하면 4개의 이웃 엣지는 포인터를 따라 다음과 같이 즉시 조회됩니다.
+
+* ``a = h.next`` → 반변 latexmath:[(v \to w_1)] (삼각형 latexmath:[T_1]의 첫 번째 이웃 엣지)
+* ``b = h.next.next`` → 반변 latexmath:[(w_1 \to u)] (삼각형 latexmath:[T_1]의 두 번째 이웃 엣지)
+* ``t = h.twin`` → 반대쪽 삼각형 latexmath:[T_2]의 반변 latexmath:[(v \to u)]
+* ``c = t.next`` → 반변 latexmath:[(u \to w_2)] (삼각형 latexmath:[T_2]의 첫 번째 이웃 엣지)
+* ``d = t.next.next`` → 반변 latexmath:[(w_2 \to v)] (삼각형 latexmath:[T_2]의 두 번째 이웃 엣지)
+
+따라서 전체 면 리스트를 매번 뒤지지 않고도 단 몇 번의 배열 인덱스 참조만으로 4개 이웃 엣지 ``(a, b, c, d)``를 ``O(1)`` 시간에 얻을 수 있습니다.
+****
 
 **MeshCNN** (Hanocka et al. 2019)은 이 균일한 엣지 이웃 구조 위에서 2D CNN과 똑같은 3대 구성 요소를 정의합니다.
 
@@ -97,7 +111,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 \end{equation}
 ++++
 
-**유효성 조건 및 불변성 확인:** 위 식–위 수식은 강체 변환(회전 latexmath:[R \in SO(3)]과 평행이동 latexmath:[\mathbf{t} \in \mathbb{R}^3]) 및 균일 스케일링(latexmath:[s > 0])에 완전히 불변입니다. 다만 모든 엣지가 정확히 2개의 비퇴화(non-degenerate, latexmath:[\text{Area}(T_k) > 0]) 삼각형에 공유되는 닫힌 2-다양체 메쉬에서 정확히 정의되며, 경계 엣지나 비다양체(non-manifold) 엣지에는 별도의 패딩 또는 전처리가 필요합니다.
+**유효성 조건 및 불변성 확인:** 앞서 정의한 5차원 내재적 엣지 특징 식(이면각·대각·길이-높이 비율)은 강체 변환(회전 latexmath:[R \in SO(3)]과 평행이동 latexmath:[\mathbf{t} \in \mathbb{R}^3]) 및 균일 스케일링(latexmath:[s > 0])에 완전히 불변입니다. 다만 모든 엣지가 정확히 2개의 비퇴화(non-degenerate, latexmath:[\text{Area}(T_k) > 0]) 삼각형에 공유되는 닫힌 2-다양체 메쉬에서 정확히 정의되며, 경계 엣지나 비다양체(non-manifold) 엣지에는 별도의 패딩 또는 전처리가 필요합니다.
 
 **작은 수치 예제(정사면체):** 한 변의 길이가 latexmath:[\ell]인 정사면체 메쉬(정점 4개, 면 4개, 엣지 6개)의 임의의 엣지 latexmath:[e]를 계산해 봅시다. 두 정삼각형 면의 외향 법선 내적은 latexmath:[\hat{\mathbf{n}}_1 \cdot \hat{\mathbf{n}}_2 = -\frac{1}{3}]이므로 내부 이면각은 latexmath:[\theta_e = \pi - \arccos(-1/3) = \arccos(1/3) \approx 1.231\text{ rad}] (latexmath:[70.53^\circ])입니다. 정삼각형의 대각은 latexmath:[\alpha_1 = \alpha_2 = \frac{\pi}{3} \approx 1.047\text{ rad}], 높이는 latexmath:[h_k = \frac{\sqrt{3}}{2}\ell]이므로 길이 비율은 latexmath:[r_1 = r_2 = \frac{2}{\sqrt{3}} \approx 1.155]가 됩니다. 정사면체를 공간에서 회전시키거나 크기를 10배 키워도 latexmath:[\mathbf{f}_e^{(0)}]는 소수점 아래까지 완벽히 동일합니다.
 
@@ -131,14 +145,16 @@ ifndef::xrefstyle[:xrefstyle: short]
 평균 연산 덕분에 역전파 시 손실의 기울기가 풀링 이전의 엣지 특징들로 매끄럽게 흘러 들어가며, 네트워크는 과제에 불필요한 평탄 영역의 엣지 노름을 작게 만들도록 스스로 학습합니다.
 
 [[fig-ch12_mesh_halfedge_and_spectral_diffusion]]
-.구조 도식 요약
+.개념 흐름 요약: 메쉬 내재적 기하 처리의 두 축 (Half-edge 공간 연산 vs. LBO 열 확산)
 ****
-유클리드 거리 vs. 지오데식 거리, Half-edge 기반 MeshCNN의 국소 엣지 연산, 그리고 1D 푸리에 기저에서 라플라스-벨트라미 연산자(latexmath:[Δ_{M}]) 고유함수와 DiffusionNet 열 확산 필터로 이어지는 내재적 곡면 처리 흐름.
+* **출발점 — 유클리드 거리 vs. 지오데식 거리:** 3D 공간 직선 거리는 자세 변화(등거리 변형)에 취약하지만, 곡면 표면을 따라 재는 지오데식 거리는 변형에 불변입니다.
+* **축 1 — 공간 메쉬 연산 (Half-edge & MeshCNN):** 모든 내부 엣지가 정확히 2개 삼각형·4개 이웃 엣지를 갖는 성질을 이용해 5차원 내재적 특징과 대칭 엣지 합성곱·엣지 풀링을 수행합니다.
+* **축 2 — 스펙트럴·열 확산 연산 (LBO & DiffusionNet):** 1D 푸리에 기저를 3D 곡면의 라플라스-벨트라미 연산자(latexmath:[\Delta_{M}]) 고유함수로 일반화하고, 채널별 열 확산 필터 latexmath:[e^{-t\lambda_{k}}]로 메쉬 해상도 변화(재메쉬)에 무관한 다중 스케일 특징을 학습합니다.
 ****
 
 ==== PyTorch로 삼각형 메쉬의 5차원 내재적 엣지 특징 추출하기
 
-이제 삼각형 메쉬 latexmath:[(V, F)]가 주어졌을 때 각 공유 엣지의 두 인접 삼각형을 찾아내고, 위 식–위 수식의 5차원 내재적 특징(이면각, 정렬된 대각 2개, 정렬된 엣지 길이 대 높이 비율 2개)을 계산하는 실행 가능한 PyTorch 코드를 작성해 봅시다. 코드가 제대로 동작하는지 앞서 손으로 계산한 정사면체 수치 예제와 대조하여 검증합니다.
+이제 삼각형 메쉬 latexmath:[(V, F)]가 주어졌을 때 각 공유 엣지의 두 인접 삼각형을 찾아내고, 앞선 5차원 내재적 엣지 특징 식의 5개 기하량(이면각, 정렬된 대각 2개, 정렬된 엣지 길이 대 높이 비율 2개)과 Half-edge 포인터 기반 4-이웃 엣지 인덱스를 계산하는 실행 가능한 PyTorch 코드를 작성해 봅시다. 코드가 제대로 동작하는지 앞서 손으로 계산한 정사면체 수치 예제와 외향 법선 와인딩(winding) 조건까지 함께 검증합니다.
 
 [source,python]
 ----
@@ -218,6 +234,27 @@ def extract_meshcnn_edge_features(
     feats = torch.stack([dihedral, a_min, a_max, r_min, r_max], dim=-1)
     return edge_idx, feats
 
+def build_halfedge_4_neighbors(faces: torch.Tensor) -> dict[tuple[int, int], tuple]:
+    """Half-edge(next, twin) 테이블로 각 내부 엣지의 4개 이웃 엣지 (a, b, c, d)를 조회합니다."""
+    he_next: dict[tuple[int, int], tuple[int, int]] = {}
+    for i, j, k in faces.tolist():
+        he_next[(i, j)] = (j, k)
+        he_next[(j, k)] = (k, i)
+        he_next[(k, i)] = (i, j)
+
+    def undir(he: tuple[int, int]) -> tuple[int, int]:
+        return (he[0], he[1]) if he[0] < he[1] else (he[1], he[0])
+
+    neighbors_4 = {}
+    for u, v in he_next:
+        if u < v and (v, u) in he_next:  # twin (v, u)가 존재하는 내부 엣지
+            a = he_next[(u, v)]
+            b = he_next[a]
+            c = he_next[(v, u)]
+            d = he_next[c]
+            neighbors_4[(u, v)] = (undir(a), undir(b), undir(c), undir(d))
+    return neighbors_4
+
 if __name__ == "__main__":
     # 외향 법선이 바깥을 향하는 정사면체 메쉬 (V: [4, 3], F: [4, 3])
     V = torch.tensor(
@@ -225,12 +262,29 @@ if __name__ == "__main__":
          [-1.0, 1.0, -1.0], [-1.0, -1.0, 1.0]],
         dtype=torch.float32,
     )
-    F = torch.tensor([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])
+    F = torch.tensor([[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]])
+
+    # 외향 법선 일관성 검증: 모든 면에서 dot(normal, face_centroid) > 0
+    tri = V[F]  # [4, 3, 3]
+    face_normals = torch.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0], dim=-1)
+    face_centroids = tri.mean(dim=1)
+    assert ((face_normals * face_centroids).sum(dim=-1) > 0).all(), "면 와인딩이 내향으로 뒤집혔습니다!"
+
     edges, feats = extract_meshcnn_edge_features(V, F)
-    print("Edges shape:", edges.shape, "Feats shape:", feats.shape)
-    print("Sample edge feat (rad, rad, rad, ratio, ratio):", feats[0].round(decimals=3))
-    # 출력 예상: [1.231, 1.047, 1.047, 1.155, 1.155]
+    nbr4 = build_halfedge_4_neighbors(F)
+    print("Edges shape:", tuple(edges.shape), "Feats shape:", tuple(feats.shape))
+    print("Sample edge feat (rad, rad, rad, ratio, ratio):", feats[0].round(decimals=3).tolist())
+    print("Edge (0, 1)의 Half-edge 4-이웃:", nbr4[(0, 1)])
 ----
+
+*[예상 출력 및 정상 기준]*
+[source,text]
+----
+Edges shape: (6, 2) Feats shape: (6, 5)
+Sample edge feat (rad, rad, rad, ratio, ratio): [1.231, 1.047, 1.047, 1.155, 1.155]
+Edge (0, 1)의 Half-edge 4-이웃: ((1, 2), (0, 2), (0, 3), (1, 3))
+----
+외향 법선 ``assert``가 통과하고, 5차원 엣지 특징이 손계산 값 ``[1.231, 1.047, 1.047, 1.155, 1.155]``와 소수점 셋째 자리까지 일치하며, 각 내부 엣지마다 정확히 4개의 이웃 엣지가 반환되면 정상입니다.
 
 === 스펙트럴 곡면 처리: 라플라스-벨트라미 연산자, Functional Maps, DiffusionNet
 
@@ -295,7 +349,22 @@ DiffusionNet은 공간 합성곱 커널을 메쉬의 엣지 연결에 묶어 두
 \end{align}
 ++++
 
-여기서 latexmath:[\alpha_{ij}, \beta_{ij}]는 엣지 latexmath:[(i, j)]를 공유하는 두 삼각형에서 엣지 latexmath:[(i, j)]를 마주 보는 두 내각이며, latexmath:[A_i]는 정점 latexmath:[i] 주변 삼각형 넓이의 latexmath:[\frac{1}{3}]을 합한 무게중심 면적(barycentric area)입니다. 이제 이산 LBO 고유분해는 일반화 고유값 문제로 풀립니다.
+여기서 latexmath:[\alpha_{ij}, \beta_{ij}]는 엣지 latexmath:[(i, j)]를 공유하는 두 삼각형에서 엣지 latexmath:[(i, j)]를 마주 보는 두 내각이며, latexmath:[A_i]는 정점 latexmath:[i] 주변 삼각형 넓이의 latexmath:[\frac{1}{3}]을 합한 무게중심 면적(barycentric area)입니다.
+
+.작은 손계산 예제: 삼각형 2개(정점 4개) 정사각형 메쉬의 코탄젠트 행렬 C와 질량 행렬 M
+****
+단위 정사각형의 네 정점 latexmath:[v_0=(0,0),\; v_1=(1,0),\; v_2=(1,1),\; v_3=(0,1)]을 대각선 latexmath:[(v_0, v_2)]로 나누어 두 직각이등변삼각형 latexmath:[T_1=(v_0, v_1, v_2)]과 latexmath:[T_2=(v_0, v_2, v_3)]을 만들었다고 합시다.
+
+* **질량 행렬 latexmath:[M] (무게중심 면적):** 두 삼각형의 넓이는 각각 latexmath:[\operatorname{Area}(T_1) = \operatorname{Area}(T_2) = 0.5]입니다. 정점 latexmath:[v_0, v_2]는 삼각형 2개에 속하므로 latexmath:[M_{00} = M_{22} = \frac{1}{3}(0.5 + 0.5) = \frac{1}{3}], 정점 latexmath:[v_1, v_3]는 삼각형 1개에만 속하므로 latexmath:[M_{11} = M_{33} = \frac{1}{3}(0.5) = \frac{1}{6}]입니다. (대각합 latexmath:[\frac{1}{3}+\frac{1}{6}+\frac{1}{3}+\frac{1}{6} = 1.0]은 정사각형 전체 넓이와 정확히 일치합니다.)
+* **코탄젠트 강성 행렬 latexmath:[C]:**
+  - 내부 대각선 엣지 latexmath:[(v_0, v_2)]를 마주 보는 두 각은 모두 직각(latexmath:[90^\circ])이므로 latexmath:[C_{02} = -\frac{1}{2}(\cot 90^\circ + \cot 90^\circ) = 0]입니다.
+  - 바깥 변 latexmath:[(v_0, v_1)]을 마주 보는 각은 latexmath:[45^\circ] 하나뿐이므로 latexmath:[C_{01} = -\frac{1}{2}\cot 45^\circ = -0.5]입니다. 같은 방식으로 네 외곽 변 모두 latexmath:[-0.5]를 얻습니다.
+  - 대각 성분은 각 행의 합이 0이 되도록 채워 latexmath:[C_{00} = -(C_{01}+C_{02}+C_{03}) = +1.0]이 됩니다.
+
+이처럼 코탄젠트 가중치는 삼각형의 각도 모양을 반영해 직각 대각선에는 0을, 예각 변에는 양의 결합 강도를 부여합니다.
+****
+
+이제 이산 LBO 고유분해는 일반화 고유값 문제로 풀립니다.
 [stem]
 ++++
 \begin{equation}
@@ -317,7 +386,7 @@ DiffusionNet은 공간 합성곱 커널을 메쉬의 엣지 연결에 묶어 두
 
 또한 두 형상 latexmath:[M, N] 사이의 점 대응 latexmath:[T : M \to N]은 함수 공간 사이의 선형 작용소 latexmath:[T_F : L^2(M) \to L^2(N)]을 유도하며, 각 형상의 LBO 기저 latexmath:[\Phi^M, \Phi^N]으로 표현한 latexmath:[K \times K] 행렬 latexmath:[C_{\mathrm{fmap}}]의 원소는 latexmath:[C_{ji} = \langle T_F(\phi_i^M), \phi_j^N \rangle_N]로 주어집니다 (Ovsjanikov et al. 2012). 두 형상이 등거리 변형 관계라면 LBO 연산자가 보존되므로 latexmath:[T_F \Delta_M = \Delta_N T_F]가 성립하고, 행렬 latexmath:[C_{\mathrm{fmap}}]은 대각선에 가까운 희소 구조를 띠게 됩니다.
 
-**DiffusionNet의 열 확산 연산자와 공간 기울기:** 위 식에서 필터 latexmath:[\hat{\mathbf{g}}]를 임의로 학습하면, 테스트 메쉬에서 고유벡터의 부호가 latexmath:[\boldsymbol{\phi}_k \to -\boldsymbol{\phi}_k]로 뒤집히거나 고유값이 중복된 부분공간에서 회전이 일어날 때 출력이 완전히 망가집니다. DiffusionNet (Sharp et al. 2022)은 열 방정식(Heat Equation) latexmath:[\frac{\partial u}{\partial t} = -\Delta_M u] (초기 조건 latexmath:[u(\cdot, 0) = u_0])의 해석해인 열 확산 연산자 latexmath:[h_t]를 사용합니다(열 커널 시그니처 (Sun et al. 2009)의 미분 가능한 신경망 확장입니다).
+**DiffusionNet의 열 확산 연산자와 공간 기울기:** 위 스펙트럴 합성곱 식에서 필터 latexmath:[\hat{\mathbf{g}}]를 임의로 학습하면, 테스트 메쉬에서 고유벡터의 부호가 latexmath:[\boldsymbol{\phi}_k \to -\boldsymbol{\phi}_k]로 뒤집히거나 고유값이 중복된 부분공간에서 회전이 일어날 때 출력이 완전히 망가집니다. DiffusionNet (Sharp et al. 2022)은 열 방정식(Heat Equation) latexmath:[\frac{\partial u}{\partial t} = -\Delta_M u] (초기 조건 latexmath:[u(\cdot, 0) = u_0])의 해석해인 열 확산 연산자 latexmath:[h_t]를 사용합니다(열 커널 시그니처 (Sun et al. 2009)의 미분 가능한 신경망 확장입니다).
 [stem]
 ++++
 \begin{equation}
@@ -328,29 +397,32 @@ DiffusionNet은 공간 합성곱 커널을 메쉬의 엣지 연결에 묶어 두
 \end{equation}
 ++++
 
-여기서 latexmath:[t \ge 0]는 각 특징 채널마다 독립적으로 학습되는 **확산 시간(Diffusion Time)** 파라미터입니다. 위 식에서 latexmath:[\boldsymbol{\phi}_k]를 latexmath:[-\boldsymbol{\phi}_k]로 바꾸어 보십시오. latexmath:[\Phi]와 latexmath:[\Phi^\top]에 모두 마이너스 부호가 붙어 latexmath:[(-1)(-1) = +1]로 완벽히 상쇄됩니다! 또한 latexmath:[\lambda_k]가 동일한 중복 고유공간에서 임의의 직교 회전 latexmath:[Q] (latexmath:[Q Q^\top = I])가 일어나도 latexmath:[\Phi Q (e^{-\lambda t} I) Q^\top \Phi^\top = e^{-\lambda t} \Phi \Phi^\top]이므로 기저 선택에 완전히 불변입니다.
+여기서 latexmath:[t \ge 0]는 각 특징 채널마다 독립적으로 학습되는 **확산 시간(Diffusion Time)** 파라미터입니다. 위 열 확산 연산자 식에서 latexmath:[\boldsymbol{\phi}_k]를 latexmath:[-\boldsymbol{\phi}_k]로 바꾸어 보십시오. latexmath:[\Phi]와 latexmath:[\Phi^\top]에 모두 마이너스 부호가 붙어 latexmath:[(-1)(-1) = +1]로 완벽히 상쇄됩니다! 또한 latexmath:[\lambda_k]가 동일한 중복 고유공간에서 임의의 직교 회전 latexmath:[Q] (latexmath:[Q Q^\top = I])가 일어나도 latexmath:[\Phi Q (e^{-\lambda t} I) Q^\top \Phi^\top = e^{-\lambda t} \Phi \Phi^\top]이므로 기저 선택에 완전히 불변입니다.
 
 다만 열 확산 latexmath:[h_t] 자체는 모든 방향으로 똑같이 퍼지는 **등방성(Isotropic)** 연산입니다. 머그컵의 수직 방향 손잡이와 수평 방향 테두리를 구분하려면 방향 정보가 필요합니다. 이를 위해 DiffusionNet은 확산된 특징 latexmath:[h_t(\mathbf{u}_0)]의 **접평면 공간 기울기(Spatial Gradient)** latexmath:[\nabla_M h_t(\mathbf{u}_0) \in \mathbb{R}^{V \times 2 \times C}]를 각 정점의 국소 접평면 위에서 계산하고, 학습 가능한 선형 변환 행렬 latexmath:[A \in \mathbb{C}^{C \times C}](또는 2D 회전·스케일 행렬)을 적용한 뒤 내적을 취해 좌표축 방향에 불변인 방향성 스칼라 특징 latexmath:[\mathbf{g} \in \mathbb{R}^{V \times C}]를 추출합니다. 마지막으로 원본 특징 latexmath:[\mathbf{u}_0], 확산 특징 latexmath:[h_t(\mathbf{u}_0)], 기울기 특징 latexmath:[\mathbf{g}]를 채널 축으로 이어 붙여 정점별 MLP에 통과시키면 하나의 DiffusionNet 블록이 완성됩니다.
 
 ==== DiffusionNet의 핵심 HeatDiffusionLayer PyTorch 구현
 
-위 식의 열 확산 연산과 채널별 학습 가능한 확산 시간 latexmath:[t_c \ge 0], 그리고 잔차(Residual) MLP 결합을 PyTorch 모듈로 구현해 봅시다. 실제 메쉬 파이프라인에서는 전처리 단계에서 희소 고유분해(``scipy.sparse.linalg.eigsh``)로 latexmath:[(\Phi, \Lambda, M)]을 한 번만 계산해 캐싱해 두고, 학습 중에는 행렬 곱셈만으로 초고속 열 확산을 수행합니다.
+위 열 확산 연산자 식과 채널별 학습 가능한 확산 시간 latexmath:[t_c > 0], 그리고 잔차(Residual) MLP 결합을 PyTorch 모듈로 구현해 봅시다. 아래 코드는 DiffusionNet의 핵심인 **등방성 스펙트럴 열 확산 + 잔차 MLP**에 집중한 교육용 축약 버전입니다(실제 원 논문 구현에서는 여기에 앞서 설명한 접평면 공간 기울기 latexmath:[\nabla_M h_t(\mathbf{u}_0)] 분기를 함께 이어 붙여 비등방성 방향 특징을 보강합니다). 또한 학습 중 ``t``가 음수로 내려가 기울기가 0으로 죽는 ``clamp`` 함정을 피하기 위해 ``F.softplus(self.raw_time)``로 양수 제약을 매끄럽게 보장하고, 단일 메쉬(``[V, C]``)와 배치 입력(``[B, V, C]``)을 모두 지원하도록 작성했습니다. 실제 메쉬 파이프라인에서는 전처리 단계에서 희소 고유분해(``scipy.sparse.linalg.eigsh``)로 latexmath:[(\Phi, \Lambda, M)]을 한 번만 계산해 캐싱해 두고, 학습 중에는 행렬 곱셈만으로 초고속 열 확산을 수행합니다.
 
 [source,python]
 ----
+import math
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 class HeatDiffusionLayer(nn.Module):
-    """LBO 고유기저 위에서 채널별 학습 확산 시간 t로 열 확산을 수행합니다."""
+    """LBO 고유기저 위에서 채널별 학습 확산 시간 t로 열 확산을 수행합니다.
+    단일 메쉬 [V, C]와 배치 [B, V, C] 입력을 모두 지원합니다.
+    """
 
     def __init__(self, channels: int, init_time: float = 1.0) -> None:
         super().__init__()
         self.channels = channels
-        # 채널별 확산 시간 t_c (학습 가능): [C]
-        self.diffusion_time = nn.Parameter(
-            torch.full((channels,), float(init_time))
-        )
+        # softplus(raw_time) == init_time 이 되도록 역함수로 초기화 (기울기 소멸 방지)
+        init_raw = math.log(math.expm1(max(float(init_time), 1e-4)))
+        self.raw_time = nn.Parameter(torch.full((channels,), init_raw))
         # 원본 + 확산 특징을 결합하는 정점별 2-layer MLP
         self.mlp = nn.Sequential(
             nn.Linear(channels * 2, channels),
@@ -360,28 +432,34 @@ class HeatDiffusionLayer(nn.Module):
 
     def forward(
         self,
-        x: torch.Tensor,      # [V, C] 정점 특징 신호 u_0
+        x: torch.Tensor,      # [V, C] 또는 [B, V, C] 정점 특징 신호 u_0
         evecs: torch.Tensor,  # [V, K] M-정규직교 고유함수 행렬 Phi
         evals: torch.Tensor,  # [K]    고유값 lambda_k >= 0
         mass: torch.Tensor,   # [V]    정점 질량(면적) 가중치 M_ii
     ) -> torch.Tensor:
-        # 1. 스펙트럴 영역으로 투영: u_tilde = Phi^T M x, shape [K, C]
-        weighted_x = mass.unsqueeze(-1) * x               # [V, C]
-        x_spec = evecs.transpose(0, 1) @ weighted_x       # [K, C]
+        squeeze_batch = x.ndim == 2
+        if squeeze_batch:
+            x = x.unsqueeze(0)                            # [1, V, C]
 
-        # 2. 물리적 비음수 확산 시간 제약 (t_c >= 0) 및 열 커널 감쇠
-        t = torch.clamp(self.diffusion_time, min=0.0)     # [C]
+        # 1. 스펙트럴 영역으로 투영: u_tilde = Phi^T M x, shape [B, K, C]
+        weighted_x = mass.view(1, -1, 1) * x              # [B, V, C]
+        x_spec = torch.einsum("vk,bvc->bkc", evecs, weighted_x)
+
+        # 2. 비음수 고유값 방어 및 매끄러운 양수 확산 시간(t_c > 0) 열 커널 감쇠
+        evals_safe = torch.clamp(evals, min=0.0)          # [K]
+        t = F.softplus(self.raw_time)                     # [C]
         decay = torch.exp(
-            -evals.unsqueeze(-1) * t.unsqueeze(0)
+            -evals_safe.unsqueeze(-1) * t.unsqueeze(0)
         )                                                 # [K, C]
-        x_diff_spec = x_spec * decay                      # [K, C]
+        x_diff_spec = x_spec * decay.unsqueeze(0)         # [B, K, C]
 
-        # 3. 정점 공간으로 역투영: h_t(x) = Phi @ x_diff_spec, shape [V, C]
-        x_diff = evecs @ x_diff_spec                      # [V, C]
+        # 3. 정점 공간으로 역투영: h_t(x) = Phi @ x_diff_spec, shape [B, V, C]
+        x_diff = torch.einsum("vk,bkc->bvc", evecs, x_diff_spec)
 
-        # 4. 원본 특징과 확산 특징을 결합 + 잔차 연결: [V, C]
-        combined = torch.cat([x, x_diff], dim=-1)         # [V, 2C]
-        return x + self.mlp(combined)
+        # 4. 원본 특징과 확산 특징을 결합 + 잔차 연결
+        combined = torch.cat([x, x_diff], dim=-1)         # [B, V, 2C]
+        out = x + self.mlp(combined)                      # [B, V, C]
+        return out.squeeze(0) if squeeze_batch else out
 
 if __name__ == "__main__":
     torch.manual_seed(42)
@@ -400,14 +478,27 @@ if __name__ == "__main__":
     Phi = torch.stack(basis_list[:K], dim=-1)             # [V, K]
     evals = torch.tensor(eval_list[:K])                   # [K]
 
-    # 임의의 정점 특징 통과 및 역전파 확인
+    # M-정규직교성 검증: Phi^T M Phi == I_K
+    gram = Phi.T @ (mass.unsqueeze(-1) * Phi)
+    assert torch.allclose(gram, torch.eye(K), atol=1e-4), "M-정규직교성 실패!"
+
+    # 단일 메쉬 [V, C] 및 배치 [B=2, V, C] 순전파 + 역전파 확인
     x0 = torch.randn(V, C)                                # [V, C]
     layer = HeatDiffusionLayer(channels=C, init_time=0.5)
     out = layer(x0, Phi, evals, mass)                     # [V, C]
+    out_batch = layer(x0.unsqueeze(0).repeat(2, 1, 1), Phi, evals, mass)
     out.pow(2).mean().backward()
-    print("Output shape:", out.shape)
-    print("Grad norm of diffusion_time:", layer.diffusion_time.grad.norm().item())
+    print("Single output shape:", tuple(out.shape), "Batch output shape:", tuple(out_batch.shape))
+    print("Grad norm of raw_time:", f"{layer.raw_time.grad.norm().item():.6f}")
 ----
+
+*[예상 출력 및 정상 기준]*
+[source,text]
+----
+Single output shape: (256, 16) Batch output shape: (2, 256, 16)
+Grad norm of raw_time: 0.008511
+----
+M-정규직교성 ``assert``가 통과하고, 단일 입력 ``(256, 16)``과 배치 입력 ``(2, 256, 16)`` 모두 형태가 보존되며 ``raw_time``의 기울기 노름이 ``0``이 아닌 유한한 양수로 나오면 정상입니다.
 
 [[tab-ch12_mesh_comparison]]
 
@@ -423,7 +514,7 @@ if __name__ == "__main__":
 |===
 
 [[fig-l3dv_ch12_lbo_heat]]
-.곡면 위 라플라스-벨트라미(LBO) 고유함수 기저(a)와 DiffusionNet의 스펙트럴 열 확산 latexmath:[e^{-tλ_{k}}](b). 무엇을 봐야 하는가: 고유값 latexmath:[λ_{k}]가 커질수록 고주파 진동 패턴을 나타내며, 확산 시간 latexmath:[t]를 짧게 주면 국소 특징을, 길게 주면 전역 맥락을 메쉬 해상도에 무관하게 집계할 수 있습니다.
+.곡면 위 라플라스-벨트라미(LBO) 고유함수 기저(a)와 DiffusionNet의 스펙트럴 열 확산 latexmath:[e^{-t\lambda_{k}}](b). 무엇을 봐야 하는가: 고유값 latexmath:[\lambda_{k}]가 커질수록 고주파 진동 패턴을 나타내며, 확산 시간 latexmath:[t]를 짧게 주면 국소 특징을, 길게 주면 전역 맥락을 메쉬 해상도에 무관하게 집계할 수 있습니다.
 image::fig_l3dv_ch12_lbo_heat.png["곡면 위 라플라스-벨트라미(LBO) 고유함수 기저와 DiffusionNet의 스펙트럴 열 확산 시각화", width=90%]
 
 === 3D 비전의 큰 그림 총정리와 3D 파운데이션 모델의 미래
@@ -507,7 +598,7 @@ CMU 16-825의 마지막 강의(L23)는 이 방대한 기법들을 단순한 논�
 
 . **비다양체(Non-manifold) 및 경계 엣지 크래시:** 3개 이상의 삼각형이 한 엣지에 몰려 있거나 구멍이 뚫린 메쉬에서는 Half-edge 자료구조와 MeshCNN의 "정확히 2개 인접면" 가정이 깨집니다. 학습 전 반드시 ``trimesh``나 ``PyMeshLab``으로 비다양체 엣지 제거, 중복 정점 병합, 구멍 메우기 전처리를 수행합시다.
 
-. **퇴화 삼각형과 둔각으로 인한 NaN 및 음수 코탄젠트:** 면적이 0에 가까운 얇은 삼각형(sliver triangle)은 법선 정규화나 ``acos`` 역전파 시 ``NaN``을 유발합니다(기울기 latexmath:[\frac{d}{dx}\arccos(x) = -\frac{1}{\sqrt{1-x^2}}]가 latexmath:[x=\pm 1]에서 발산!). 해당 코드 리스팅처럼 반드시 ``clamp(-1 + 1e-6, 1 - 1e-6)``을 적용하고, 심한 둔각 메쉬에서는 코탄젠트 가중치가 음수가 되어 열 확산이 불안정해질 수 있으므로 고유값 latexmath:[\lambda_k]를 ``clamp(min=0.0)``으로 안전하게 처리합시다.
+. **퇴화 삼각형과 둔각으로 인한 NaN 및 음수 코탄젠트:** 면적이 0에 가까운 얇은 삼각형(sliver triangle)은 법선 정규화나 ``acos`` 역전파 시 ``NaN``을 유발합니다(기울기 latexmath:[\frac{d}{dx}\arccos(x) = -\frac{1}{\sqrt{1-x^2}}]가 latexmath:[x=\pm 1]에서 발산!). 앞선 ``extract_meshcnn_edge_features`` 구현처럼 반드시 ``clamp(-1 + 1e-6, 1 - 1e-6)``을 적용하고, 심한 둔각 메쉬에서는 코탄젠트 가중치가 음수가 되어 열 확산이 불안정해질 수 있으므로 고유값 latexmath:[\lambda_k]를 ``clamp(min=0.0)``으로 안전하게 처리합시다.
 
 . **분리된 메쉬 조각(Disconnected Components):** 의자 다리와 방석이 위상적으로 떨어져 2개의 연결 성분을 이루면 LBO의 고유값 0이 2개 등장합니다. 이 경우 두 조각 사이로는 열이 전혀 전달되지 않으므로, 전역 문맥이 필요하다면 연결 성분을 잇거나 전역 평균 풀링 특징을 함께 결합해야 합니다.
 
@@ -529,19 +620,20 @@ CMU 16-825의 마지막 강의(L23)는 이 방대한 기법들을 단순한 논�
 
 ==== 연습문제
 
-. **[내재적 기하]** 팔을 허벅지 옆에 바짝 붙이고 서 있는 3D 인체 메쉬에서, 포인트 클라우드 기반 유클리드 latexmath:[k]-NN 네트워크(예: PointNet++, DGCNN)가 손과 허벅지를 혼동하기 쉬운 이유를 설명하고, 곡면 위의 지오데식(측지) 거리와 라플라스-벨트라미 연산자가 이 문제를 왜 근본적으로 해결하는지 논의해 봅시다.\
-__힌트: 위 식의 경로 제약 조건과 열 방정위 식에서 열이 3D 공기를 건너뛰지 않고 오직 메쉬 엣지를 따라서만 전파된다는 성질을 연결해 서술해 보세요.__
+. **[내재적 기하]** 팔을 허벅지 옆에 바짝 붙이고 서 있는 3D 인체 메쉬에서, 포인트 클라우드 기반 유클리드 latexmath:[k]-NN 네트워크(예: PointNet++, DGCNN)가 손과 허벅지를 혼동하기 쉬운 이유를 설명하고, 곡면 위의 지오데식(측지) 거리와 라플라스-벨트라미 연산자가 이 문제를 왜 근본적으로 해결하는지 논의해 봅시다. +
+__힌트: 지오데식 거리 정의 식의 경로 제약 조건과 열 방정식(latexmath:[\frac{\partial u}{\partial t} = -\Delta_M u])에서 열이 3D 공기를 건너뛰지 않고 오직 메쉬 엣지를 따라서만 전파된다는 성질을 연결해 서술해 보세요.__
 
-. **[스펙트럴 처리]** 1D 원 위의 푸리에 기저 함수 latexmath:[e^{ikx}]가 1D 라플라시안 latexmath:[\frac{d^2}{dx^2}]의 고유함수(latexmath:[\frac{d^2}{dx^2} e^{ikx} = -k^2 e^{ikx}])임을 직접 미분하여 확인하고, 양의 준정부호 규약(latexmath:[-\frac{d^2}{dx^2}])을 적용했을 때 이것이 3D 곡면의 라플라스-벨트라미 고유함수 latexmath:[\Delta_M \phi_k = \lambda_k \phi_k]로 일반화되는 대응 관계(주파수, 정규직교성, 저주파 절단)를 표로 정리해 봅시다.\
-__힌트: 위 식–위 수식과 해당 코드 리스팅의 1D 원 테스트 코드에서 ``evals = freq**2``로 설정한 이유를 확인해 보세요.__
+. **[스펙트럴 처리]** 1D 원 위의 푸리에 기저 함수 latexmath:[e^{ikx}]가 1D 라플라시안 latexmath:[\frac{d^2}{dx^2}]의 고유함수(latexmath:[\frac{d^2}{dx^2} e^{ikx} = -k^2 e^{ikx}])임을 직접 미분하여 확인하고, 양의 준정부호 규약(latexmath:[-\frac{d^2}{dx^2}])을 적용했을 때 이것이 3D 곡면의 라플라스-벨트라미 고유함수 latexmath:[\Delta_M \phi_k = \lambda_k \phi_k]로 일반화되는 대응 관계(주파수, 정규직교성, 저주파 절단)를 표로 정리해 봅시다. +
+__힌트: 1D 라플라시안 고유값 식과 LBO 고유값 식, 그리고 앞선 ``HeatDiffusionLayer``의 1D 원 테스트 코드에서 ``evals = freq**2``로 설정한 이유를 확인해 보세요.__
 
-. **[종합 캡스톤 설계]** 스마트폰으로 실내 방을 10초간 촬영한 단안 동영상으로부터 (1) 3D 장면 복원, (2) 가구별 3D 분할, (3) 특정 의자의 재조명 및 새로운 의자로의 교체가 가능한 엔드투엔드 파이프라인을 본서 1–12장의 기법들을 조합해 설계해 봅시다. 각 단계에서 선택한 3D 표현, 좌표계, 그리고 표현 간 변환 방식을 명시하세요.\
+. **[종합 캡스톤 설계]** 스마트폰으로 실내 방을 10초간 촬영한 단안 동영상으로부터 (1) 3D 장면 복원, (2) 가구별 3D 분할, (3) 특정 의자의 재조명 및 새로운 의자로의 교체가 가능한 엔드투엔드 파이프라인을 본서 1–12장의 기법들을 조합해 설계해 봅시다. 각 단계에서 선택한 3D 표현, 좌표계, 그리고 표현 간 변환 방식을 명시하세요. +
 __힌트: 1단계(VGGT/COLMAP + 3DGS 또는 NeuS), 2단계(PointNet++/DiffusionNet 또는 2D-to-3D 마스크 리프팅), 3단계(재조명 가능한 BRDF 역렌더링 + TRELLIS/텍스트 기반 3D 생성 및 좌표계 정렬)로 모듈을 연결해 설계해 보세요.__
+
 === 자가 점검 및 실습 연결
 
 ==== 핵심 개념 점검
 
-. 반모서리(Half-edge) 자료구조가 일반 면-정점 인덱스 배열보다 메쉬 위상 탐색(인접 면·1-ring 이웃 순회)에서 빠른 이유와, MeshCNN이 에지 단위 합성곱·에지 풀링을 수행하는 방식을 설명하십시오.
+. 반변(Half-edge) 자료구조가 일반 면-정점 인덱스 배열보다 메쉬 위상 탐색(인접 면·1-ring 이웃 순회)에서 빠른 이유와, MeshCNN이 엣지 단위 합성곱·엣지 풀링을 수행하는 방식을 설명하십시오.
 . 메쉬 위의 코탄젠트 라플라스-벨트라미 연산자(LBO)와 DiffusionNet의 스펙트럴 열 확산 latexmath:[e^{-t\lambda_k}]이 삼각형 분할 해상도가 바뀌어도(discretization-agnostic) 일관된 특징을 학습하는 원리를 설명하십시오.
 . 이 책 전체(1–12장, 실습 1–5)를 관통하는 3D 비전의 핵심 공식인 “표현 + 미분 가능 기하/렌더링 + 학습 사전 지식”을 자신만의 언어로 한 단락 요약해 보십시오.
 

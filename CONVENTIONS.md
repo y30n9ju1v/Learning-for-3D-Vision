@@ -1,6 +1,6 @@
 # 『입문자를 위한 친절한 3D 비전 딥러닝 (CMU 16-825 울트라 러닝 가이드)』 집필 및 AsciiDoc 규약
 
-이 문서는 CMU 16-825 *Learning for 3D Vision* 공개 강의 슬라이드(L01–L23)와 PyTorch3D 기반 실습 과제 5개(Assignment 1–5)를 **이론과 실습이 결합된 울트라 러닝(Ultralearning) 기반 한국어 AsciiDoc(`.adoc`) 도서**로 구성·관리하기 위한 표준 지침입니다. 폴더 구조와 AsciiDoc 문법 체계는 `/Users/yeongjun/Develops/cgfs`의 출판 표준을 따릅니다.
+이 문서는 CMU 16-825 *Learning for 3D Vision* 공개 강의 슬라이드(L01–L23)와 PyTorch3D 기반 실습 과제(Assignment 0–5)를 **이론과 실습이 결합된 울트라 러닝(Ultralearning) 기반 한국어 AsciiDoc(`.adoc`) 도서**로 구성·관리하기 위한 표준 지침입니다. 폴더 구조와 AsciiDoc 문법 체계는 본 저장소의 표준 기술서 출판 규약을 따릅니다.
 
 ---
 
@@ -57,24 +57,25 @@ ifndef::xrefstyle[:xrefstyle: short]
 | 파일명 | 챕터 앵커 ID | 구분 | 대응 강의 / 과제 |
 | --- | --- | --- | --- |
 | `00-preface.adoc` | `[[ch-00-preface]]` | `[preface]` | 머리말 & 울트라 러닝 학습 가이드 |
+| `00b-setup-and-math-warmup.adoc` | `[[ch-00b-setup-warmup]]` | 앞부분 워밍업 | 실습 환경 구축, 3D 수학·PyTorch 워밍업 & Assignment 0 |
 | `01-introduction-to-3d-vision.adoc` | `[[ch-01-introduction-to-3d-vision]]` | 1부 1장 | L01 |
 | `02-3d-representations.adoc` | `[[ch-02-3d-representations]]` | 1부 2장 | L02–L03 |
 | `03-camera-geometry-and-rendering.adoc` | `[[ch-03-camera-geometry-and-rendering]]` | 1부 3장 | L04 |
-| `L1-assignment-1-pytorch3d-rendering.adoc` | `[[lab-01-pytorch3d-rendering]]` | 1부 실습 1 | CMU 16-825 Assignment 1 |
+| `L1-assignment-1-pytorch3d-rendering.adoc` | `[[lab-01-pytorch3d-rendering]]` | 1부 실습 1 | CMU 16-825 Assignment 0–1 |
 | `04-single-view-3d.adoc` | `[[ch-04-single-view-3d]]` | 2부 4장 | L05–L06 |
 | `05-implicit-and-articulated-3d.adoc` | `[[ch-05-implicit-and-articulated-3d]]` | 2부 5장 | L07b–L08 |
 | `L2-assignment-2-single-view-to-3d.adoc` | `[[lab-02-single-view-to-3d]]` | 2부 실습 2 | CMU 16-825 Assignment 2 |
 | `06-volume-rendering-and-nerf.adoc` | `[[ch-06-volume-rendering-and-nerf]]` | 3부 6장 | L09–L10 |
-| `L3-assignment-3-nerf.adoc` | `[[lab-03-nerf]]` | 3부 실습 3 | CMU 16-825 Assignment 3 |
 | `07-neural-surfaces-and-3dgs.adoc` | `[[ch-07-neural-surfaces-and-3dgs]]` | 3부 7장 | L11–L12 |
+| `L3-assignment-3-nerf.adoc` | `[[lab-03-nerf]]` | 3부 실습 3 | CMU 16-825 Assignment 3 (Fall 2026: NeRF+3DGS / Spring 2025: NeRF+VolSDF) |
 | `08-relightable-and-dynamic-4d.adoc` | `[[ch-08-relightable-and-dynamic-4d]]` | 3부 8장 | L13–L14 |
-| `09-multi-view-synthesis-and-reconstruction.adoc` | `[[ch-09-multi-view-synthesis-and-reconstruction]]` | 3부 9장 | L15–L16 |
+| `09-multi-view-synthesis-and-reconstruction.adoc` | `[[ch-09-multi-view-synthesis-and-reconstruction]]` | 3부 9장 | L15–L16 (LVSM, DUSt3R, VGGT 포함) |
 | `10-generative-3d.adoc` | `[[ch-10-generative-3d]]` | 4부 10장 | L17–L18 |
-| `L4-assignment-4-3dgs-and-sds.adoc` | `[[lab-04-3dgs-and-sds]]` | 4부 실습 4 | CMU 16-825 Assignment 4 |
+| `L4-assignment-4-3dgs-and-sds.adoc` | `[[lab-04-3dgs-and-sds]]` | 4부 실습 4 | CMU 16-825 Assignment 4 (Spring 2025: 3DGS·SDS / Fall 2026: mini-LVSM·mini-VGGT) |
 | `11-point-cloud-deep-learning.adoc` | `[[ch-11-point-cloud-deep-learning]]` | 4부 11장 | L19, L21 |
 | `L5-assignment-5-point-cloud-learning.adoc` | `[[lab-05-point-cloud-learning]]` | 4부 실습 5 | CMU 16-825 Assignment 5 |
 | `12-mesh-deep-learning-and-future.adoc` | `[[ch-12-mesh-deep-learning-and-future]]` | 4부 12장 | L22–L23 |
-| `A0-lecture-mapping-and-conventions.adoc` | `[[app-a-lectures]]` | `[appendix]` | L01–L23 & A1–A5 대응표 |
+| `A0-lecture-mapping-and-conventions.adoc` | `[[app-a-lectures]]` | `[appendix]` | L01–L23 & A0–A5 대응표 |
 | `A1-exercise-solutions.adoc` | `[[app-b-solutions]]` | `[appendix]` | 연습문제 해답 및 힌트 |
 | `A2-ultralearning-playbook.adoc` | `[[app-c-ultralearning]]` | `[appendix]` | 울트라 러닝 플레이북 |
 
@@ -105,3 +106,32 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 ### 4.4 이미지
 - 모든 이미지는 `images/` 디렉터리에 저장하며 `image::파일명[대체 텍스트, width=90%]` 형식으로 참조합니다.
+
+---
+
+## 5. 판본 정책(Fall 2026 vs. Spring 2025) 및 릴리스 전 검증 체크리스트
+
+### 5.1 실습 과제(L3/L4) 이원 트랙 정책
+- **Assignment 0:** `00b-setup-and-math-warmup.adoc` 및 `L1` 서두에서 환경 검증과 HTML 제출 리포트 생성을 다룹니다.
+- **L3 (`L3-assignment-3-nerf.adoc`):** 6장(NeRF)과 7장(VolSDF/NeuS·3DGS) 학습 직후에 배치하여 **Fall 2026 공식 트랙(Volume Rendering, NeRF, 3DGS)**과 **Spring 2025 보조 트랙(VolSDF & Eikonal)**을 모두 지원합니다.
+- **L4 (`L4-assignment-4-3dgs-and-sds.adoc`):** **Fall 2026 공식 트랙(Multi-View Transformers: `mini-LVSM` & `mini-VGGT`, 9장 연계)**과 **Spring 2025 보존 트랙(3DGS & SDS, 7장·10장 연계)**을 함께 유지합니다.
+
+### 5.2 릴리스 전 필수 검증 커맨드
+원고 수정 또는 릴리스 전에는 반드시 아래 5개 자동 게이트를 모두 통과해야 합니다.
+
+```bash
+# 1) AsciiDoc HTML 빌드 (경고 0건 강제)
+asciidoctor --failure-level=WARN -a docinfo=shared index.adoc -o index.html
+
+# 2) HTML 마크업·수식 누수 린트
+python3 examples/test_book_listings.py --lint-html index.html
+
+# 3) 전 장 Python 코드 리스팅 구문·실행 검증
+python3 examples/test_book_listings.py --run
+
+# 4) Assignment 핵심 수학·텐서 자동 검증 드릴
+python3 examples/assignments/verify_all_drills.py
+
+# 5) 통합 미니 프로젝트(머그컵 파이프라인) 스모크 검증
+python3 examples/mug_case_study/run_mug_pipeline.py
+```

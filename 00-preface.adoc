@@ -18,9 +18,9 @@ ifndef::xrefstyle[:xrefstyle: short]
 .원전 출처, 판본 범위, 라이선스 및 비제휴 고지
 ====
 * **비제휴 고지:** 본서는 CMU 16-825 __Learning for 3D Vision__ 공개 강의 커리큘럼에서 영감을 받아 독자적으로 집필된 한국어 학습 해설서이며, 카네기 멜런 대학교(CMU)나 해당 강좌의 공식 출판물 또는 제휴 교재가 아닙니다.
-* **강의·과제 판본 기준 (중요):** 이론 본문은 **2025–2026 강의 커리큘럼**(VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습 1–5는 **PyTorch3D 기반 5개 과제(Assignment 1–3, 5 + 3DGS·SDS 트랙의 Assignment 4[Spring 2025 판본])**를 기준으로 구성했습니다. 2026년 최신 일정의 Assignment 4(Multi-View Transformers: mini-LVSM / mini-VGGT)와의 관계는 9장 및 <<lab-04-3dgs-and-sds, 실습 4>> 서두에 명시했습니다.
+* **강의·과제 판본 기준 (중요):** 이론 본문은 **2025–2026 강의 커리큘럼**(LVSM, VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습은 준비 단계인 **Assignment 0(환경 구축 및 웹페이지 제출, <<ch-00b-setup-warmup, 환경 구축·워밍업 장>>)**과 **PyTorch3D 기반 5개 본과제(실습 1–5)**로 구성했습니다. 특히 **Assignment 3**은 Fall 2026 트랙(**NeRF + 3DGS**)과 Spring 2025 트랙(**NeRF + VolSDF**)을 함께 안내하며, **Assignment 4**는 Spring 2025 트랙(**3DGS & SDS**)과 Fall 2026 트랙(**Multi-View Transformers: mini-LVSM / mini-VGGT**, 9장 연계)을 모두 반영해 9장 및 <<lab-04-3dgs-and-sds, 실습 4>> 서두에 명시했습니다.
 * **권리 및 라이선스:** 본문과 자체 제작 도표는 **CC BY-NC-SA 4.0**, 본문 내 Python 코드 및 ``examples/`` 스크립트는 **MIT 라이선스**를 따릅니다(루트 ``LICENSE`` 참조). 원전 강의 자료와 인용 논문의 저작권은 각 권리자에게 있습니다.
-* **코드 검증 및 정오표:** 본문의 모든 AsciiDoc Python 코드 블록은 ``python examples/test_book_listings.py``로 정적 구문 검사 및 독립 실행 검증을 수행할 수 있습니다. 오탈자나 기술 오류 제보는 https://github.com/y30n9ju1v/Learning-for-3D-Vision/issues[GitHub Issues]를 이용해 주십시오.
+* **코드 검증 및 정오표:** 본문의 모든 AsciiDoc Python 코드 블록은 ``python examples/test_book_listings.py``로 정적 구문(AST) 검사를, ``python examples/test_book_listings.py --run``으로 전체 독립 실행 검증을 수행할 수 있습니다. 오탈자나 기술 오류 제보는 https://github.com/y30n9ju1v/Learning-for-3D-Vision/issues[GitHub Issues]를 이용해 주십시오.
 ====
 
 === 이 책의 대상 독자와 선수 지식
@@ -49,7 +49,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 . **2단계 — 엄밀한 수식 유도:** 핵심 방정식을 생략 없이 단계별로 유도하고, 수식에 등장하는 모든 기호의 기하학적·물리적 의미를 빠짐없이 풀이합니다.
 
-. **3단계 — 텐서 형태(shape)이 명시된 실행 가능한 PyTorch 코드:** 방금 유도한 수식을 짧은 PyTorch 코드로 직접 옮기며, 각 줄마다 텐서 차원(예: ``[B, N, 3]``)이 어떻게 변환되는지 확인합니다.
+. **3단계 — 텐서 형태(shape)가 명시된 실행 가능한 PyTorch 코드:** 방금 유도한 수식을 짧은 PyTorch 코드로 직접 옮기며, 각 줄마다 텐서 차원(예: ``[B, N, 3]``)이 어떻게 변환되는지 확인합니다.
 
 독자 여러분의 현재 목표와 일정에 맞춰 다음 세 가지 독서 경로 중 하나를 선택해 보시기 바랍니다.
 
@@ -61,7 +61,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 === 이 책의 구성: 4부 12장 로드맵
 
-3D 비전 딥러닝의 본질은 결국 __“어떤 3D 표현을 선택하고, 미분 가능한 투영·렌더링·기하 연산을 통해 2D 관측과 3D 구조 사이의 간극을 어떻게 학습 가능한 최적화 문제로 바꾸느냐”__로 귀결됩니다. 이 책은 그 여정을 4부 12장과 부록 A로 나누어 안내합니다.
+3D 비전 딥러닝의 본질은 결국 __“어떤 3D 표현을 선택하고, 미분 가능한 투영·렌더링·기하 연산을 통해 2D 관측과 3D 구조 사이의 간극을 어떻게 학습 가능한 최적화 문제로 바꾸느냐”__로 귀결됩니다. 이 책은 그 여정을 준비 장(0장)과 4부 12장, 그리고 부록 A–C로 나누어 안내합니다.
 
 * **1부: 3D 비전의 기초 — 3D 표현과 카메라 기하학 (1–3장)** — 2D 투영의 모호성과 3D 비전 생태계 전체를 조망하고(1장), 복셀·포인트·메쉬·SDF·Occupancy·3D 회전 표현과 표현 간 변환을 익힌 뒤(2장), 핀홀 카메라 모델과 렌더링 방정식, 미분 가능한 렌더링의 기초를 세웁니다(3장).
 
@@ -72,6 +72,10 @@ ifndef::xrefstyle[:xrefstyle: short]
 * **4부: 생성형 3D와 3D 기하 딥러닝 (10–12장)** — Score Distillation Sampling(SDS), Zero-1-to-3, 구조화 잠재 3D 확산 모델(TRELLIS) 등 생성형 3D의 원리를 파악하고(10장), PointNet/PointNet++·DGCNN·Point Transformer와 3D 객체 탐지(11장), 그리고 라플라스-벨트라미 연산자·MeshCNN·DiffusionNet 기반의 메쉬 딥러닝과 3D 파운데이션 모델의 미래로 여정을 마무리합니다(12장).
 
 * **부록 A:** CMU 16-825 원전 22개 강의 덱과 본서 장·절의 매핑표 및 공통 PyTorch 3D 비전 실험 규약을 수록했습니다.
+
+* **부록 B:** 1–12장과 부록 A의 대표 연습문제 풀이·중간 전개와 장별 자가점검표를 정리했습니다.
+
+* **부록 C:** 이론과 실습을 6주 안에 완주하기 위한 울트라 러닝(Ultralearning) 주간 플레이북과 병목 드릴 체크리스트를 제공합니다.
 
 === 이 책의 통합 실습 여정 (Running Case Study)
 
@@ -93,6 +97,11 @@ ifndef::xrefstyle[:xrefstyle: short]
 |===
 | 부(Part) | 이론 장 | 원전 강의 | 연결 실습 과제 (PyTorch3D)
 
+| 준비 (0장)
+| <<ch-00b-setup-warmup, 실습 환경 구축과 3D 수학·PyTorch 워밍업>>
+| Setup / A0
+| Assignment 0: 가상환경·PyTorch3D 확인 및 웹페이지 제출 준비
+
 | 1부: 기초
 | 1–3장 (개요·표현·카메라)
 | L01–L04
@@ -104,12 +113,12 @@ ifndef::xrefstyle[:xrefstyle: short]
 | <<lab-02-single-view-to-3d, 실습 2 (Assignment 2): Single-View to 3D>>
 
 | 3부: 뉴럴 렌더링
-| 6–9장 (NeRF·3DGS·4D·다중 시점)
+| 6–9장 (NeRF·VolSDF·3DGS·4D·다중 시점)
 | L09–L16
-| <<lab-03-nerf, 실습 3 (Assignment 3): 볼륨 렌더링, NeRF & VolSDF>>
+| <<lab-03-nerf, 실습 3 (Assignment 3): 볼륨 렌더링, NeRF & 3DGS (Fall 2026) / VolSDF (Spring 2025)>>
 
 | 4부: 생성형·기하 3D
 | 10–12장 (생성형 3D·점군·메쉬)
 | L17–L23
-| <<lab-04-3dgs-and-sds, 실습 4 (Assignment 4): 3DGS & SDS>> / <<lab-05-point-cloud-learning, 실습 5 (Assignment 5): PointNet 분류·분할>>
+| <<lab-04-3dgs-and-sds, 실습 4 (Assignment 4): Multi-View Transformers — mini-LVSM·mini-VGGT (Fall 2026) / 3DGS & SDS (Spring 2025)>> / <<lab-05-point-cloud-learning, 실습 5 (Assignment 5): PointNet 분류·분할>>
 |===

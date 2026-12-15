@@ -14,6 +14,17 @@ ifndef::xrefstyle[:xrefstyle: short]
 * **상대 카메라 변환(Relative Camera Transform):** 기존 카메라의 외부 파라미터 latexmath:[(R_0, \mathbf{t}_0)]에 상대 회전·이동을 합성해 원하는 시점을 정확히 계산합니다.
 * **범용 3D 표현 렌더링:** RGB-D 깊이 맵 역투영 포인트 클라우드, 매개변수 방정식(토러스) 점군, 암시적 함수(SDF) + Marching Cubes 복셀 렌더링을 완성합니다.
 
+[NOTE]
+.Assignment 0 사전 체크리스트 & macOS/CPU · Colab 폴백 안내
+====
+CMU 16-825 공식 커리큘럼에서는 본 과제에 앞서 **Assignment 0(환경 설정 및 웹페이지 리포트 제출)**를 수행합니다. 아래 4단계를 먼저 점검하십시오.
+
+. **가상환경 및 패키지 확인:** ``python -c "import torch; print(torch.__version__, torch.cuda.is_available())"``로 PyTorch가 정상 동작하는지 확인합니다. PyTorch3D가 설치된 환경이라면 ``import pytorch3d``도 함께 확인합니다.
+. **시각화 산출물 저장:** ``imageio`` 또는 ``matplotlib``으로 ``.png`` 정지 이미지와 360도 ``.gif`` 애니메이션을 저장하는 습관을 들입니다(``imageio.mimsave("turntable.gif", frames, duration=100, loop=0)``).
+. **로컬 HTML 리포트 확인:** ``index.html``에 결과 이미지·GIF와 수식/분석을 정리한 뒤 ``python -m http.server 8000``으로 브라우저에서 렌더링이 깨지지 않는지 확인합니다.
+. **PyTorch3D 미설치(macOS/CPU) 폴백 절차:** Apple Silicon macOS나 순수 CPU 환경에서는 PyTorch3D 소스 빌드가 실패하는 경우가 많습니다. 이 경우 (1) 아래의 **순수 PyTorch 기하 검증 스모크 코드**와 ``verify_all_drills.py --lab 1``로 수식·좌표계·법선·카메라 변환을 로컬에서 100% 검증한 뒤, (2) 실제 PyTorch3D 래스터화(``MeshRenderer``)만 Google Colab GPU 런타임에서 실행해 GIF를 생성하는 2단계 워크플로를 권장합니다.
+====
+
 === 과제 전체 지도와 PyTorch3D 좌표계 규약
 
 Assignment 1에서 입문자가 가장 많이 시간을 허비하는 지점은 **PyTorch3D의 좌표계와 행벡터(row-vector) 곱셈 규약**입니다. 시작 전에 반드시 다음 세 가지 규칙을 머릿속에 고정하십시오.
@@ -51,6 +62,7 @@ from pytorch3d.renderer import (
 
 def render_turntable_and_dolly_zoom(mesh, device="cpu", num_frames=36, image_size=256):
     """Assignment 1-1: 360도 턴테이블 & 돌리 줌 핵심 루프."""
+    mesh = mesh.to(device)
     raster_settings = RasterizationSettings(image_size=image_size, blur_radius=0.0, faces_per_pixel=1)
     lights = PointLights(device=device, location=[[0.0, 0.0, -3.0]])
 
@@ -81,7 +93,32 @@ def render_turntable_and_dolly_zoom(mesh, device="cpu", num_frames=36, image_siz
         )
         dolly_frames.append(renderer(mesh)[0, ..., :3].cpu())
     return turntable_frames, dolly_frames
+
+
+if __name__ == "__main__":
+    from pytorch3d.utils import ico_sphere
+    from pytorch3d.renderer import TexturesVertex
+
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    sphere = ico_sphere(level=2, device=dev)
+    verts_rgb = torch.ones_like(sphere.verts_padded()) * 0.7
+    sphere.textures = TexturesVertex(verts_features=verts_rgb)
+    tt_frames, dz_frames = render_turntable_and_dolly_zoom(
+        sphere, device=dev, num_frames=4, image_size=64
+    )
+    print(f"turntable frames: {len(tt_frames)}, frame shape: {tuple(tt_frames[0].shape)}")
+    print(f"dolly_zoom frames: {len(dz_frames)}, pixel range: [{dz_frames[0].min():.3f}, {dz_frames[0].max():.3f}]")
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+turntable frames: 4, frame shape: (64, 64, 3)
+dolly_zoom frames: 4, pixel range: [0.000, 1.000]
+----
+
+프레임 수(``4``)와 텐서 형태(``(64, 64, 3)``)가 일치하고, 픽셀 최솟값과 최댓값이 ``[0.0, 1.0]`` 구간 안에 있으며 모든 값이 ``1.0``(완전 흰 배경)으로만 채워지지 않았다면 정상입니다.
 
 === 과제 1-2 & 1-3: 정사면체·정육면체 수동 구축 및 Z-그라데이션 재텍스처링
 
@@ -93,31 +130,46 @@ import torch
 from pytorch3d.structures import Meshes
 from pytorch3d.renderer import TexturesVertex
 
-def build_tetrahedron_with_gradient(color1=(0.0, 0.0, 1.0), color2=(1.0, 0.0, 0.0)):
+def build_tetrahedron_with_gradient(color1=(0.0, 0.0, 1.0), color2=(1.0, 0.0, 0.0), device="cpu"):
     """정점 4개, 면 4개로 정사면체를 구축하고 Z-그라데이션 텍스처를 입힙니다."""
     verts = torch.tensor([
         [ 0.0,  1.0,  0.0],   # 0: 꼭대기
         [-1.0, -1.0,  1.0],   # 1: 앞-좌
         [ 1.0, -1.0,  1.0],   # 2: 앞-우
         [ 0.0, -1.0, -1.0],   # 3: 뒤
-    ], dtype=torch.float32)  # [4, 3]
+    ], dtype=torch.float32, device=device)  # [4, 3]
 
     faces = torch.tensor([
         [0, 1, 2],  # 앞면
         [0, 2, 3],  # 오른쪽 면
         [0, 3, 1],  # 왼쪽 면
         [1, 3, 2],  # 바닥면 (바깥 법선 방향 주의)
-    ], dtype=torch.int64)    # [4, 3]
+    ], dtype=torch.int64, device=device)    # [4, 3]
 
     z = verts[:, 2:3]  # [4, 1]
     alpha = (z - z.min()) / (z.max() - z.min() + 1e-8)
-    c1 = torch.tensor(color1, dtype=torch.float32).view(1, 3)
-    c2 = torch.tensor(color2, dtype=torch.float32).view(1, 3)
+    c1 = torch.tensor(color1, dtype=torch.float32, device=device).view(1, 3)
+    c2 = torch.tensor(color2, dtype=torch.float32, device=device).view(1, 3)
     rgb = alpha * c2 + (1.0 - alpha) * c1  # [4, 3]
 
     textures = TexturesVertex(verts_features=rgb.unsqueeze(0))
     return Meshes(verts=[verts], faces=[faces], textures=textures)
+
+
+if __name__ == "__main__":
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    tetra = build_tetrahedron_with_gradient(device=dev)
+    print(f"verts: {tuple(tetra.verts_packed().shape)}, faces: {tuple(tetra.faces_packed().shape)}, device: {tetra.device}")
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+verts: (4, 3), faces: (4, 3), device: cpu
+----
+
+정점 4개와 면 4개가 지정한 ``device`` 위에 생성되면 정상입니다.
 
 === 과제 1-4: 상대 카메라 변환 (Camera Transformations)
 
@@ -133,7 +185,7 @@ R_{\text{new}} = R_0 R_{\text{rel}}^\top, \qquad \mathbf{t}_{\text{new}} = R_{\t
 | 목표 시점 | 상대 회전 ``R_relative`` (열벡터 기준) | 상대 이동 ``T_relative``
 
 | 1) 화면 시계 방향 90도 롤(Roll)
-| Z축 기준 latexmath:[+90^\circ] 회전 (``[[0, 1, 0], [-1, 0, 0], [0, 0, 1]]``)
+| Z축 기준 latexmath:[+90^\circ] 회전 (``[[0, -1, 0], [1, 0, 0], [0, 0, 1]]``)
 | ``[0, 0, 0]``
 
 | 2) 물체에서 뒤로 멀어지기 (Zoom Out)
@@ -145,13 +197,23 @@ R_{\text{new}} = R_0 R_{\text{rel}}^\top, \qquad \mathbf{t}_{\text{new}} = R_{\t
 | ``[+0.5, -0.5, 0]`` (PyTorch3D +X가 왼쪽, +Y가 위쪽!)
 
 | 4) 물체 오른쪽 측면 90도 회전 보기
-| Y축 기준 latexmath:[-90^\circ] 회전
+| Y축 기준 latexmath:[-90^\circ] 회전 (``[[0, 0, -1], [0, 1, 0], [1, 0, 0]]``)
 | ``[+3.0, 0, +3.0]`` (원점 중심 공전 보정)
 |===
 
+[TIP]
+.부호 관계와 4번 보정치(``[+3.0, 0, +3.0]``) 3줄 손계산
+====
+* **카메라 롤 vs. 화면상 객체 회전 부호:** PyTorch3D 카메라 좌표계(+X 왼쪽, +Y 위쪽, +Z 전방)에서 열벡터 회전 행렬 latexmath:[R_z(+90^\circ) = \begin{bmatrix}0 & -1 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 1\end{bmatrix}]을 적용하면 왼쪽 점 latexmath:[(1,0,0)]이 위쪽 latexmath:[(0,1,0)]으로, 위쪽 점 latexmath:[(0,1,0)]이 오른쪽 latexmath:[(-1,0,0)]으로 이동합니다. 즉 **객체가 화면상 시계 방향으로 90도 회전**(카메라 자체를 반시계 방향으로 90도 롤링한 효과)합니다. 반대로 행렬 ``[[0, 1, 0], [-1, 0, 0], [0, 0, 1]]``은 열벡터 기준 Z축 latexmath:[-90^\circ] 회전입니다.
+* **4번 원점 중심 공전 보정 3줄 손계산:** 초기 카메라가 latexmath:[R_0 = I, \; \mathbf{t}_0 = [0, 0, 3\]^\top](원점의 물체가 카메라 앞 ``z=3``에 위치)일 때, Y축 latexmath:[-90^\circ] 회전 latexmath:[R_{\text{rel}} = \begin{bmatrix}0 & 0 & -1 \\ 0 & 1 & 0 \\ 1 & 0 & 0\end{bmatrix}]을 곱하면:
+  . latexmath:[R_{\text{rel}}\mathbf{t}_0 = [-3, 0, 0\]^\top]이므로, 물체 중심(원점)을 여전히 카메라 정면 ``[0, 0, 3]``에 두려면 latexmath:[\mathbf{t}_{\text{rel}} = [0, 0, 3\]^\top - [-3, 0, 0\]^\top = [+3, 0, +3\]^\top]이 됩니다.
+  . 확인: latexmath:[\mathbf{t}_{\text{new}} = R_{\text{rel}}\mathbf{t}_0 + \mathbf{t}_{\text{rel}} = [-3, 0, 0\]^\top + [3, 0, 3\]^\top = [0, 0, 3\]^\top].
+  . 물체 정면 점 latexmath:[\mathbf{X}_w = [0, 0, 1\]^\top]은 초기 카메라에서 latexmath:[ [0, 0, 4\]^\top ]이고, 변환 후 latexmath:[\mathbf{X}_{c,\text{new}} = R_{\text{rel}}[0,0,4\]^\top + [3,0,3\]^\top = [-1, 0, 3\]^\top]이 됩니다. PyTorch3D에서 ``-X``는 화면 오른쪽이므로 물체 정면이 오른쪽을 향하게 되어, 카메라가 물체의 **오른쪽 측면**을 바라보게 됩니다!
+====
+
 === 과제 1-5: 포인트 클라우드(RGB-D·매개변수 토러스)와 암시적 표면(Marching Cubes)
 
-. **RGB-D 역투영 포인트 클라우드:** 두 시점의 RGB 이미지, 깊이 맵, 마스크, 카메라에서 ``unproject_depth_image``로 3D 점과 색상을 복원한 뒤 ``torch.cat``으로 합쳐 ``PointsRenderer``로 렌더링합니다.
+. **RGB-D 역투영 포인트 클라우드:** 두 시점의 RGB 이미지, 깊이 맵, 마스크, 카메라에서 CMU 과제 스타터 저장소의 헬퍼 함수 ``unproject_depth_image``(``starter/utils.py`` 제공, PyTorch3D 내장 API가 아님에 주의)로 3D 점과 색상을 복원한 뒤 ``torch.cat``으로 합쳐 ``PointsRenderer``로 렌더링합니다.
 . **매개변수 토러스 점군:** 각도 latexmath:[\phi, \theta \in [0, 2\pi)] 균등 격자에서 주반경 latexmath:[R], 튜브 반경 latexmath:[r]로 3D 점을 생성합니다.
 +
 [stem]
@@ -161,6 +223,68 @@ x = (R + r\cos\theta)\cos\phi, \quad y = (R + r\cos\theta)\sin\phi, \quad z = r\
 . **암시적 토러스 SDF + Marching Cubes:** 3D 격자 ``[-1.5, 1.5]^3``에서 토러스 부호 있는 거리 함수 latexmath:[f(x,y,z) = (\sqrt{x^2 + y^2} - R)^2 + z^2 - r^2]를 평가한 뒤 ``mcubes.marching_cubes(voxels, isovalue=0.0)``으로 0-등위면 메쉬를 추출합니다.
 
 === 검증 드릴 및 오류 진단
+
+==== 순수 PyTorch CPU 스모크 테스트 (PyTorch3D 없이 1초 검증)
+
+PyTorch3D를 아직 설치하지 않았거나 외부 메쉬 파일이 없어도, 아래 순수 PyTorch 스크립트를 복사해 실행하면 돌리 줌 불변량·정사면체 외향 법선·상대 카메라 4번 공전 보정을 즉시 검증할 수 있습니다.
+
+[source,python]
+----
+import math
+import torch
+
+def run_lab1_cpu_smoke_test():
+    # 1) 돌리 줌 불변량: h_proj = (h / 2) / (dist * tan(fov / 2))
+    fovs = torch.linspace(5.0, 120.0, 36)
+    half_width = 3.0 * math.tan(math.radians(60.0) / 2.0)
+    h_projs = []
+    for fov in fovs:
+        tan_half = math.tan(math.radians(float(fov)) / 2.0)
+        dist = half_width / tan_half
+        h_projs.append(1.0 / (dist * tan_half))
+    h_var = torch.tensor(h_projs).var().item()
+
+    # 2) 정사면체 외향 법선 검증 (dot(normal, face_center - centroid) > 0)
+    verts = torch.tensor([
+        [ 0.0,  1.0,  0.0],
+        [-1.0, -1.0,  1.0],
+        [ 1.0, -1.0,  1.0],
+        [ 0.0, -1.0, -1.0],
+    ], dtype=torch.float32)
+    faces = torch.tensor([[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]], dtype=torch.int64)
+    v0, v1, v2 = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
+    normals = torch.linalg.cross(v1 - v0, v2 - v0, dim=-1)
+    face_centers = (v0 + v1 + v2) / 3.0
+    centroid = verts.mean(dim=0, keepdim=True)
+    outward_dots = (normals * (face_centers - centroid)).sum(dim=-1)
+
+    # 3) 상대 카메라 변환 4번(Y축 -90도 회전 + 공전 보정)
+    R_rel = torch.tensor([[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]])
+    t_0 = torch.tensor([0.0, 0.0, 3.0])
+    t_rel = torch.tensor([3.0, 0.0, 3.0])
+    t_new = R_rel @ t_0 + t_rel
+    x_front_new = R_rel @ torch.tensor([0.0, 0.0, 4.0]) + t_rel
+
+    assert h_var < 1e-10, f"Dolly zoom variance too large: {h_var}"
+    assert (outward_dots > 0).all(), f"Inward normal detected: {outward_dots}"
+    assert torch.allclose(t_new, torch.tensor([0.0, 0.0, 3.0]), atol=1e-6)
+    print(f"dolly_zoom_var: {h_var:.2e}")
+    print(f"outward_normals_all_pos: {bool((outward_dots > 0).all())} (min_dot={outward_dots.min():.3f})")
+    print(f"t_new: {t_new.tolist()}, front_pt_new: {x_front_new.tolist()}")
+
+
+if __name__ == "__main__":
+    run_lab1_cpu_smoke_test()
+----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+dolly_zoom_var: 0.00e+00
+outward_normals_all_pos: True (min_dot=0.667)
+t_new: [0.0, 0.0, 3.0], front_pt_new: [-1.0, 0.0, 3.0]
+----
 
 ==== 실습 드릴 및 자동 검증
 

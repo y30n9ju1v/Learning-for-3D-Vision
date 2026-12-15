@@ -102,7 +102,7 @@ latexmath:[m]번째 삼각형 면의 세 정점이 반시계 방향(CCW)으로 l
 
 게다가 3D 물체의 실제 형상은 대부분 2차원 __표면__에 몰려 있으므로, 해상도 latexmath:[R]이 커질수록 전체 latexmath:[R^3] 칸 중 표면이 지나가는 latexmath:[\mathcal{O}(R^2)] 칸을 제외한 대다수 칸이 빈 공간으로 낭비됩니다.
 
-위 표는 다음 절에서 배울 암시적 표현까지 포함하여 5대 3D 표현의 핵심 트레이드오프를 한눈에 비교한 것입니다.
+아래 <<tab-ch02_rep_comparison, 표>>는 다음 절에서 배울 암시적 표현까지 포함하여 5대 3D 표현의 핵심 트레이드오프를 한눈에 비교한 것입니다.
 
 [[tab-ch02_rep_comparison]]
 
@@ -199,6 +199,19 @@ if __name__ == "__main__":
           f"mem={mesh_kb:.1f} KB")
 ----
 
+**[예상 출력 및 정상 기준]**
+
+[source,text]
+----
+Voxel R= 32: shape=(32, 32, 32), mem=0.125 MB
+Voxel R= 64: shape=(64, 64, 64), mem=1.000 MB
+Voxel R=128: shape=(128, 128, 128), mem=8.000 MB
+PointCloud: shape=(4096, 3), mem=48.0 KB
+Mesh: V=(2048, 3), F=(3968, 3), mem=117.0 KB
+----
+
+* 복셀 해상도가 2배씩 커질 때마다 메모리가 정확히 8배(``0.125 -> 1.000 -> 8.000 MB``)로 증가하는 반면, 4,096개 점군과 메쉬는 ``~50–120 KB`` 수준에 머무르면 정상입니다.
+
 [[fig-l3dv_ch02_representations]]
 .동일한 3D 토러스 형상을 네 가지 대표 3D 표현으로 시각화한 비교. 무엇을 봐야 하는가: (a) 복셀은 계단형 이산화가 눈에 띄고, (b) 포인트 클라우드는 연결성 없는 점 집합이며, (c) 메쉬는 매끄러운 삼각형 표면을 이루고, (d) 2D SDF 단면에서는 latexmath:[f = 0] 검은 등고선이 정확한 표면을, 음수(파랑)가 내부, 양수(빨강)가 외부를 나타냅니다.
 image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복셀·포인트 클라우드·메쉬·2D SDF 등고선 네 가지 표현으로 비교한 그림", width=90%]
@@ -263,7 +276,7 @@ image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복�
 \end{align}
 ++++
 
-우리 실습의 머그컵을 생각해 보면, 바깥 원기둥(latexmath:[A])에서 안쪽 원기둥(latexmath:[B])을 빼고(latexmath:[A \setminus B]), 손잡이 원환체(latexmath:[C])를 합치면(latexmath:[(A \setminus B) \cup C]) 단 세 줄의 수식으로 구멍 뚫린 머그컵이 완성됩니다! 다만 주의할 수학적 사실이 있습니다. 위 식–위 수식의 결과는 0-등위면의 __부호__는 정확히 보존하지만, 결합 경계 바깥쪽 일부 영역에서는 실제 최단 거리보다 작거나 큰 __근사 거리장__(exact SDF가 아님)이 될 수 있습니다.
+우리 실습의 머그컵을 생각해 보면, 바깥 원기둥(latexmath:[A])에서 안쪽 원기둥(latexmath:[B])을 빼고(latexmath:[A \setminus B]), 손잡이 원환체(latexmath:[C])를 합치면(latexmath:[(A \setminus B) \cup C]) 단 세 줄의 수식으로 구멍 뚫린 머그컵이 완성됩니다! 다만 주의할 수학적 사실이 있습니다. 앞선 CSG 합집합·교집합·차집합 수식의 결과는 0-등위면의 __부호__는 정확히 보존하지만, 결합 경계 바깥쪽 일부 영역에서는 실제 최단 거리보다 작거나 큰 __근사 거리장__(exact SDF가 아님)이 될 수 있습니다.
 
 ===== 표면 법선과 Eikonal 방정식 유도
 
@@ -298,6 +311,8 @@ image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복�
 
 여기서 latexmath:[\mathcal{D}]는 3D 경계 상자 내부와 표면 근방에서 추출한 샘플링 분포입니다.
 
+**작은 손계산과 ``create_graph=True`` 직관:** 2D 단위 원의 SDF latexmath:[f(x, y) = \sqrt{x^2 + y^2} - 1]을 점 latexmath:[(2, 0)]에서 평가하면, 표면까지 최단 거리는 latexmath:[f(2, 0) = 1.0]이고 기울기는 latexmath:[\nabla f(2, 0) = (2/2, 0/2) = (1, 0)]이므로 크기가 정확히 latexmath:[\|\nabla f\|_2 = 1.0]이 됩니다. 한편 신경망 SDF latexmath:[f_\theta(\mathbf{x})]를 학습할 때 ``torch.autograd.grad(..., create_graph=True)``를 지정하는 이유는, **입력 좌표 latexmath:[\mathbf{x}]에 대한 1차 미분 결과(latexmath:[\nabla_{\mathbf{x}} f_\theta])가 여전히 가중치 latexmath:[\theta]에 대한 연산 그래프를 유지해야** 뒤이은 ``eikonal_loss.backward()``가 2차 미분(latexmath:[\partial \|\nabla_{\mathbf{x}} f_\theta\| / \partial \theta])을 통해 네트워크 파라미터를 실제로 업데이트할 수 있기 때문입니다.
+
 .구현 참고
 ****
 **왜 신경망 SDF 학습에서 Eikonal 정규화가 필수인가요?** 만약 표면 위 점들 latexmath:[\mathbf{x}_i \in \partial\Omega]에서만 latexmath:[f_\theta(\mathbf{x}_i) = 0]이 되도록 학습하면, 신경망은 공간 전체에 latexmath:[f_\theta(\mathbf{x}) \equiv 0]을 출력하는 **자명한 해(trivial solution)**로 붕괴해 버립니다. 설령 내부/외부 부호 지도(sign supervision)를 주더라도 latexmath:[\|\nabla_{\mathbf{x}} f_\theta\|_2 = 1] 제약이 없으면 등위면이 불규칙하게 찌그러지거나 기울기가 발산하여, 3부에서 배울 NeuS 볼륨 렌더링이나 Sphere Tracing이 정상 작동하지 않습니다. Eikonal 손실은 네트워크가 단순한 분류기가 아니라 __기하학적으로 유효한 거리장__을 학습하도록 잡아주는 물리적 닻(anchor) 역할을 합니다.
@@ -324,10 +339,11 @@ def sdf_box(x: torch.Tensor, half_ext: torch.Tensor) -> torch.Tensor:
 
 def sdf_hollow_cup(x: torch.Tensor) -> torch.Tensor:
     """CSG 차집합으로 만든 간단한 속 빈 박스 컵 SDF. x: (N, 3)."""
-    outer = sdf_box(x, torch.tensor([0.5, 0.6, 0.5], device=x.device))
-    inner_shift = x - torch.tensor([0.0, 0.15, 0.0], device=x.device)
-    inner = sdf_box(inner_shift, torch.tensor([0.38, 0.55, 0.38],
-                                              device=x.device))
+    outer_ext = torch.tensor([0.5, 0.6, 0.5], device=x.device, dtype=x.dtype)
+    inner_offset = torch.tensor([0.0, 0.15, 0.0], device=x.device, dtype=x.dtype)
+    inner_ext = torch.tensor([0.38, 0.55, 0.38], device=x.device, dtype=x.dtype)
+    outer = sdf_box(x, outer_ext)
+    inner = sdf_box(x - inner_offset, inner_ext)
     return torch.maximum(outer, -inner)  # A \ B
 
 def compute_grad_and_eikonal(
@@ -363,17 +379,36 @@ if __name__ == "__main__":
     print(f"Sample grad shape  : {tuple(grad_s.shape)}")
 ----
 
-무작위 표본 ``pts``는 두 SDF가 같아지는 좁은 이음부(seam)를 거의 정확히 찍지 못하므로 두 ``Eikonal MSE`` 모두 수치 오차 수준(latexmath:[\approx 10^{-15}])으로 나타납니다. 대신 ``+y`` 개구부 오목 테두리 바깥의 ``seam_pt = (0, 0.7, 0.45)``를 확인해 보면, latexmath:[\max(f_A, -f_B)]의 값은 ``0.1000``인 반면 가장 가까운 실제 림 모서리 ``(0, 0.6, 0.38)``까지의 유클리드 거리는 latexmath:[\sqrt{0.1^2 + 0.07^2} \approx \texttt{0.1221}]입니다. 즉 latexmath:[\max(f_A, -f_B)]는 0-등위면(표면)은 정확히 보존하지만 오목 모서리 바깥쪽에서 실제 유클리드 거리의 하계(lower bound)만 제공하는 유사-SDF임을 수치로 명확히 입증할 수 있습니다!
+**[예상 출력 및 정상 기준]**
+
+[source,text]
+----
+Sphere Eikonal MSE : 3.25e-14
+CSG Cup Eikonal MSE: 1.56e-14 (무작위 표본은 이음부를 거의 빗겨감)
+CSG value at (0,0.7,0.45): 0.1000 < exact dist 0.1221
+Sample grad shape  : (1024, 3)
+----
+
+* ``Sphere Eikonal MSE``가 ``1e-12`` 미만이고, 오목 테두리 바깥점 ``(0, 0.7, 0.45)``에서 ``0.1000 < 0.1221`` 부등호가 확인되면 정상입니다.
+
+무작위 표본 ``pts``는 두 SDF가 같아지는 좁은 이음부(seam)를 거의 정확히 찍지 못하므로 두 ``Eikonal MSE`` 모두 수치 오차 수준(latexmath:[\approx 10^{-14}])으로 나타납니다. 대신 ``+y`` 개구부 오목 테두리 바깥의 ``seam_pt = (0, 0.7, 0.45)``를 확인해 보면, latexmath:[\max(f_A, -f_B)]의 값은 ``0.1000``인 반면 가장 가까운 실제 림 모서리 ``(0, 0.6, 0.38)``까지의 유클리드 거리는 latexmath:[\sqrt{0.1^2 + 0.07^2} \approx \texttt{0.1221}]입니다. 즉 latexmath:[\max(f_A, -f_B)]는 0-등위면(표면)은 정확히 보존하지만 오목 모서리 바깥쪽에서 실제 유클리드 거리의 하계(lower bound)만 제공하는 유사-SDF임을 수치로 명확히 입증할 수 있습니다!
 
 [[fig-ch02_3d_representations_and_conversions]]
-.구조 도식 요약
+.개념 흐름 요약: 3D 표현의 2×2 분류와 주요 상호 변환 경로
 ****
-3D 표현의 2 latexmath:[×]2 분류(표면 vs 체적, 명시적 vs 암시적)와 주요 상호 변환 지도. 다음 절에서 이 화살표 하나하나의 수학적 원리와 미분 가능성을 살펴봅니다.
+* **표면 + 명시적:** 포인트 클라우드(``[N, 3]``), 삼각형 메쉬(``(V, F)``)
+* **체적 + 명시적:** 복셀 격자(``[R, R, R]``)
+* **표면/체적 + 암시적:** 점유 함수(Occupancy), 부호 있는 거리 함수(SDF)
+* **핵심 변환 경로:**
+** 복셀 격자 latexmath:[\longrightarrow] 연속 함수: **삼선형 보간(Trilinear Interpolation)** (미분 가능)
+** 메쉬 latexmath:[\longrightarrow] 포인트 클라우드: **면적 가중 표면 샘플링 & FPS** (좌표 기준 미분 가능)
+** 체적/SDF latexmath:[\longrightarrow] 메쉬: **Marching Cubes** (위상 분기는 비미분)
+** 방향성 포인트 클라우드 latexmath:[\longrightarrow] 암시적 장 latexmath:[\longrightarrow] 메쉬: **Poisson 복원 / 신경 SDF**
 ****
 
 === 표현 간 변환 알고리즘: 보간, 샘플링, Marching Cubes, Poisson 복원
 
-<<fig-ch02_3d_representations_and_conversions>>은 우리가 다룰 3D 표현들의 지도이자 변환 도로망입니다. 이제 각 화살표가 수학적으로, 그리고 코드상에서 어떻게 작동하는지 하나씩 파헤쳐 봅시다.
+<<fig-ch02_3d_representations_and_conversions, 개념 흐름 요약>>은 우리가 다룰 3D 표현들의 2×2 분류와 상호 변환 도로망을 정리한 지도입니다. 이제 각 변환 경로가 수학적으로, 그리고 코드상에서 어떻게 작동하는지 하나씩 파헤쳐 봅시다.
 
 ==== 왜 변환 알고리즘을 알아야 할까요?
 
@@ -404,7 +439,7 @@ if __name__ == "__main__":
 \end{equation}
 ++++
 
-여기서 1차원 가중치 함수는 latexmath:[w_0(t) = 1 - t], latexmath:[w_1(t) = t]입니다. 위 식은 8개 꼭짓점 값 latexmath:[c_{abc}]에 대해 완벽한 선형 함수이므로 편미분이
+여기서 1차원 가중치 함수는 latexmath:[w_0(t) = 1 - t], latexmath:[w_1(t) = t]입니다. 앞선 삼선형 보간 식은 8개 꼭짓점 값 latexmath:[c_{abc}]에 대해 완벽한 선형 함수이므로 편미분이
 [stem]
 ++++
 \begin{equation}
@@ -419,7 +454,7 @@ if __name__ == "__main__":
 
 삼각형 메쉬 latexmath:[\mathcal{M}=(V, F)]에서 포인트 클라우드를 추출할 때, 단순히 정점 latexmath:[V] 중 일부를 무작위로 뽑으면 어떤 일이 벌어질까요? 머그컵 손잡이처럼 작은 삼각형이 빽빽한 곳에는 점이 과도하게 몰리고, 컵 옆면처럼 큰 삼각형으로 이루어진 곳은 텅 비게 됩니다. 표면 전체에서 **면적에 대해 균일하게(uniformly by surface area)** 점을 뽑으려면 2단계를 거쳐야 합니다.
 
-먼저 latexmath:[m]번째 삼각형의 넓이 latexmath:[A_m] (위 식)에 비례하는 확률로 삼각형을 선택합니다.
+먼저 latexmath:[m]번째 삼각형의 넓이 latexmath:[A_m] (삼각형 면적 수식)에 비례하는 확률로 삼각형을 선택합니다.
 [stem]
 ++++
 \begin{equation}
@@ -437,7 +472,7 @@ if __name__ == "__main__":
 \end{equation}
 ++++
 
-왜 그냥 latexmath:[r_1]이 아니라 latexmath:[\sqrt{r_1}]를 쓸까요? 꼭짓점 latexmath:[\mathbf{v}_1]에서 반대편 변으로 거리 비율 latexmath:[s \in [0, 1\]]만큼 떨어졌을 때, 그 위치의 단면 길이는 latexmath:[s]에 비례하므로 누적 면적 비율이 latexmath:[s^2]에 비례합니다. 따라서 누적 분포 함수 latexmath:[F(s) = s^2]의 역함수인 latexmath:[s = \sqrt{r_1}]를 취해야 삼각형 전체에 점 밀도가 일정해집니다! (직접 야코비안 행렬식을 계산해 보면 latexmath:[\left|\det \frac{\partial(\alpha, \beta)}{\partial(r_1, r_2)}\right| = \frac{1}{2}]로 상수가 되어 균일성이 증명됩니다.)
+왜 그냥 latexmath:[r_1]이 아니라 latexmath:[\sqrt{r_1}]를 쓸까요? 꼭짓점 latexmath:[\mathbf{v}_1]에서 반대편 변으로 거리 비율 latexmath:[s \in [0, 1\]]만큼 떨어졌을 때, 그 위치의 단면 길이는 latexmath:[s]에 비례하므로 누적 면적 비율이 latexmath:[s^2]에 비례합니다. 따라서 누적 분포 함수 latexmath:[F(s) = s^2]의 역함수인 latexmath:[s = \sqrt{r_1}]를 취해야 삼각형 전체에 점 밀도가 일정해집니다! (직접 야코비안 행렬식을 계산해 보면 latexmath:[\left|\det \frac{\partial(\alpha, \beta)}{\partial(r_1, r_2)}\right| = \frac{1}{2}]로 상수가 되어 균일성이 증명됩니다.) 예를 들어 직각삼각형 latexmath:[\mathbf{v}_1=(0,0,0), \mathbf{v}_2=(2,0,0), \mathbf{v}_3=(0,2,0)]에 난수 latexmath:[r_1=0.25, r_2=0.5]를 대입하면 latexmath:[\sqrt{r_1}=0.5]가 되어, 세 가중치는 latexmath:[(0.5, 0.25, 0.25)]이고 샘플 점은 latexmath:[\mathbf{p} = (0.5, 0.5, 0)]으로 삼각형 내부에 깔끔하게 놓입니다.
 
 한편, 이미 뽑힌 큰 포인트 클라우드 latexmath:[\mathcal{P}]에서 latexmath:[K]개의 대표점을 공간적으로 가장 고르게 추려 내고 싶을 때는 **최원점 샘플링(Farthest Point Sampling, FPS)**을 사용합니다. 초기 점 latexmath:[\mathbf{s}_1 \in \mathcal{P}]를 고른 뒤, 이미 선택된 집합 latexmath:[\mathcal{S}_k = \{\mathbf{s}_1, \dots, \mathbf{s}_k\}]로부터 가장 멀리 떨어진 점을 탐욕적으로 반복 선택합니다.
 [stem]
@@ -477,11 +512,11 @@ FPS는 단순 무작위 서브샘플링보다 물체 전체의 기하학적 외�
 \end{equation}
 ++++
 
-여기서 latexmath:[\Delta = \nabla^2]는 라플라시안 연산자입니다. 옥트리(octree) 기저 위에서 이 선형 방정식을 풀어 암시적 장 latexmath:[\chi(\mathbf{x})]를 구한 뒤, Marching Cubes로 등위면을 추출하면 잡음에 매우 강한 닫힌 메쉬를 얻을 수 있습니다. 만약 입력 포인트 클라우드에 법선 latexmath:[\mathbf{n}_i]가 없는 __비방향성__ 점 구름이라면, 2.2절에서 배운 신경망 SDF latexmath:[f_\theta(\mathbf{x})]를 점 위치 제약 latexmath:[f_\theta(\mathbf{p}_i) = 0]과 Eikonal 정규화(위 식)로 최적화한 뒤 Marching Cubes를 적용하는 신경 암시적 복원 기법이 널리 쓰입니다 (Park et al. 2019; Gropp et al. 2020).
+여기서 latexmath:[\Delta = \nabla^2]는 라플라시안 연산자입니다. 옥트리(octree) 기저 위에서 이 선형 방정식을 풀어 암시적 장 latexmath:[\chi(\mathbf{x})]를 구한 뒤, Marching Cubes로 등위면을 추출하면 잡음에 매우 강한 닫힌 메쉬를 얻을 수 있습니다. 만약 입력 포인트 클라우드에 법선 latexmath:[\mathbf{n}_i]가 없는 __비방향성__ 점 구름이라면, 2.2절에서 배운 신경망 SDF latexmath:[f_\theta(\mathbf{x})]를 점 위치 제약 latexmath:[f_\theta(\mathbf{p}_i) = 0]과 Eikonal 정규화 손실 식으로 최적화한 뒤 Marching Cubes를 적용하는 신경 암시적 복원 기법이 널리 쓰입니다 (Park et al. 2019; Gropp et al. 2020).
 
 ==== 삼선형 보간과 메쉬 면적 가중 균일 샘플링
 
-직접 수위 식대로 구현한 삼선형 보간이 PyTorch 내장 함수 ``F.grid_sample``과 수치적으로 일치하는지 검증하고, 위 식–위 수식의 메쉬 표면 균일 샘플링을 구현해 봅시다.
+직접 위 삼선형 보간 식대로 구현한 함수(``trilinear_manual``)가 PyTorch 내장 함수 ``F.grid_sample``과 수치적으로 일치하는지 검증하고, 면적 비례 선택과 무게중심 좌표 수식의 메쉬 표면 균일 샘플링(``sample_mesh_surface``)을 구현해 봅시다.
 
 [source,python]
 ----
@@ -529,8 +564,8 @@ def sample_mesh_surface(
     probs = areas / total_area  # (M,)
 
     face_idx = torch.multinomial(probs, num_samples, replacement=True)  # (N,)
-    r1 = torch.rand(num_samples, 1, device=verts.device)  # (N, 1)
-    r2 = torch.rand(num_samples, 1, device=verts.device)  # (N, 1)
+    r1 = torch.rand(num_samples, 1, device=verts.device, dtype=verts.dtype)  # (N, 1)
+    r2 = torch.rand(num_samples, 1, device=verts.device, dtype=verts.dtype)  # (N, 1)
     sqrt_r1 = torch.sqrt(r1)
 
     p = ((1.0 - sqrt_r1) * v0[face_idx]
@@ -545,6 +580,7 @@ if __name__ == "__main__":
 
     val_manual = trilinear_manual(grid, pts)  # (128,)
     # grid_sample 입력: (B, C, D, H, W), 좌표: (B, 1, 1, N, 3) 순서 (x, y, z)
+    # 참고: PyTorch에서는 5D 체적 텐서에 mode="bilinear"를 넘기면 자동으로 3D 삼선형 보간을 수행합니다.
     val_torch = F.grid_sample(
         grid[None, None], pts[None, None, None],
         mode="bilinear", align_corners=True
@@ -558,6 +594,16 @@ if __name__ == "__main__":
     sampled = sample_mesh_surface(v, f, 2048)  # (2048, 3)
     print(f"Sampled surface points : {tuple(sampled.shape)}")
 ----
+
+**[예상 출력 및 정상 기준]**
+
+[source,text]
+----
+Max diff vs grid_sample: 2.38e-07
+Sampled surface points : (2048, 3)
+----
+
+* ``trilinear_manual``과 ``F.grid_sample``의 최대 오차가 ``1e-6`` 미만(단정밀도 부동소수점 오차 범위)이고, 샘플링 결과 shape가 ``(2048, 3)``이면 정상입니다.
 
 === 3D 공간의 자세와 회전 표현: SO(3), 로드리게스, 쿼터니언, 6D 연속 표현
 
@@ -644,7 +690,9 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 \end{align}
 ++++
 
-위 식–위 수식에서 세 열벡터 latexmath:[\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_3]는 서로 직교하고 길이가 latexmath:[1]이며 오른손 법칙을 만족하므로, 항상 latexmath:[R^\top R = I_3]과 latexmath:[\det(R) = +1]을 보장합니다. 반대로 임의의 latexmath:[R \in SO(3)]에서 단순히 첫 두 열을 취하는 역매핑 latexmath:[g(R) = (\mathbf{r}_1, \mathbf{r}_2) \in \mathbb{R}^6]이 명백히 __전역 연속(globally continuous)__이므로, 신경망이 경계 불연속 없이 안정적으로 회전을 학습할 수 있습니다. (단, latexmath:[\mathbf{a}_1 = \mathbf{0}]이거나 latexmath:[\mathbf{a}_1 \parallel \mathbf{a}_2]인 영측도 집합에서는 분모가 latexmath:[0]이 되므로 구현 시 작은 latexmath:[\epsilon]을 더해 수치 안정성을 확보합니다.)
+앞선 Gram-Schmidt 직교화 수식에서 세 열벡터 latexmath:[\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_3]는 서로 직교하고 길이가 latexmath:[1]이며 오른손 법칙을 만족하므로, 항상 latexmath:[R^\top R = I_3]과 latexmath:[\det(R) = +1]을 보장합니다. 반대로 임의의 latexmath:[R \in SO(3)]에서 단순히 첫 두 열을 취하는 역매핑 latexmath:[g(R) = (\mathbf{r}_1, \mathbf{r}_2) \in \mathbb{R}^6]이 명백히 __전역 연속(globally continuous)__이므로, 신경망이 경계 불연속 없이 안정적으로 회전을 학습할 수 있습니다. (단, latexmath:[\mathbf{a}_1 = \mathbf{0}]이거나 latexmath:[\mathbf{a}_1 \parallel \mathbf{a}_2]인 영측도 집합에서는 분모가 latexmath:[0]이 되므로 구현 시 작은 latexmath:[\epsilon]을 더해 수치 안정성을 확보합니다.)
+
+* **손계산 예제:** 신경망이 latexmath:[\mathbf{a}_1 = (2, 0, 0)^\top], latexmath:[\mathbf{a}_2 = (1, 1, 0)^\top]을 출력했다고 합시다. 1단계에서 latexmath:[\mathbf{b}_1 = \mathbf{a}_1 / 2 = (1, 0, 0)^\top], 2단계에서 latexmath:[\mathbf{u}_2 = (1, 1, 0)^\top - 1 \cdot (1, 0, 0)^\top = (0, 1, 0)^\top \Rightarrow \mathbf{b}_2 = (0, 1, 0)^\top], 3단계에서 latexmath:[\mathbf{b}_3 = \mathbf{b}_1 \times \mathbf{b}_2 = (0, 0, 1)^\top]이 되어 완벽한 직교 회전 행렬 latexmath:[R = I_3]가 복원됩니다.
 
 [[tab-ch02_rotation_comparison]]
 
@@ -722,13 +770,23 @@ if __name__ == "__main__":
     check_so3(R_6d, "6D-Continuous")
 ----
 
+**[예상 출력 및 정상 기준]**
+
+[source,text]
+----
+[Rodrigues] max |R^T R - I| = 2.38e-07, max |det(R) - 1| = 2.38e-07
+[6D-Continuous] max |R^T R - I| = 1.79e-07, max |det(R) - 1| = 2.38e-07
+----
+
+* 두 표현 모두 직교성 오차 ``|R^T R - I|``와 행렬식 오차 ``|det(R) - 1|``가 ``1e-5`` 미만이면 유효한 latexmath:[SO(3)] 회전 행렬이 생성된 것입니다.
+
 === 실전 트러블슈팅: 3D 표현과 회전 다루기
 
 3D 비전 코드를 처음 작성할 때 가장 자주 맞닥뜨리는 네 가지 버그와 디버깅 체크리스트를 정리했습니다.
 
 . **``F.grid_sample``의 축 순서 혼동:** PyTorch 5D 입력 텐서의 공간 축 순서는 ``(D, H, W)`` 즉 ``(z, y, x)``이지만, 질의 좌표 ``grid``의 마지막 차원 3개는 반대로 ``(x, y, z)`` 순서입니다! 이 순서를 뒤바꾸면 물체가 90도씩 뒤집혀 보간됩니다. 항상 비대칭 점 하나(예: ``(0.5, -0.2, 0.8)``)를 넣어 직접 구현한 삼선형 보간과 값이 일치하는지 단위 테스트로 확인하세요.
 
-. **메쉬 정점 단순 무작위 샘플링 편향:** 메쉬에서 포인트 클라우드를 뽑을 때 ``verts[torch.randperm(N)[:K]]``를 쓰면 큰 평면은 비어 있고 곡면 모서리에만 점이 쏠립니다. 반드시 위 식–위 수식처럼 면적 가중 무게중심 샘플링을 사용해야 합니다.
+. **메쉬 정점 단순 무작위 샘플링 편향:** 메쉬에서 포인트 클라우드를 뽑을 때 ``verts[torch.randperm(N)[:K]]``를 쓰면 큰 평면은 비어 있고 곡면 모서리에만 점이 쏠립니다. 반드시 면적 비례 선택과 무게중심 좌표 수식처럼 면적 가중 무게중심 샘플링을 사용해야 합니다.
 
 . **신경망 SDF의 ``create_graph=True`` 누락:** ``torch.autograd.grad``로 Eikonal 손실을 계산할 때 ``create_graph=True``를 빠뜨리면, Eikonal 손실의 기울기가 네트워크 가중치 latexmath:[\theta]로 역전파되지 않아 정규화가 전혀 작동하지 않습니다.
 
@@ -748,11 +806,12 @@ if __name__ == "__main__":
 
 . **(수학 — 구 SDF의 Eikonal 조건 증명)** 반지름 latexmath:[r > 0]이고 중심이 원점인 구의 SDF latexmath:[f(\mathbf{x}) = \|\mathbf{x}\|_2 - r]에 대해, 원점(latexmath:[\mathbf{x} = \mathbf{0}])을 제외한 모든 점 latexmath:[\mathbf{x} \in \mathbb{R}^3 \setminus \{\mathbf{0}\}]에서 기울기 latexmath:[\nabla_{\mathbf{x}} f(\mathbf{x})]를 계산하고 Eikonal 방정식 latexmath:[\|\nabla_{\mathbf{x}} f(\mathbf{x})\|_2 = 1]이 성립함을 증명해 봅시다. __(힌트: latexmath:[\|\mathbf{x}\|_2 = (x^2 + y^2 + z^2)^{1/2}]를 각 성분으로 편미분하세요.)__
 
-. **(구현 — 면적 가중 메쉬 샘플링 비교)** 해당 코드 리스팅의 UV 구 메쉬(극지방에 삼각형이 빽빽하고 적도 부근에 삼각형이 넓게 분포함)에 대해, (a) 정점 latexmath:[V]에서 무작위로 2,048개를 고르는 방식과 (b) 해당 코드 리스팅의 ``sample_mesh_surface``로 2,048개를 뽑는 방식의 latexmath:[z]좌표 히스토그램을 비교해 봅시다. __(힌트: 균일한 구 표면 점의 latexmath:[z \in [-r, r\]] 분포는 이론적으로 균일 분포(Archimedes’ hat-box theorem)를 따릅니다.)__
+. **(구현 — 면적 가중 메쉬 샘플링 비교)** 앞서 구현한 ``make_uv_sphere_mesh``의 UV 구 메쉬(극지방에 삼각형이 빽빽하고 적도 부근에 삼각형이 넓게 분포함)에 대해, (a) 정점 latexmath:[V]에서 무작위로 2,048개를 고르는 방식과 (b) ``sample_mesh_surface``로 2,048개를 뽑는 방식의 latexmath:[z]좌표 히스토그램을 비교해 봅시다. __(힌트: 균일한 구 표면 점의 latexmath:[z \in [-r, r\]] 분포는 이론적으로 균일 분포(Archimedes’ hat-box theorem)를 따릅니다.)__
 
-. **(회전 표현 — 짐벌 락과 6D 직교화)** latexmath:[Z]-latexmath:[Y]-latexmath:[X] 오일러 각 회전 latexmath:[R = R_z(\psi) R_y(\theta) R_x(\phi)]에서 latexmath:[\theta = \pi/2]를 대입해 latexmath:[R]이 latexmath:[\psi - \phi]에만 의존하게 되어 자유도가 1 줄어듦(짐벌 락)을 행렬 곱으로 확인하고, 반대로 6D 표현 위 식–위 수식이 latexmath:[\mathbf{a}_1 \not\parallel \mathbf{a}_2]인 모든 입력에서 항상 latexmath:[R^\top R = I_3, \det(R) = +1]을 만족함을 확인해 봅시다. __(힌트: latexmath:[\det([\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_1 \times \mathbf{b}_2\]) = (\mathbf{b}_1 \times \mathbf{b}_2) \cdot (\mathbf{b}_1 \times \mathbf{b}_2)]를 이용하세요.)__
+. **(회전 표현 — 짐벌 락과 6D 직교화)** latexmath:[Z]-latexmath:[Y]-latexmath:[X] 오일러 각 회전 latexmath:[R = R_z(\psi) R_y(\theta) R_x(\phi)]에서 latexmath:[\theta = \pi/2]를 대입해 latexmath:[R]이 latexmath:[\psi - \phi]에만 의존하게 되어 자유도가 1 줄어듦(짐벌 락)을 행렬 곱으로 확인하고, 반대로 6D 표현의 Gram-Schmidt 직교화 수식이 latexmath:[\mathbf{a}_1 \not\parallel \mathbf{a}_2]인 모든 입력에서 항상 latexmath:[R^\top R = I_3, \det(R) = +1]을 만족함을 확인해 봅시다. __(힌트: latexmath:[\det([\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_1 \times \mathbf{b}_2\]) = (\mathbf{b}_1 \times \mathbf{b}_2) \cdot (\mathbf{b}_1 \times \mathbf{b}_2)]를 이용하세요.)__
 
-. **(미분 — 삼선형 보간의 좌표 기울기)** 위 식을 국소 좌표 latexmath:[u]에 대해 편미분하여 latexmath:[\frac{\partial f}{\partial u}]의 닫힌 식을 구하고, 해당 코드 리스팅에서 ``pts.requires_grad_(True)``로 설정한 뒤 자동 미분 결과와 비교해 봅시다.
+. **(미분 — 삼선형 보간의 좌표 기울기)** 삼선형 보간 식을 국소 좌표 latexmath:[u]에 대해 편미분하여 latexmath:[\frac{\partial f}{\partial u}]의 닫힌 식을 구하고, ``trilinear_manual`` 검증 코드에서 ``pts.requires_grad_(True)``로 설정한 뒤 자동 미분 결과와 비교해 봅시다.
+
 === 자가 점검 및 실습 연결
 
 ==== 핵심 개념 점검

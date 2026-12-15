@@ -24,25 +24,56 @@ import torch.nn.functional as F
 
 def voxel_loss(voxel_src: torch.Tensor, voxel_tgt: torch.Tensor) -> torch.Tensor:
     """복셀 로짓 [B, 1, D, H, W]과 정답 점유도 [B, 1, D, H, W] 간 BCE 손실."""
-    return F.binary_cross_entropy_with_logits(voxel_src, voxel_tgt)
+    return F.binary_cross_entropy_with_logits(voxel_src, voxel_tgt.to(dtype=voxel_src.dtype))
 
 def chamfer_loss(point_cloud_src: torch.Tensor, point_cloud_tgt: torch.Tensor) -> torch.Tensor:
     """
     양방향 챔퍼 거리 (Bidirectional Chamfer Distance).
     point_cloud_src: [B, N, 3], point_cloud_tgt: [B, M, 3]
+    주의: (src.unsqueeze(2) - tgt.unsqueeze(1))은 [B, N, M, 3] 텐서를 만들어 N=5000에서
+    수 GB OOM을 유발하므로, 메모리 효율적인 torch.cdist() 제곱 거리를 사용합니다.
     """
-    # 거리 행렬 [B, N, M] (제곱 유클리드 거리)
-    diff = point_cloud_src.unsqueeze(2) - point_cloud_tgt.unsqueeze(1)  # [B, N, M, 3]
-    dist_sq = (diff ** 2).sum(dim=-1)                                   # [B, N, M]
-    min_src_to_tgt = dist_sq.min(dim=2).values.mean(dim=1)              # [B]
-    min_tgt_to_src = dist_sq.min(dim=1).values.mean(dim=1)              # [B]
+    dist_sq = torch.cdist(point_cloud_src, point_cloud_tgt, p=2.0) ** 2  # [B, N, M]
+    min_src_to_tgt = dist_sq.min(dim=2).values.mean(dim=1)               # [B]
+    min_tgt_to_src = dist_sq.min(dim=1).values.mean(dim=1)               # [B]
     return (min_src_to_tgt + min_tgt_to_src).mean()
 
-def smoothness_loss(mesh_src):
-    """PyTorch3D 균일 라플라시안 평활화 손실 (자기 교차·가시 억제)."""
-    from pytorch3d.loss import mesh_laplacian_smoothing
-    return mesh_laplacian_smoothing(mesh_src, method="uniform")
+def uniform_laplacian_loss(verts: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
+    """순수 PyTorch 균일 라플라시안 평활화 손실 (PyTorch3D 미설치 CPU 환경 폴백)."""
+    V = verts.shape[-2]
+    edges = torch.cat([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]], dim=0)
+    edges = torch.cat([edges, edges.flip(1)], dim=0)
+    adj = torch.zeros(V, V, device=verts.device, dtype=verts.dtype)
+    adj[edges[:, 0], edges[:, 1]] = 1.0
+    deg = adj.sum(dim=1, keepdim=True).clamp(min=1.0)
+    lap = verts - (adj / deg) @ verts  # [..., V, 3]
+    return lap.norm(dim=-1).mean()
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    vox_logit = torch.randn(2, 1, 8, 8, 8, requires_grad=True)
+    vox_tgt = torch.randint(0, 2, (2, 1, 8, 8, 8))  # int64 타깃도 안전하게 처리
+    l_vox = voxel_loss(vox_logit, vox_tgt)
+
+    pc_src = torch.randn(2, 128, 3, requires_grad=True)
+    pc_tgt = pc_src.detach() + 0.1 * torch.randn_like(pc_src)
+    l_cd = chamfer_loss(pc_src, pc_tgt)
+    (l_vox + l_cd).backward()
+
+    print(f"voxel_loss: {l_vox.item():.4f}, chamfer_loss: {l_cd.item():.4f}")
+    print(f"grad ok: vox={vox_logit.grad is not None}, pc={pc_src.grad is not None}")
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+voxel_loss: 0.7998, chamfer_loss: 0.0566
+grad ok: vox=True, pc=True
+----
+
+PyTorch3D가 설치된 환경에서는 ``from pytorch3d.loss import mesh_laplacian_smoothing``으로 ``mesh_laplacian_smoothing(mesh_src, method="uniform")``을 바로 호출할 수 있으며, macOS/CPU 환경에서는 위 ``uniform_laplacian_loss``(<<ch-04-single-view-3d, 4장>> ``build_uniform_laplacian``과 동일 원리)로 동일하게 평활화 손실을 계산할 수 있습니다.
 
 [WARNING]
 .메쉬 피팅에서 ``w_smooth``를 0으로 두면 벌어지는 일
@@ -54,7 +85,8 @@ def smoothness_loss(mesh_src):
 
 사전 학습된 ResNet-18 백본이 추출한 이미지 특징 벡터 ``feat [B, 512]``를 입력받아 세 가지 3D 표현을 예측하는 디코더의 표준 구조입니다.
 
-.[source,python]
+.PointCloudDecoder, VoxelDecoder32 및 MeshDeformDecoder 구현
+[source,python]
 ----
 import torch
 import torch.nn as nn
@@ -76,27 +108,74 @@ class PointCloudDecoder(nn.Module):
         return self.net(feat).view(feat.shape[0], self.num_points, 3)
 
 class VoxelDecoder32(nn.Module):
-    """[B, 512] 이미지 특징 -> [B, 1, 32, 32, 32] 복셀 점유 로짓 디코더."""
+    """
+    [B, 512] 이미지 특징 -> [B, 1, 32, 32, 32] 복셀 점유 로짓 디코더.
+    BatchNorm3d 대신 GroupNorm을 사용해 B=1 단일 샘플 오버피팅 테스트에서도 크래시가 나지 않습니다.
+    """
     def __init__(self, feat_dim=512):
         super().__init__()
         self.fc = nn.Linear(feat_dim, 256 * 2 * 2 * 2)
         self.deconv = nn.Sequential(
-            nn.ConvTranspose3d(256, 128, 4, stride=2, padding=1), nn.BatchNorm3d(128), nn.ReLU(True),  # 4³
-            nn.ConvTranspose3d(128,  64, 4, stride=2, padding=1), nn.BatchNorm3d(64),  nn.ReLU(True),  # 8³
-            nn.ConvTranspose3d( 64,  32, 4, stride=2, padding=1), nn.BatchNorm3d(32),  nn.ReLU(True),  # 16³
-            nn.ConvTranspose3d( 32,   1, 4, stride=2, padding=1),                                      # 32³
+            nn.ConvTranspose3d(256, 128, 4, stride=2, padding=1), nn.GroupNorm(8, 128), nn.ReLU(True),  # 4³
+            nn.ConvTranspose3d(128,  64, 4, stride=2, padding=1), nn.GroupNorm(8,  64), nn.ReLU(True),  # 8³
+            nn.ConvTranspose3d( 64,  32, 4, stride=2, padding=1), nn.GroupNorm(8,  32), nn.ReLU(True),  # 16³
+            nn.ConvTranspose3d( 32,   1, 4, stride=2, padding=1),                                       # 32³
         )
 
     def forward(self, feat: torch.Tensor) -> torch.Tensor:
         x = self.fc(feat).view(feat.shape[0], 256, 2, 2, 2)
         return self.deconv(x)
+
+class MeshDeformDecoder(nn.Module):
+    """
+    [B, 512] 이미지 특징 -> 템플릿 정점 변위 [B, V, 3] 메쉬 디코더.
+    과제에서는 PyTorch3D ico_sphere(level=4) (V=2562)를 템플릿으로 전달합니다.
+    """
+    def __init__(self, template_verts: torch.Tensor, feat_dim: int = 512):
+        super().__init__()
+        self.register_buffer("template_verts", template_verts.clone())  # [V, 3]
+        num_verts = template_verts.shape[0]
+        self.net = nn.Sequential(
+            nn.Linear(feat_dim, 1024),
+            nn.ReLU(inplace=True),
+            nn.Linear(1024, num_verts * 3),
+        )
+
+    def forward(self, feat: torch.Tensor) -> torch.Tensor:
+        B = feat.shape[0]
+        deform = torch.tanh(self.net(feat).view(B, -1, 3))
+        return self.template_verts.unsqueeze(0) + deform
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    feat = torch.randn(1, 512)  # B=1 오버피팅 테스트 조건
+    pc_out = PointCloudDecoder(num_points=1000)(feat)
+    vox_out = VoxelDecoder32()(feat)
+    tmpl = torch.randn(162, 3)  # 예시 템플릿 정점 (ico_sphere level=2 크기)
+    mesh_out = MeshDeformDecoder(tmpl)(feat)
+    print(f"PointCloudDecoder: {tuple(pc_out.shape)}")
+    print(f"VoxelDecoder32:    {tuple(vox_out.shape)}")
+    print(f"MeshDeformDecoder: {tuple(mesh_out.shape)}")
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+PointCloudDecoder: (1, 1000, 3)
+VoxelDecoder32:    (1, 1, 32, 32, 32)
+MeshDeformDecoder: (1, 162, 3)
+----
+
+세 디코더 모두 ``B=1`` 입력에서 오류 없이 목표 텐서 형태(shape)를 출력하면 정상입니다.
+
 [cols="1,2,2,2", options="header"]
 |===
 | 표현 | 디코더 구조 | 출력 텐서 형태(shape) | 핵심 장단점
 
 | 복셀 (Voxel)
-| FC(512→2048) → Reshape ``[B, 256, 2, 2, 2]`` → 4단계 ``ConvTranspose3d`` + BatchNorm + ReLU
+| FC(512→2048) → Reshape ``[B, 256, 2, 2, 2]`` → 4단계 ``ConvTranspose3d`` + GroupNorm(또는 BatchNorm) + ReLU
 | ``[B, 1, 32, 32, 32]``
 | 구멍·다리와 같은 위상(Topology) 변화에 강하지만 ``32³`` 해상도 한계로 계단 현상 발생
 
@@ -128,6 +207,58 @@ class VoxelDecoder32(nn.Module):
 
 === 검증 드릴 및 오류 진단
 
+==== 10초 합성 데이터 Overfit-1 스모크 루프 (외부 데이터셋 없이 단독 실행)
+
+R2N2 의자 데이터셋을 내려받기 전에, 고정된 임의 이미지 특징 ``feat [1, 128]``으로 합성 구(sphere) 점군 ``128``개를 100스텝 만에 오버피팅해 손실 수렴과 ``F1@0.05`` 상승을 눈으로 확인하십시오.
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+
+def f1_score_at_tau(pred: torch.Tensor, tgt: torch.Tensor, tau: float = 0.05) -> float:
+    """pred, tgt: [1, N, 3] -> F1@tau 스칼라."""
+    dists = torch.cdist(pred, tgt, p=2.0)  # [1, N, N]
+    prec = (dists.min(dim=2).values < tau).float().mean()
+    rec = (dists.min(dim=1).values < tau).float().mean()
+    return (2.0 * prec * rec / (prec + rec + 1e-8)).item()
+
+if __name__ == "__main__":
+    torch.manual_seed(42)
+    # 합성 정답: 반지름 0.5인 구 표면 점 128개
+    raw = torch.randn(1, 128, 3)
+    tgt_pc = 0.5 * raw / raw.norm(dim=-1, keepdim=True)
+    feat = torch.randn(1, 128)
+
+    decoder = nn.Sequential(
+        nn.Linear(128, 256), nn.ReLU(True),
+        nn.Linear(256, 128 * 3),
+    )
+    opt = torch.optim.Adam(decoder.parameters(), lr=1e-2)
+
+    for step in range(1, 101):
+        pred_pc = decoder(feat).view(1, 128, 3)
+        dist_sq = torch.cdist(pred_pc, tgt_pc, p=2.0) ** 2
+        loss = dist_sq.min(dim=2).values.mean() + dist_sq.min(dim=1).values.mean()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        if step in (1, 50, 100):
+            f1 = f1_score_at_tau(pred_pc.detach(), tgt_pc, tau=0.05)
+            print(f"step {step:3d} | chamfer={loss.item():.5f} | F1@0.05={f1:.3f}")
+----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+step   1 | chamfer=0.22... | F1@0.05=0.000
+step  50 | chamfer=0.00... | F1@0.05=0.98...
+step 100 | chamfer=0.000.. | F1@0.05=1.000
+----
+
+100스텝 내에 Chamfer 손실이 ``1e-3`` 이하로 떨어지고 ``F1@0.05``가 ``0.95`` 이상(이상적으로 ``1.000``)에 도달하면 디코더와 손실 파이프라인이 정상입니다.
+
 ==== 실습 드릴 및 자동 검증
 
 ``examples/assignments/verify_all_drills.py --lab 2``를 실행해 다음을 검증하십시오.
@@ -141,7 +272,7 @@ class VoxelDecoder32(nn.Module):
 ====
 * **복셀 F1 점수가 0에 가깝게 나옴:** 학습 시 ``BCEWithLogitsLoss``를 썼는데 평가 시 ``sigmoid``를 적용하지 않고 ``voxel > 0.5``로 이진화했을 가능성이 높습니다(로짓 기준 ``0.0`` 또는 ``sigmoid(voxel) > 0.5`` 사용!).
 * **메쉬 예측이 찌그러진 공처럼만 나옴:** ``w_smooth``가 너무 커서 정점이 움직이지 못하거나(``w_smooth = 10.0``), ``ico_sphere``의 초기 반지름이 정답 의자 바운딩 박스와 크게 다릅니다.
-* **포인트 클라우드 디코더가 평균 의자(mean chair)만 출력함:** 배치 크기가 너무 작거나 학습률이 너무 커서 인코더 특징이 무너졌을 수 있습니다. 먼저 **단일 의자 1개 오버피팅 테스트**로 F1 > 0.90이 나오는지 확인한 뒤 전체 데이터셋으로 확장하십시오.
+* **포인트 클라우드 디코더가 평균 의자(mean chair)만 출력함:** 배치 크기가 너무 작거나 학습률이 너무 커서 인코더 특징이 무너졌을 수 있습니다. 먼저 **단일 의자 1개 오버피팅 테스트**로 F1 > 0.90이 나오는지 확인한 뒤 전체 데이터셋으로 확장하십시오. (주의: 스타터 코드처럼 ``nn.BatchNorm3d``를 그대로 쓰는 ``VoxelDecoder32``에서 ``B=1``로 ``train()``을 돌리면 ``ValueError: Expected more than 1 value per channel``이 발생하므로, 위 코드처럼 ``nn.GroupNorm``으로 교체하거나 입력을 ``.repeat(2, ...)``로 복제해 배치 크기를 2 이상으로 맞추십시오.)
 ====
 
 ==== 확장 실험

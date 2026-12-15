@@ -45,6 +45,8 @@ Z_c \begin{bmatrix} u \\ v \\ 1 \end{bmatrix}
 u = f_x \frac{X_c}{Z_c} + c_x, \qquad v = f_y \frac{Y_c}{Z_c} + c_y
 ++++
 
+직관적으로 해상도가 latexmath:[W=640, H=480]인 이미지에서 픽셀 원점 latexmath:[(0, 0)]은 왼쪽 위 모서리이지만 카메라 광축은 화면 정중앙을 지나므로, 주점(principal point)은 이미지 중심인 latexmath:[(c_x, c_y) = (320, 240)]에 놓입니다(자세한 유도는 3장에서 다룹니다).
+
 이제 latexmath:[\mathbf{X}_c]에 양수 latexmath:[\lambda > 0]를 곱해 크기와 깊이를 동시에 latexmath:[\lambda]배 키운 새로운 점 latexmath:[\mathbf{X}_c' = \lambda \mathbf{X}_c]를 대입해 보십시오.
 
 [stem]
@@ -68,8 +70,10 @@ def project_points_pinhole(
     eps: float = 1e-6,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """월드 3D 점군을 핀홀 카메라로 2D 픽셀 좌표에 투영합니다."""
+    # 행 저장 점군 [B, N, 3]에 열벡터 공식 R X_w, K X_c를 적용하려면 전치 행렬을 오른쪽에 곱합니다.
     points_c = torch.bmm(points_w, R.transpose(1, 2)) + t.unsqueeze(1)  # [B, N, 3]
     proj_h = torch.bmm(points_c, K.transpose(1, 2))                     # [B, N, 3]
+    # 2:3 슬라이싱으로 마지막 차원 1을 유지해야 [B, N, 2] / [B, N, 1] 브로드캐스팅 나눗셈이 가능합니다.
     depth = proj_h[..., 2:3]                                            # [B, N, 1]
     if torch.any(depth <= eps):
         raise ValueError("모든 점은 카메라 앞쪽(Z_c > 0)에 있어야 합니다.")
@@ -93,8 +97,17 @@ if __name__ == "__main__":
 
     print(f"깊이 비율: {(z_large / z_small).mean().item():.1f}x")
     print(f"최대 2D 픽셀 차이: {(uv_small - uv_large).abs().max().item():.6f} px")
-    # 출력: 깊이 비율: 2.0x | 최대 2D 픽셀 차이: 0.000000 px
 ----
+
+**[예상 출력 및 정상 기준]**
+
+[source,text]
+----
+깊이 비율: 2.0x
+최대 2D 픽셀 차이: 0.000000 px
+----
+
+* 깊이는 정확히 ``2.0x``로 커졌지만 2D 픽셀 차이는 ``0.000000 px``로 동일하면 스케일-깊이 모호성 검증이 정상 통과한 것입니다.
 
 [WARNING]
 .주의: 2D 재투영 오차만 줄이면 3D가 맞을까?
@@ -104,7 +117,7 @@ if __name__ == "__main__":
 
 === CMU 16-825 전체 지도: 네 가지 큰 질문
 
-이 강좌와 책은 방대한 3D 비전 분야를 **네 가지 명쾌한 질문**으로 나누어 차례대로 정복합니다. 처음부터 최신 논문 이름을 외울 필요는 없습니다. 아래 네 단계의 흐름만 머릿속에 그려 두십시오.
+이 강좌와 책은 방대한 3D 비전 분야를 준비 단계(**Assignment 0: 환경 구축 및 웹페이지 제출**, <<ch-00b-setup-warmup, 0장 워밍업>>) 이후 **네 가지 명쾌한 질문**으로 나누어 차례대로 정복합니다. 처음부터 최신 논문 이름을 외울 필요는 없습니다. 아래 네 단계의 흐름만 머릿속에 그려 두십시오.
 
 . **1부 — 3D를 어떻게 표현하고 화면에 그릴까? (2–3장 + <<lab-01-pytorch3d-rendering, 실습 1>>)**
 +
@@ -116,11 +129,11 @@ if __name__ == "__main__":
 
 . **3부 — 여러 장의 사진으로 사실적인 3D 장면을 어떻게 만들까? (6–9장 + <<lab-03-nerf, 실습 3>>)**
 +
-3D 정답 메쉬 없이 2D 사진 여러 장만으로 장면을 복원하는 **역렌더링(Inverse Rendering)**의 세계로 들어갑니다. 볼륨 렌더링과 **NeRF**(실습 3), 매끄러운 표면을 뽑는 **VolSDF/NeuS**, 실시간 렌더링의 혁명 **3D 가우시안 스플래팅(3DGS)**, 나아가 조명 분리(Relighting)·동적 4D·다중 시점 트랜스포머(DUSt3R 등)까지 확장합니다.
+3D 정답 메쉬 없이 2D 사진 여러 장만으로 장면을 복원하는 **역렌더링(Inverse Rendering)**의 세계로 들어갑니다. 볼륨 렌더링과 **NeRF**, 매끄러운 표면을 뽑는 **VolSDF/NeuS**, 실시간 렌더링의 혁명 **3D 가우시안 스플래팅(3DGS)**(실습 3: Fall 2026 트랙 NeRF + 3DGS / Spring 2025 트랙 NeRF + VolSDF), 나아가 조명 분리(Relighting)·동적 4D·다중 시점 트랜스포머(LVSM, DUSt3R, VGGT 등)까지 확장합니다.
 
 . **4부 — 3D를 새로 생성하고, 3D 데이터를 직접 이해하려면? (10–12장 + <<lab-04-3dgs-and-sds, 실습 4>>, <<lab-05-point-cloud-learning, 실습 5>>)**
 +
-텍스트나 사진 한 장에서 새로운 3D를 만들어 내는 **Score Distillation Sampling(SDS)**과 3D 확산 모델(실습 4), 그리고 순서 없는 점군과 비정형 메쉬를 직접 입력받아 분류·분할하는 **PointNet**(실습 5)과 메쉬 딥러닝으로 여정을 완성합니다.
+텍스트나 사진 한 장에서 새로운 3D를 만들어 내는 **Score Distillation Sampling(SDS)**과 3D 확산 모델, 그리고 9장의 다중 시점 트랜스포머(실습 4: Fall 2026 트랙 Multi-View Transformers `mini-LVSM` / `mini-VGGT` 및 Spring 2025 트랙 3DGS & SDS)를 다룬 뒤, 순서 없는 점군과 비정형 메쉬를 직접 입력받아 분류·분할하는 **PointNet**(실습 5)과 메쉬 딥러닝으로 여정을 완성합니다.
 
 [[tab-ch1_paradigm_comparison]]
 .CMU 16-825 4대 핵심 영역과 이 책의 이론·실습 대응표
@@ -128,25 +141,30 @@ if __name__ == "__main__":
 |===
 | 영역 | 핵심 질문 | 대표 기법 | 대응 장 & 실습
 
+| **환경 구축 (준비)**
+| 3D 텐서·렌더링 결과를 어떻게 검증하고 기록할까?
+| PyTorch 텐서 규약, PNG/GIF 저장, 자동 드릴 검증
+| <<ch-00b-setup-warmup, 0장 워밍업>>, Assignment 0
+
 | **표현과 렌더링**
 | 3D를 메모리에 어떻게 담고 미분 가능하게 그릴까?
 | Voxel, Point Cloud, Mesh, SDF, SoftRasterizer
-| 2–3장, <<lab-01-pytorch3d-rendering, 실습 1>>
+| 2–3장, <<lab-01-pytorch3d-rendering, 실습 1 (A1)>>
 
 | **단일 시점 복원**
 | 사진 1장에서 가려진 뒷면까지 어떻게 추론할까?
 | Depth/Normal, Chamfer Loss, DeepSDF, SMPL
-| 4–5장, <<lab-02-single-view-to-3d, 실습 2>>
+| 4–5장, <<lab-02-single-view-to-3d, 실습 2 (A2)>>
 
 | **뉴럴 렌더링 & MVS**
 | 다중 시점 사진만으로 사실적 3D를 어떻게 복원할까?
-| NeRF, VolSDF/NeuS, 3DGS, Cost Volume, DUSt3R
-| 6–9장, <<lab-03-nerf, 실습 3>>
+| NeRF, VolSDF/NeuS, 3DGS, Cost Volume, LVSM, DUSt3R/VGGT
+| 6–9장, <<lab-03-nerf, 실습 3 (A3: NeRF+3DGS / VolSDF)>>
 
 | **생성 & 기하 딥러닝**
 | 3D를 새로 생성하고 점군·메쉬를 직접 분류하려면?
-| SDS, Zero-1-to-3, PointNet/PointNet++, MeshCNN
-| 10–12장, <<lab-04-3dgs-and-sds, 실습 4>>·<<lab-05-point-cloud-learning, 실습 5>>
+| SDS, Zero-1-to-3, mini-LVSM/VGGT, PointNet/PointNet++, MeshCNN
+| 10–12장, <<lab-04-3dgs-and-sds, 실습 4 (A4: MVT / 3DGS·SDS)>>·<<lab-05-point-cloud-learning, 실습 5 (A5)>>
 |===
 
 === 어떤 3D 비전 논문을 만나도 흔들리지 않는 4가지 질문

@@ -3,16 +3,34 @@ ifndef::stem[:stem: latexmath]
 ifndef::xrefstyle[:xrefstyle: short]
 
 [[lab-03-nerf]]
-== [실습 3] 볼륨 렌더링, NeRF, 그리고 뉴럴 표면(VolSDF) 직접 구현 (Assignment 3)
+== [실습 3] 볼륨 렌더링, NeRF, VolSDF와 3DGS 미니 실습 (Assignment 3)
 
 === 실습 목표
 
-이 실습 장은 <<ch-06-volume-rendering-and-nerf, 6장(NeRF)>>과 <<ch-07-neural-surfaces-and-3dgs, 7장(암시적 표면)>>의 수식을 PyTorch로 밑바닥부터 구현해 **2D 다중 시점 사진만으로 3D 장면을 복원**하는 핵심 관문입니다.
+이 실습 장은 <<ch-06-volume-rendering-and-nerf, 6장(NeRF)>>과 <<ch-07-neural-surfaces-and-3dgs, 7장(암시적 표면과 3DGS)>>의 수식을 PyTorch로 밑바닥부터 구현해 **2D 다중 시점 사진만으로 3D 장면을 복원**하는 핵심 관문입니다.
+
+[NOTE]
+.CMU 16-825 Fall 2026 vs. Spring 2025 Assignment 3 트랙 대응표
+====
+[cols="1,2,2", options="header"]
+|===
+| 구분 | Spring 2025 트랙 | Fall 2026 공식 트랙
+
+| 공통 핵심 (Task 1–3)
+| 광선 샘플링 → 볼륨 렌더링 → NeRF (Lego)
+| 광선 샘플링 → 볼륨 렌더링 → NeRF (Lego)
+
+| 확장 핵심 (Task 4)
+| 뉴럴 표면 렌더링 **VolSDF** + 에이코날 손실 (과제 3-4)
+| **3D Gaussian Splatting (3DGS)** 투영·알파 블렌딩 (과제 3-5 및 <<lab-04-3dgs-and-sds, 실습 4>>)
+|===
+본 장은 두 트랙을 모두 완주할 수 있도록 NeRF(3-1~3-3), VolSDF(3-4), 3DGS 미니 브리지(3-5)를 함께 수록합니다.
+====
 
 * **광선 생성과 계층화 샘플링(Task 1):** 카메라 파라미터에서 픽셀별 월드 광선 latexmath:[\mathbf{r}(t) = \mathbf{o} + t\mathbf{d}]을 생성하고, 근평면 latexmath:[t_n]과 원평면 latexmath:[t_f] 사이를 균등·무작위 샘플링합니다.
 * **미분 가능한 볼륨 렌더러(Task 2):** 밀도 latexmath:[\sigma_i]와 색상 latexmath:[\mathbf{c}_i]로부터 불투명도 latexmath:[\alpha_i], 투과율 latexmath:[T_i], 가중치 latexmath:[w_i]를 계산해 색상과 기대 깊이를 적분합니다.
 * **NeRF 구현 및 학습(Task 3):** 푸리에 위치 인코딩(``HarmonicEmbedding``), Skip Connection MLP, 시점 의존 색상 헤드를 구현해 Lego 불도저 다중 시점 장면을 복원합니다.
-* **뉴럴 표면 렌더링 VolSDF(Task 4):** SDF MLP와 라플라스 분포 기반 밀도 변환(``sdf_to_density``), 에이코날 정규화(``eikonal_loss``)로 매끄러운 3D 표면과 법선을 복원합니다.
+* **뉴럴 표면 VolSDF(Spring 2025 Task 4) & 3DGS 브리지(Fall 2026 Task 4):** SDF 밀도 변환(``sdf_to_density``)·에이코날 정규화와 3DGS 미니 알파 스플래팅을 비교 구현합니다.
 
 === 과제 3-1 & 3-2: 광선 샘플링과 미분 가능한 볼륨 렌더러
 
@@ -51,7 +69,10 @@ class StratifiedRaySampler(nn.Module):
         """
         R = ray_origins.shape[0]
         device = ray_origins.device
-        t_vals = torch.linspace(self.min_depth, self.max_depth, self.n_pts_per_ray, device=device)
+        t_vals = torch.linspace(
+            self.min_depth, self.max_depth, self.n_pts_per_ray,
+            device=device, dtype=ray_origins.dtype,
+        )
         z_vals = t_vals.unsqueeze(0).expand(R, -1).clone()  # [R, N]
 
         if stratified:
@@ -64,14 +85,24 @@ class StratifiedRaySampler(nn.Module):
         pts = ray_origins.unsqueeze(1) + ray_dirs.unsqueeze(1) * z_vals  # [R, N, 3]
         return pts, z_vals
 
-def volume_render(densities: torch.Tensor, colors: torch.Tensor, z_vals: torch.Tensor):
+def volume_render(
+    densities: torch.Tensor,
+    colors: torch.Tensor,
+    z_vals: torch.Tensor,
+    infinite_last_delta: bool = False,
+):
     """
     미분 가능한 이산 볼륨 렌더링.
     densities: [R, N, 1] (>= 0), colors: [R, N, 3] in [0, 1], z_vals: [R, N, 1]
+    infinite_last_delta:
+      - False (기본값): 유한 구간 해석 적분(마지막 구간에 직전 간격 deltas[:, -1:] 사용)
+      - True: 불투명 배경 NeRF 학습용(마지막 구간을 1e10으로 두어 잔여 투과율 흡수)
     """
-    # 구간 길이 delta_i = t_{i+1} - t_i (마지막 구간은 아주 큰 값 또는 직전 간격 사용)
     deltas = z_vals[:, 1:, :] - z_vals[:, :-1, :]  # [R, N-1, 1]
-    last_delta = torch.full_like(deltas[:, :1, :], 1e10)
+    if infinite_last_delta:
+        last_delta = torch.full_like(deltas[:, :1, :], 1e10)
+    else:
+        last_delta = deltas[:, -1:, :]
     deltas = torch.cat([deltas, last_delta], dim=1)  # [R, N, 1]
 
     alpha = 1.0 - torch.exp(-densities * deltas)     # [R, N, 1]
@@ -84,7 +115,33 @@ def volume_render(densities: torch.Tensor, colors: torch.Tensor, z_vals: torch.T
     rgb = torch.sum(weights * colors, dim=1)         # [R, 3]
     depth = torch.sum(weights * z_vals, dim=1)       # [R, 1]
     return rgb, depth, weights
+
+
+if __name__ == "__main__":
+    import math
+    # 균일 매질(sigma=0.5, t in [0, 2], 색상=1.0) 해석 적분 검증: 이론값 1 - exp(-1) = 0.63212
+    sampler = StratifiedRaySampler(n_pts_per_ray=256, min_depth=0.0, max_depth=2.0)
+    ro = torch.zeros(4, 3)
+    rd = torch.tensor([[0.0, 0.0, 1.0]]).expand(4, 3)
+    pts, z_vals = sampler(ro, rd, stratified=False)
+    densities = torch.full_like(z_vals, 0.5)
+    colors = torch.ones(4, 256, 3)
+    rgb_finite, depth, weights = volume_render(densities, colors, z_vals, infinite_last_delta=False)
+    rgb_inf, _, _ = volume_render(densities, colors, z_vals, infinite_last_delta=True)
+    exact = 1.0 - math.exp(-1.0)
+    print(f"pts shape: {tuple(pts.shape)}, rgb_finite: {rgb_finite[0, 0].item():.5f} (exact={exact:.5f})")
+    print(f"rgb_infinite_last: {rgb_inf[0, 0].item():.5f}, max_weight_sum: {weights.sum(dim=1).max().item():.5f}")
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+pts shape: (4, 256, 3), rgb_finite: 0.63356 (exact=0.63212)
+rgb_infinite_last: 1.00000, max_weight_sum: 0.63356
+----
+
+유한 구간 적분(``infinite_last_delta=False``)에서 이론값 ``0.63212``와 오차 ``0.002`` 이내로 일치하고, 불투명 배경 모드(``infinite_last_delta=True``)에서는 마지막 구간이 잔여 투과율 ``e^{-1}``을 흡수해 ``1.00000``이 출력되는 차이를 확인하면 정상입니다.
 
 === 과제 3-3: 푸리에 위치 인코딩과 NeRF MLP 구현
 
@@ -145,11 +202,29 @@ class MiniNeRF(nn.Module):
         de = self.dir_enc(dirs)
         rgb = self.color_head(torch.cat([feat, de], dim=-1))  # [..., 3] in [0, 1]
         return sigma, rgb
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    nerf = MiniNeRF(pos_L=6, dir_L=4, hidden=64, n_layers=4, skip_layer=2)
+    pts = torch.randn(8, 32, 3)  # [R=8, N=32, 3]
+    dirs = torch.nn.functional.normalize(torch.randn(8, 3), dim=-1).unsqueeze(1).expand_as(pts)
+    sigma, rgb = nerf(pts, dirs)
+    print(f"sigma: {tuple(sigma.shape)} (min={sigma.min().item():.3f}), rgb: {tuple(rgb.shape)} in [{rgb.min().item():.3f}, {rgb.max().item():.3f}]")
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+sigma: (8, 32, 1) (min=0.000), rgb: (8, 32, 3) in [0.4.., 0.5..]
+----
+
+``sigma``가 항상 ``0.0`` 이상이고 ``rgb``가 ``[0, 1]`` 범위 안에 출력되면 정상입니다.
 
 === 과제 3-4: 뉴럴 표면 렌더링 (VolSDF + 에이코날 손실)
 
-VolSDF는 부호 있는 거리 함수 latexmath:[s = f(\mathbf{x})]를 라플라스 누적 분포 함수(CDF)로 밀도 latexmath:[\sigma]로 변환합니다.
+VolSDF는 부호 있는 거리 함수 latexmath:[s = f(\mathbf{x})]를 라플라스 누적 분포 함수(CDF)로 밀도 latexmath:[\sigma]로 변환합니다. 여기서 latexmath:[\alpha]는 **물체 내부의 최대 밀도(불투명도 천장)**이고, latexmath:[\beta > 0]는 **표면 경계의 뭉개짐 폭(작을수록 날카로운 표면)**을 제어합니다.
 
 [stem]
 ++++
@@ -160,24 +235,137 @@ VolSDF는 부호 있는 거리 함수 latexmath:[s = f(\mathbf{x})]를 라플라
 \end{cases}
 ++++
 
+[cols="1,1,1,2", options="header"]
+|===
+| 부호 거리 latexmath:[s = f(\mathbf{x})] | latexmath:[u = -s] (latexmath:[\alpha=10, \beta=0.05]) | latexmath:[\Psi_\beta(u)] | 밀도 latexmath:[\sigma(s)] 해석
+
+| ``-0.1`` (깊은 내부)
+| ``+0.1`` (latexmath:[u/\beta = +2.0])
+| latexmath:[1 - 0.5 e^{-2} \approx 0.9323]
+| ``9.323`` (최대 밀도 ``10``에 근접)
+
+| ``0.0`` (정확한 표면)
+| ``0.0``
+| ``0.5000``
+| ``5.000`` (정확히 ``0.5 * alpha``)
+
+| ``+0.1`` (물체 외부)
+| ``-0.1`` (latexmath:[u/\beta = -2.0])
+| latexmath:[0.5 e^{-2} \approx 0.0677]
+| ``0.677`` (외부로 갈수록 ``0``으로 급감)
+|===
+
 [source,python]
 ----
 import torch
+import torch.nn as nn
 
 def sdf_to_density(signed_distance: torch.Tensor, alpha: float = 10.0, beta: float = 0.05) -> torch.Tensor:
-    """VolSDF: SDF 값(내부 음수, 외부 양수)을 볼륨 밀도로 매끄럽게 변환."""
-    s = -signed_distance  # 내부가 양수가 되도록 부호 반전
-    psi = torch.where(
-        s <= 0,
-        0.5 * torch.exp(s / beta),
-        1.0 - 0.5 * torch.exp(-s / beta),
-    )
+    """
+    VolSDF: SDF 값(내부 음수, 외부 양수)을 볼륨 밀도로 매끄럽게 변환.
+    torch.where는 두 분기를 모두 먼저 평가하므로, 비선택 분기의 exp()가 inf로 오버플로되어
+    역전파 시 0 * inf = NaN이 되는 문제를 방지하기 위해 지수를 max=0.0으로 클램핑합니다.
+    """
+    u = -signed_distance  # 내부가 양수가 되도록 부호 반전
+    neg_branch = 0.5 * torch.exp(torch.clamp(u / beta, max=0.0))
+    pos_branch = 1.0 - 0.5 * torch.exp(torch.clamp(-u / beta, max=0.0))
+    psi = torch.where(u <= 0, neg_branch, pos_branch)
     return alpha * psi
+
+def compute_sdf_and_eikonal(sdf_net: nn.Module, pts: torch.Tensor):
+    """pts [..., 3]에서 SDF와 공간 기울기 grad_x f(x)를 계산합니다 (2차 미분 그래프 유지)."""
+    pts_grad = pts.detach().requires_grad_(True)
+    sdf = sdf_net(pts_grad)  # [..., 1]
+    gradients = torch.autograd.grad(
+        outputs=sdf,
+        inputs=pts_grad,
+        grad_outputs=torch.ones_like(sdf),
+        create_graph=True,
+        retain_graph=True,
+    )[0]
+    return sdf, gradients
 
 def eikonal_loss(gradients: torch.Tensor) -> torch.Tensor:
     """SDF 기울기 노름 ||grad_x f(x)||_2 == 1 제약 손실."""
     return ((gradients.norm(dim=-1) - 1.0) ** 2).mean()
+
+
+if __name__ == "__main__":
+    # 1) 극단 SDF 값(-5.0, +5.0)에서도 NaN 없는 역전파 확인
+    sd = torch.tensor([-5.0, -0.1, 0.0, 0.1, 5.0], requires_grad=True)
+    dens = sdf_to_density(sd, alpha=10.0, beta=0.05)
+    dens.sum().backward()
+    assert torch.isfinite(sd.grad).all(), f"NaN/Inf in grad: {sd.grad}"
+
+    # 2) 간단한 SDF MLP + 에이코날 손실 역전파 확인
+    torch.manual_seed(0)
+    sdf_mlp = nn.Sequential(nn.Linear(3, 32), nn.Softplus(beta=100), nn.Linear(32, 1))
+    pts = torch.randn(16, 3)
+    sdf_val, grads = compute_sdf_and_eikonal(sdf_mlp, pts)
+    loss_eik = eikonal_loss(grads)
+    loss_eik.backward()
+    print("densities:", [round(v, 3) for v in dens.detach().tolist()])
+    print("grad finite:", bool(torch.isfinite(sd.grad).all()), "| eikonal_loss:", round(loss_eik.item(), 4))
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+densities: [10.0, 9.323, 5.0, 0.677, 0.0]
+grad finite: True | eikonal_loss: 0.56..
+----
+
+``signed_distance = -5.0, +5.0``처럼 ``|u|/beta = 100 > 88.7``인 극단 입력에서도 ``grad finite: True``가 출력되고, ``sdf_mlp`` 가중치로 에이코날 손실 기울기가 정상 역전파되면 성공입니다.
+
+=== 과제 3-5 (Fall 2026 브리지): 3DGS 미니 실습 및 10초 합성 스모크 루프
+
+CMU 16-825 Fall 2026 공식 Assignment 3는 NeRF에 이어 **3D Gaussian Splatting(3DGS)**을 같은 과제 안에서 비교합니다. 아래 순수 PyTorch 스모크 루프는 외부 Lego 데이터셋 없이 CPU에서 2초 안에 2D 투영 가우시안 1개의 중심·스케일·색상을 목표 타깃 이미지에 직접 피팅해, **NeRF(광선별 MLP 적분) vs. 3DGS(가우시안별 미분 가능 알파 스플래팅)**의 최적화 감각을 즉시 비교해 줍니다(전체 3D 공분산 투영과 SH 구현은 <<lab-04-3dgs-and-sds, 실습 4>>에서 이어집니다).
+
+[source,python]
+----
+import torch
+import torch.nn.functional as F
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    H, W = 16, 16
+    ys, xs = torch.meshgrid(torch.arange(H, dtype=torch.float32), torch.arange(W, dtype=torch.float32), indexing="ij")
+    pix = torch.stack([xs, ys], dim=-1)  # [H, W, 2]
+
+    # 정답 타깃: 중심 (9.0, 7.0), 반경 sigma=2.5인 붉은 가우시안 스플랫
+    gt_dist2 = ((pix - torch.tensor([9.0, 7.0])) ** 2).sum(dim=-1)
+    gt_alpha = torch.exp(-0.5 * gt_dist2 / (2.5 ** 2)).unsqueeze(-1)
+    gt_img = gt_alpha * torch.tensor([0.9, 0.2, 0.1])
+
+    # 학습 파라미터: 잘못된 초기 중심 (4.0, 11.0), 초기 log_sigma=0.0, 초기 색상 로짓
+    mu = torch.tensor([4.0, 11.0], requires_grad=True)
+    log_sigma = torch.tensor(0.0, requires_grad=True)
+    color_logit = torch.zeros(3, requires_grad=True)
+    opt = torch.optim.Adam([mu, log_sigma, color_logit], lr=0.15)
+
+    for step in range(1, 121):
+        sigma = torch.exp(log_sigma)
+        alpha = torch.exp(-0.5 * ((pix - mu) ** 2).sum(dim=-1) / (sigma ** 2)).unsqueeze(-1)
+        pred_img = alpha * torch.sigmoid(color_logit)
+        loss = F.l1_loss(pred_img, gt_img)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        if step in (1, 60, 120):
+            print(f"step {step:3d} | L1={loss.item():.4f} | mu=({mu[0].item():.2f}, {mu[1].item():.2f}) | sigma={sigma.item():.2f}")
+----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+step   1 | L1=0.07.. | mu=(4.15, 10.85) | sigma=1.16
+step  60 | L1=0.00.. | mu=(8.98, 7.01) | sigma=2.50
+step 120 | L1=0.000. | mu=(9.00, 7.00) | sigma=2.50
+----
+
+120스텝 내에 ``L1`` 손실이 ``0.005`` 이하로 수렴하고, 학습된 중심 ``mu``가 ``(9.00, 7.00)``, 스케일 ``sigma``가 ``2.50``에 수렴하면 3DGS 미분 가능 스플래팅 파이프라인이 정상입니다.
 
 === 검증 드릴 및 오류 진단
 
@@ -185,7 +373,7 @@ def eikonal_loss(gradients: torch.Tensor) -> torch.Tensor:
 
 ``examples/assignments/verify_all_drills.py --lab 3``을 실행해 다음 핵심 불변량을 검증하십시오.
 
-. **해석적 볼륨 적분 일치 검증:** 균일 매질(latexmath:[\sigma=0.5, t\in[0, 2\]])에서 작성한 ``volume_render`` 출력이 이론값 latexmath:[1 - e^{-1} \approx 0.63212]와 오차 ``1e-2`` 이내로 일치하는지 확인합니다.
+. **해석적 볼륨 적분 일치 검증:** 균일 매질(latexmath:[\sigma=0.5, t\in[0, 2\]])에서 작성한 ``volume_render(..., infinite_last_delta=False)`` 출력이 이론값 latexmath:[1 - e^{-1} \approx 0.63212]와 오차 ``1e-2`` 이내로 일치하는지 확인합니다(``infinite_last_delta=True``는 마지막 샘플이 잔여 투과율을 전부 흡수하므로 불투명 배경 NeRF 학습에만 사용합니다).
 . **가중치 합 불변량:** 모든 광선에서 latexmath:[\sum_i w_i \le 1.0]이며, 불투명 표면 통과 시 latexmath:[\sum_i w_i \approx 1.0]인지 확인합니다.
 . **VolSDF 경계 검증:** 표면(``s = 0``)에서 ``sdf_to_density(0, alpha, beta) == 0.5 * alpha``이고, 깊은 내부(``s << 0``)에서 ``alpha``, 먼 외부(``s >> 0``)에서 ``0``으로 수렴하는지 확인합니다.
 

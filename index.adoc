@@ -29,7 +29,7 @@ v0.9-beta, 2026-12-12
 :source-highlighter: rouge
 :copyright: CC BY-NC-SA 4.0 (본문·도표) / MIT License (예제 코드)
 :description: CMU 16-825 Learning for 3D Vision 커리큘럼과 PyTorch3D 실습 과제 5개를 울트라 러닝 방식으로 구성한 한국어 입문서
-:keywords: 3D Vision, CMU 16-825, PyTorch3D, NeRF, 3D Gaussian Splatting, PointNet, Ultralearning
+:keywords: 3D Vision, CMU 16-825, PyTorch3D, NeRF, 3D Gaussian Splatting, LVSM, VGGT, Multi-View Transformers, PointNet, Ultralearning
 
 // ============================================================================
 // 앞부분 (Front Matter — 장 번호 제외)
@@ -44,7 +44,7 @@ include::00b-setup-and-math-warmup.adoc[]
 :sectnums:
 
 // ============================================================================
-// 1부: 3D 비전의 기초 — 3D 표현과 카메라 기하학 (L01–L04 + Assignment 1)
+// 1부: 3D 비전의 기초 — 3D 표현과 카메라 기하학 (L01–L04 + Assignment 0, 1)
 // ============================================================================
 
 [[part-foundations]]
@@ -88,20 +88,20 @@ include::L2-assignment-2-single-view-to-3d.adoc[]
 
 include::06-volume-rendering-and-nerf.adoc[]
 
+include::07-neural-surfaces-and-3dgs.adoc[]
+
 :sectnums!:
 
 include::L3-assignment-3-nerf.adoc[]
 
 :sectnums:
 
-include::07-neural-surfaces-and-3dgs.adoc[]
-
 include::08-relightable-and-dynamic-4d.adoc[]
 
 include::09-multi-view-synthesis-and-reconstruction.adoc[]
 
 // ============================================================================
-// 4부: 생성형 3D와 3D 기하 딥러닝 (L17–L23 + Assignment 4, 5)
+// 4부: 생성형 3D와 3D 기하 딥러닝 (L17–L23 + Assignment 4 [Spring 2025 / Fall 2026], 5)
 // ============================================================================
 
 [[part-generative-and-geometric-3d]]

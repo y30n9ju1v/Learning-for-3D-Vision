@@ -35,12 +35,21 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 .설계 노트
 ****
-**원전 강의 핵심 커리큘럼 다대일 추적 교차표 안내.** CMU 16-825 원전 커리큘럼의 22개 강의 슬라이드 덱(``L01_Overview.pdf``부터 ``L23_Conclusion.pdf``까지, 원전 일정상 ``L20``은 별도 슬라이드 덱 미포함)의 모든 핵심 학습 목표와 주요 기술 주제가 본서 1장부터 12장까지 다대일(22개 덱 latexmath:[\to] 12개 장) 교차 구조로 반영되어 있습니다. 위 표를 이용하면 원전 슬라이드를 보다가 막히는 개념의 본서 해당 장과 핵심 수식 latexmath:[\cdot]구현을 즉시 찾아갈 수 있습니다.
+**원전 강의 핵심 커리큘럼 다대일 추적 교차표 안내.** CMU 16-825 원전 커리큘럼의 22개 강의 슬라이드 덱(``L01_Overview.pdf``부터 ``L23_Conclusion.pdf``까지, 원전 일정상 ``L20``은 별도 슬라이드 덱 미포함)의 모든 핵심 학습 목표와 주요 기술 주제가 본서 1장부터 12장까지 다대일(22개 덱 latexmath:[\to] 12개 장) 교차 구조로 반영되어 있습니다. 아래 <<tab-appendix_a_lecture_map>>과 <<tab-appendix_a_lecture_map_2>>를 이용하면 원전 슬라이드를 보다가 막히는 개념의 본서 해당 장과 핵심 수식 latexmath:[\cdot]구현을 즉시 찾아갈 수 있습니다.
 ****
 
 ==== 본서 전체를 관통하는 통합 최적화 관점
 
-1장부터 12장까지 다루는 모든 방법론은 하나의 통일된 수학적 틀로 요약할 수 있습니다. 3D 장면 표현을 latexmath:[\Theta \in \mathcal{R}](복셀 격자, 포인트 집합, 메쉬 정점, SDF/NeRF 신경망 가중치, 또는 3D 가우시안 집합)이라 하고, 카메라 파라미터를 latexmath:[\mathbf{C}_m = (K_m, R_m, \mathbf{t}_m)](latexmath:[m = 1, \dots, M])이라 합시다. 미분 가능 렌더링 연산자 latexmath:[\Pi(\Theta, \mathbf{C}_m)]가 3D 표현을 2D 관측 이미지 latexmath:[\hat{\mathbf{I}}_m]로 사상할 때, 본서의 모든 학습 문제는 다음 목적 함수의 특수한 경우로 귀결됩니다.
+본격적인 일반 수식을 보기 전에, 아주 작은 숫자 예제로 감을 잡아 봅시다.
+
+.입문자 워밍업: 머그컵 사진 3장으로 반지름 latexmath:[r] 맞추기
+****
+* **3D 장면 표현 latexmath:[\Theta]:** 원통형 머그컵의 반지름 숫자 1개(예: 초기 추측 latexmath:[r = 5\text{ cm}]).
+* **미분 가능 렌더러 latexmath:[\Pi(\Theta, \mathbf{C}_m)]:** 반지름 latexmath:[r]인 컵을 카메라 latexmath:[m \in \{1, 2, 3\}]에서 찍었을 때의 예측 실루엣 이미지.
+* **데이터 손실 latexmath:[\mathcal{L}_{\mathrm{data}}]:** 예측 이미지와 실제 사진의 픽셀 제곱 오차 평균(예: latexmath:[r = 5\text{ cm}]일 때 오차 latexmath:[0.12] latexmath:[\to] 경사하강법으로 latexmath:[r = 4\text{ cm}]로 줄이면 오차 latexmath:[0.01]).
+****
+
+이 간단한 원리를 1장부터 12장까지 다루는 모든 방법론으로 일반화하면 하나의 통일된 수학적 틀로 요약할 수 있습니다. 3D 장면 표현을 latexmath:[\Theta \in \mathcal{R}](복셀 격자, 포인트 집합, 메쉬 정점, SDF/NeRF 신경망 가중치, 또는 3D 가우시안 집합)이라 하고, 카메라 파라미터를 latexmath:[\mathbf{C}_m = (K_m, R_m, \mathbf{t}_m)](latexmath:[m = 1, \dots, M])이라 합시다. 미분 가능 렌더링 연산자 latexmath:[\Pi(\Theta, \mathbf{C}_m)]가 3D 표현을 2D 관측 이미지 latexmath:[\hat{\mathbf{I}}_m]로 사상할 때, 본서의 모든 학습 문제는 다음 목적 함수의 특수한 경우로 귀결됩니다.
 [stem]
 ++++
 \begin{equation}
@@ -94,7 +103,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 | L12 | ``L12_Primitive_Rendering.pdf`` (콘텐츠 37장) | 7장 (7.3) | 3DGS (Kerbl et al. 2023), 공분산 분해, EWA 야코비안 투영, 2DGS
 | L13 | ``L13_Relightable_3D.pdf`` (콘텐츠 52장) | 8장 (8.1) | 미세면 BRDF, 환경 조명 분리, 구면 가우시안(PhySG) 역렌더링
 | L14 | ``L14_Temporal_3D.pdf`` (콘텐츠 56장) | 8장 (8.2) | 변형장(D-NeRF), 씬 플로우(NSFF), 4D Gaussian Splatting 동적 복원
-| L15 | ``L15_MV_Synthesis.pdf`` (콘텐츠 50장) | 9장 (9.2) | 일반화 가능 시점 합성(pixelNeRF, SRT, 생성형 NVS)
+| L15 | ``L15_MV_Synthesis.pdf`` (콘텐츠 50장) | 9장 (9.2) | 일반화 가능 시점 합성(pixelNeRF, SRT, LVSM, 생성형 NVS)
 | L16 | ``L16_MV_Reconstruction.pdf`` (콘텐츠 55장) | 9장 (9.1, 9.3) | 에피폴라·MVSNet 비용 볼륨, 포즈 프리 복원(DUSt3R, VGGT, latexmath:[\pi^3])
 | L17 | ``L17_Generative_3D.pdf`` (콘텐츠 55장) | 10장 (10.1–10.2) | 3D 확산 모델, DreamFusion SDS/VSD 기울기 유도, 구조화 잠재공간
 | L18 | ``L18_SV3D_Generative.pdf`` (콘텐츠 71장) | 10장 (10.3) | Zero-1-to-3, MVDream, SyncDreamer, TRELLIS(SLAT)
@@ -106,7 +115,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 ==== 통합 사례 연구용 3D 텐서 shape 검증기
 
-위 표의 모든 장을 실습할 때 가장 흔히 발생하는 버그는 ``[N, 3]``과 ``[3, N]``을 혼동하거나, 배치 차원 ``B``가 빠져 브로드캐스팅이 엉뚱하게 작동하는 경우입니다. 해당 코드 리스팅은 본서 전 장에서 공통으로 사용하는 텐서 규약을 ``dataclass``와 ``assert`` 함수로 묶어 둔 경량 유틸리티입니다.
+<<tab-appendix_a_lecture_map>>과 <<tab-appendix_a_lecture_map_2>>의 모든 장을 실습할 때 가장 흔히 발생하는 버그는 ``[N, 3]``과 ``[3, N]``을 혼동하거나, 배치 차원 ``B``가 빠져 브로드캐스팅이 엉뚱하게 작동하는 경우입니다. 아래 ``verify_3d_batch`` 코드는 본서 전 장에서 공통으로 사용하는 텐서 규약을 ``dataclass``와 ``assert`` 함수로 묶어 둔 경량 유틸리티입니다.
 
 [source,python]
 ----
@@ -131,12 +140,14 @@ def verify_3d_batch(
     c2w: torch.Tensor,      # [B, M, 4, 4]
     spec: SceneTensorSpec,
 ) -> None:
-    """핵심 3D 텐서의 shape, dtype, 유한성(NaN/Inf)을 검증합니다."""
+    """핵심 3D 텐서의 shape, 부동소수점 dtype, 동일 device, 유한성(NaN/Inf)을 검증합니다."""
     assert pts.shape == (spec.B, spec.N, 3), f"pts: {pts.shape}"
     assert rays_o.shape == (spec.B, spec.R, 3), f"rays_o: {rays_o.shape}"
     assert rays_d.shape == (spec.B, spec.R, 3), f"rays_d: {rays_d.shape}"
     assert c2w.shape == (spec.B, spec.M, 4, 4), f"c2w: {c2w.shape}"
-    for name, t in [("pts", pts), ("rays_o", rays_o), ("c2w", c2w)]:
+    for name, t in [("pts", pts), ("rays_o", rays_o), ("rays_d", rays_d), ("c2w", c2w)]:
+        assert t.is_floating_point(), f"{name} must be floating-point, got {t.dtype}"
+        assert t.device == pts.device, f"{name} device mismatch: {t.device} vs {pts.device}"
         assert torch.isfinite(t).all(), f"{name} contains NaN or Inf!"
 
 if __name__ == "__main__":
@@ -144,14 +155,25 @@ if __name__ == "__main__":
     pts = torch.randn(spec.B, spec.N, 3)         # [1, 512, 3]
     rays_o = torch.zeros(spec.B, spec.R, 3)      # [1, 1024, 3]
     rays_d = torch.randn(spec.B, spec.R, 3)      # [1, 1024, 3]
-    c2w = torch.eye(4).view(1, 1, 4, 4).repeat(spec.B, spec.M, 1, 1)
+    c2w = torch.eye(4, dtype=pts.dtype).view(1, 1, 4, 4).repeat(spec.B, spec.M, 1, 1)
     verify_3d_batch(pts, rays_o, rays_d, c2w, spec)
-    print("All 3D tensor shapes and finiteness checks passed!")
+    print(f"Verified shapes: pts={tuple(pts.shape)}, rays={tuple(rays_d.shape)}, c2w={tuple(c2w.shape)}")
+    print("All 3D tensor shapes, dtype, device, and finiteness checks passed!")
 ----
+
+**[예상 출력 및 정상 기준]**
+
+[source,text]
+----
+Verified shapes: pts=(1, 512, 3), rays=(1, 1024, 3), c2w=(1, 4, 4, 4)
+All 3D tensor shapes, dtype, device, and finiteness checks passed!
+----
+
+``AssertionError`` 없이 두 줄이 출력되면 정상입니다. 만약 ``rays_d``에 ``float('nan')``을 넣거나 ``pts``만 ``float64``로 바꾼 뒤 다시 실행했을 때 즉시 ``AssertionError``가 발생하면 검증기가 올바르게 작동하는 것입니다.
 
 ==== [실무 참조] 주요 3D 비전 벤치마크 데이터셋 및 평가 지표 가이드
 
-실전 3D 비전 실험을 설계할 때는 과제에 맞는 데이터셋과 평가 지표의 함정을 함께 알아야 합니다. 위 표는 가장 널리 쓰이는 7대 벤치마크를 정리한 것입니다. 평가 시에는 **(1) Chamfer Distance는 객체 스케일 정규화(단위 구/큐브)에 따라 수치가 크게 달라지고, (2) F-score는 거리 임계값 latexmath:[\tau]를 반드시 함께 표기해야 하며, (3) PSNR/SSIM/LPIPS(2D 화질)가 높아도 3D 메쉬 기하 오차(Chamfer)는 클 수 있음**을 항상 유의하세요.
+실전 3D 비전 실험을 설계할 때는 과제에 맞는 데이터셋과 평가 지표의 함정을 함께 알아야 합니다. 아래 <<tab-appendix_a_datasets>>는 가장 널리 쓰이는 7대 벤치마크를 정리한 것입니다. 평가 시에는 **(1) Chamfer Distance는 객체 스케일 정규화(단위 구/큐브)에 따라 수치가 크게 달라지고, (2) F-score는 거리 임계값 latexmath:[\tau]를 반드시 함께 표기해야 하며, (3) PSNR/SSIM/LPIPS(2D 화질)가 높아도 3D 메쉬 기하 오차(Chamfer)는 클 수 있음**을 항상 유의하세요.
 
 [[tab-appendix_a_datasets]]
 
@@ -181,12 +203,14 @@ if __name__ == "__main__":
 
 * **OpenGL / NeRF / Blender 규약**: 오른쪽이 latexmath:[+X], __위쪽__이 latexmath:[+Y], 그리고 카메라가 바라보는 앞쪽이 latexmath:[-Z](즉, latexmath:[+Z]는 카메라 뒤쪽)입니다. 고등학교 수학의 직교 좌표계처럼 위쪽이 latexmath:[+Y]라 직관적이지만, 깊이 값이 음수 방향으로 뻗어 나갑니다.
 
-다행히 두 좌표계 모두 **오른손 좌표계(right-handed coordinate system)**입니다! OpenCV 카메라를 latexmath:[X]축을 기준으로 정확히 latexmath:[180^\circ] 회전시키면 OpenGL 카메라와 완벽하게 겹칩니다. 이 변환을 빠뜨리면 머그컵이 위아래로 뒤집히거나, 카메라 뒤쪽의 허공을 렌더링해 새까만 화면만 나오는 심각한 오류가 벌어집니다. <<fig-appendix_a_coord_pipeline>>은 두 좌표계의 축 방향 차이와 본서의 공통 3D 렌더링 파이프라인을 한눈에 보여 줍니다.
+다행히 두 좌표계 모두 **오른손 좌표계(right-handed coordinate system)**입니다! OpenCV 카메라를 latexmath:[X]축을 기준으로 정확히 latexmath:[180^\circ] 회전시키면 OpenGL 카메라와 완벽하게 겹칩니다. 이 변환을 빠뜨리면 머그컵이 위아래로 뒤집히거나, 카메라 뒤쪽의 허공을 렌더링해 새까만 화면만 나오는 심각한 오류가 벌어집니다. 아래의 <<fig-appendix_a_coord_pipeline, 개념 흐름 요약>>은 두 좌표계의 축 방향 차이와 본서의 공통 3D 렌더링 파이프라인을 한눈에 정리한 것입니다.
 
 [[fig-appendix_a_coord_pipeline]]
-.구조 도식 요약
+.개념 흐름 요약: OpenCV ↔ OpenGL 좌표 변환 및 청크 렌더링 파이프라인
 ****
-OpenCV(COLMAP)와 OpenGL(NeRF) 카메라 좌표계 사이의 직교 변환 latexmath:[S = diag(1, -1, -1)] 및 본서 공통 청크 기반 3D 렌더링 파이프라인.
+* **축 방향 변환:** OpenCV(latexmath:[+X] 우, latexmath:[+Y] 하, latexmath:[+Z] 앞) latexmath:[\xleftrightarrow{\;S = \mathrm{diag}(1, -1, -1)\;}] OpenGL(latexmath:[+X] 우, latexmath:[+Y] 상, latexmath:[-Z] 앞)
+* **외부 행렬 규칙:** ``c2w``는 오른쪽 곱(latexmath:[R_{\mathrm{c2w}} S], 평행이동 불변), ``w2c``는 왼쪽 곱(latexmath:[S R_{\mathrm{w2c}}, S\mathbf{t}_{\mathrm{w2c}}])
+* **청크 렌더링 흐름:** 전체 광선 ``[H*W, 3]`` latexmath:[\to] ``chunk_size=4096`` 분할 latexmath:[\to] 광선별 샘플링 ``[chunk, S, 3]`` 및 MLP/렌더러 평가 latexmath:[\to] ``torch.cat(..., dim=0)``으로 전체 이미지 복원
 ****
 
 ==== 좌표계 변환 행렬, 행/열 벡터 규약, 청크 메모리 분석
@@ -220,7 +244,7 @@ S^2 &= I_3 \implies S^{-1} = S \quad (\text{대합 행렬, 양방향 공식 동�
 \end{align}
 ++++
 
-이제 **카메라-투-월드(c2w)** 외부 행렬 latexmath:[T_{\mathrm{c2w}} = \begin{bmatrix} R_{\mathrm{c2w}} & \mathbf{t}_{\mathrm{c2w}} \\ \mathbf{0}^\top & 1 \end{bmatrix}]가 어떻게 변환되는지 유도해 봅시다. 월드 좌표계의 점 latexmath:[\mathbf{p}_w \in \mathbb{R}^3]은 카메라 규약이 바뀌더라도 변하지 않으므로,
+이제 **카메라-투-월드(c2w)** 외부 행렬 latexmath:[T_{\mathrm{c2w}} = \begin{bmatrix} R_{\mathrm{c2w}} & \mathbf{t}_{\mathrm{c2w}} \\ \mathbf{0}^\top & 1 \end{bmatrix}]가 어떻게 변환되는지 유도해 봅시다. 월드 좌표계의 점 latexmath:[\mathbf{p}_w \in \mathbb{R}^3]은 카메라 규약이 바뀌더라도 변하지 않으므로 다음 관계가 성립합니다.
 [stem]
 ++++
 \begin{equation}
@@ -250,13 +274,13 @@ S^2 &= I_3 \implies S^{-1} = S \quad (\text{대합 행렬, 양방향 공식 동�
 
 ===== 구체적 수치 예제
 
-머그컵의 손잡이 끝점이 OpenCV 카메라 기준으로 오른쪽 latexmath:[1\text{m}], 카메라 중심보다 위쪽 latexmath:[2\text{m}](latexmath:[y=-2]), 앞쪽 latexmath:[4\text{m}](latexmath:[z=+4])에 있다고 합시다. 즉 latexmath:[\mathbf{p}_{\mathrm{CV}} = (1, -2, 4)^\top]입니다. 위 식을 적용하면,
+머그컵의 손잡이 끝점이 OpenCV 카메라 기준으로 오른쪽 latexmath:[1\text{m}], 카메라 중심보다 위쪽 latexmath:[2\text{m}](latexmath:[y=-2]), 앞쪽 latexmath:[4\text{m}](latexmath:[z=+4])에 있다고 합시다. 즉 latexmath:[\mathbf{p}_{\mathrm{CV}} = (1, -2, 4)^\top]입니다. 앞서 정의한 변환 행렬 latexmath:[S]를 적용하면 다음과 같습니다.
 [stem]
 ++++
-\mathbf{p}_{\mathrm{GL}} = S\,\mathbf{p}_{\mathrm{CV}} = (1, +2, -4)^\top
+\mathbf{p}_{\mathrm{GL}} = S\,\mathbf{p}_{\mathrm{CV}} = (1, +2, -4)^\top.
 ++++
 
-이 됩니다. OpenGL 기준에서 오른쪽 latexmath:[1\text{m}], 위쪽 latexmath:[2\text{m}], 그리고 시선 방향(latexmath:[-Z])으로 latexmath:[4\text{m}] 앞쪽에 위치한다는 물리적 사실이 정확히 보존됩니다.
+즉, OpenGL 기준에서 오른쪽 latexmath:[1\text{m}], 위쪽 latexmath:[2\text{m}], 그리고 시선 방향(latexmath:[-Z])으로 latexmath:[4\text{m}] 앞쪽에 위치한다는 물리적 사실이 정확히 보존됩니다.
 
 ===== PyTorch 행 벡터(row-vector) vs 수학 열 벡터(column-vector) 규약
 
@@ -272,7 +296,7 @@ P'_{b, n, i} = \sum_{j=1}^{3} R_{b, i, j}\, P_{b, n, j} + t_{b, i} \nonumber \\
 \end{align}
 ++++
 
-``P @ R``이 아니라 ``P @ R.transpose(-1, -2)``를 써야 한다는 점에 항상 유의하십시오.
+``P @ R``이 아니라 ``P @ R.transpose(-1, -2)``를 써야 한다는 점에 항상 유의하십시오. 실제 숫자 1개로 확인해 봅시다. 점 latexmath:[N=1]개 ``P = [[1, 0, 0]]``을 latexmath:[Z]축 기준 반시계 방향 latexmath:[+90^\circ] 회전시키는 행렬 latexmath:[R = \begin{bmatrix}0 & -1 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 1\end{bmatrix}]을 적용하면, 열 벡터 공식은 latexmath:[R\mathbf{p} = (0, 1, 0)^\top]입니다. 행 벡터에서도 ``P @ R.T``는 ``[[0, 1, 0]]``으로 일치하지만, 전치를 빼먹고 ``P @ R``을 계산하면 ``[[0, -1, 0]]``으로 반대 방향(latexmath:[-90^\circ])으로 돌아가 버립니다.
 
 ===== 청크(Chunk) 광선 렌더링의 메모리 복잡도
 
@@ -289,7 +313,7 @@ P'_{b, n, i} = \sum_{j=1}^{3} R_{b, i, j}\, P_{b, n, j} + t_{b, i} \nonumber \\
 
 latexmath:[R = 640{,}000, S = 128, L = 8, C = 256]을 FP32(4바이트)로 한꺼번에 계산하면 활성화만 latexmath:[640{,}000 \times 128 \times 8 \times 256 \times 4 \approx 671\text{ GB}]가 필요해 즉시 OOM이 발생합니다. 광선은 서로 독립이므로 latexmath:[R_{\mathrm{chunk}} = 4{,}096]씩 나누어 실행하면 추론 시 피크 메모리가 약 latexmath:[4.3\text{ GB}] 이하로 줄어들면서도 수학적으로 완전히 동일한 픽셀 색상을 얻습니다.
 
-위 표와 위 표에 본서의 텐서 기호 표준과 주요 3D 라이브러리 좌표계 비교를 정리했습니다.
+아래 <<tab-appendix_a_tensor_conv>>과 <<tab-appendix_a_coord_compare>>에 본서의 텐서 기호 표준과 주요 3D 라이브러리 좌표계 비교를 정리했습니다.
 
 [[tab-appendix_a_tensor_conv]]
 
@@ -332,7 +356,7 @@ latexmath:[R = 640{,}000, S = 128, L = 8, C = 256]을 FP32(4바이트)로 한꺼
 
 ==== 좌표계 변환 헬퍼, 시드 고정, 청크 단위 광선 실행 래퍼
 
-해당 코드 리스팅은 위 식–위 수식의 OpenCV latexmath:[\leftrightarrow]OpenGL 변환 함수와 위 식의 청크 단위 광선 배치 실행 래퍼, 그리고 재현성을 위한 시드 고정 함수를 하나로 묶은 실전 모듈입니다.
+아래 코드는 앞서 유도한 ``c2w``/``w2c``의 OpenCV latexmath:[\leftrightarrow]OpenGL 변환 공식과 청크 단위 광선 배치 실행 래퍼, 그리고 재현성을 위한 시드 고정 함수를 하나로 묶은 실전 모듈입니다.
 
 [source,python]
 ----
@@ -381,10 +405,17 @@ def render_rays_chunked(
     chunk_size: int = 4096,
     **kwargs,
 ) -> Dict[str, torch.Tensor]:
-    """대용량 광선 [R, 3]을 chunk_size씩 나누어 OOM 없이 렌더링합니다."""
+    """대용량 광선 [R, 3]을 chunk_size씩 나누어 OOM 없이 렌더링합니다.
+
+    주의: kwargs에는 광선 차원 R에 무관한 공유 파라미터(예: near, far, white_bg)만
+    전달해야 합니다. [R, ...] 형태의 광선별 텐서는 자동 슬라이싱되지 않습니다.
+    """
     assert rays_o.ndim == 2 and rays_o.shape[-1] == 3
     assert rays_d.shape == rays_o.shape
     num_rays = rays_o.shape[0]
+    assert chunk_size > 0 and num_rays > 0, (
+        f"chunk_size({chunk_size}) and num_rays({num_rays}) must be positive"
+    )
     collected: Dict[str, list] = {}
 
     for start in range(0, num_rays, chunk_size):
@@ -397,7 +428,7 @@ def render_rays_chunked(
 
 if __name__ == "__main__":
     set_reproducible_seed(42)
-    # 1) OpenCV <-> OpenGL c2w / w2c 일관성 검증
+    # 1) OpenCV <-> OpenGL c2w / w2c 일관성 검증 (구체적 4x4 수치 확인)
     c2w_cv = torch.eye(4)
     c2w_cv[:3, 3] = torch.tensor([0.5, -0.2, 3.0])
     w2c_cv = torch.linalg.inv(c2w_cv)
@@ -406,6 +437,8 @@ if __name__ == "__main__":
     w2c_gl = convert_w2c_cv_gl(w2c_cv)
     assert torch.allclose(c2w_gl @ w2c_gl, torch.eye(4), atol=1e-6)
     assert torch.allclose(convert_c2w_cv_gl(c2w_gl), c2w_cv, atol=1e-6)
+    print("c2w_gl diag:", torch.diag(c2w_gl[:3, :3]).tolist(), "t_c2w:", c2w_gl[:3, 3].tolist())
+    print("w2c_gl t_w2c:", [round(x, 2) for x in w2c_gl[:3, 3].tolist()])
 
     # 2) 청크 렌더링 수치 동등성 검증
     def dummy_nerf(ro: torch.Tensor, rd: torch.Tensor) -> Dict[str, torch.Tensor]:
@@ -418,8 +451,22 @@ if __name__ == "__main__":
     full_out = dummy_nerf(ro, rd)
     chunk_out = render_rays_chunked(dummy_nerf, ro, rd, chunk_size=2048)
     assert torch.allclose(full_out["rgb"], chunk_out["rgb"], atol=1e-6)
+    max_diff = (full_out["rgb"] - chunk_out["rgb"]).abs().max().item()
+    print(f"Chunked max RGB diff: {max_diff:.2e}, output shape: {tuple(chunk_out['rgb'].shape)}")
     print("Coordinate conversion & chunked rendering tests passed!")
 ----
+
+**[예상 출력 및 정상 기준]**
+
+[source,text]
+----
+c2w_gl diag: [1.0, -1.0, -1.0] t_c2w: [0.5, -0.20000000298023224, 3.0]
+w2c_gl t_w2c: [-0.5, -0.2, 3.0]
+Chunked max RGB diff: 0.00e+00, output shape: (10000, 3)
+Coordinate conversion & chunked rendering tests passed!
+----
+
+``c2w_gl``의 평행이동(카메라 월드 중심)은 ``[0.5, -0.2, 3.0]``으로 그대로 유지되는 반면, ``w2c_gl``의 평행이동은 ``[-0.5, +0.2, -3.0]``에서 Y·Z 부호가 반전되어 ``[-0.5, -0.2, 3.0]``이 됩니다. 청크 렌더링 최대 오차가 ``0.00e+00``(또는 ``< 1e-6``)이면 정상입니다.
 
 === 자주 발생하는 오류와 디버깅 가이드
 
@@ -428,11 +475,11 @@ if __name__ == "__main__":
 ====
 **3D 비전 코드에서 가장 자주 마주치는 4가지 실패 모드와 해결책.**
 
-. **렌더링 결과가 상하 반전되거나 좌우 대칭(거울상)으로 나옴**: __원인__ — COLMAP(``OpenCV``) 포즈를 NeRF(``OpenGL``) 렌더러에 변환 없이 넣었거나, ``c2w`` 대신 ``w2c`` 변환 규칙(왼쪽 곱 vs 오른쪽 곱)을 잘못 적용했습니다. __해결__ — 위 식–위 수식처럼 ``c2w``는 latexmath:[R S], ``w2c``는 latexmath:[S R, S\mathbf{t}]를 적용한 뒤 ``c2w @ w2c == I``와 latexmath:[\det(R) = +1]을 ``assert``로 검증하십시오.
+. **렌더링 결과가 상하 반전되거나 좌우 대칭(거울상)으로 나옴**: __원인__ — COLMAP(``OpenCV``) 포즈를 NeRF(``OpenGL``) 렌더러에 변환 없이 넣었거나, ``c2w`` 대신 ``w2c`` 변환 규칙(왼쪽 곱 vs 오른쪽 곱)을 잘못 적용했습니다. __해결__ — 앞서 유도한 ``c2w``/``w2c`` 변환 공식처럼 ``c2w``는 latexmath:[R S], ``w2c``는 latexmath:[S R, S\mathbf{t}]를 적용한 뒤 ``c2w @ w2c == I``와 latexmath:[\det(R) = +1]을 ``assert``로 검증하십시오.
 
 . **학습 몇 스텝 만에 손실이 ``NaN``으로 폭발함**: __원인__ — 정규화 벡터의 길이가 0이거나(``norm == 0``), SDF Eikonal 손실 계산 시 ``torch.sqrt(grad_sq)``의 0 근방 미분이 latexmath:[\infty]로 발산했습니다. __해결__ — ``torch.sqrt(x.clamp(min=1e-8))`` 또는 ``F.normalize(v, dim=-1, eps=1e-6)``를 사용하고, 학습 초반에는 ``torch.autograd.set_detect_anomaly(True)``로 ``NaN`` 발생 연산을 즉시 추적하십시오.
 
-. **고해상도 테스트 이미지 렌더링 시 CUDA OOM 발생**: __원인__ — 추론 시에도 ``torch.no_grad()``를 빼먹거나 전체 latexmath:[H \times W] 광선을 한꺼번에 MLP에 통과시켰습니다. __해결__ — 검증 latexmath:[\cdot]추론 루프를 ``with torch.no_grad():``로 감싸고, 해당 코드 리스팅의 ``render_rays_chunked``로 광선을 ``chunk_size=4096`` 단위로 분할하십시오.
+. **고해상도 테스트 이미지 렌더링 시 CUDA OOM 발생**: __원인__ — 추론 시에도 ``torch.no_grad()``를 빼먹거나 전체 latexmath:[H \times W] 광선을 한꺼번에 MLP에 통과시켰습니다. __해결__ — 검증 latexmath:[\cdot]추론 루프를 ``with torch.no_grad():``로 감싸고, 앞선 코드의 ``render_rays_chunked`` 함수로 광선을 ``chunk_size=4096`` 단위로 분할하십시오.
 
 . **다중 시점 복원 결과가 뭉개지거나 궤도가 어긋남**: __원인__ — 카메라 내부 파라미터 latexmath:[K]의 주점 latexmath:[(c_x, c_y)]와 초점거리 latexmath:[(f_x, f_y)]를 이미지 리사이즈 비율에 맞춰 함께 스케일링하지 않았습니다. __해결__ — 이미지를 가로 latexmath:[s_x]배, 세로 latexmath:[s_y]배로 리사이즈했다면 반드시 latexmath:[f_x \leftarrow s_x f_x], latexmath:[f_y \leftarrow s_y f_y], latexmath:[c_x \leftarrow s_x c_x], latexmath:[c_y \leftarrow s_y c_y]로 동시 갱신해야 합니다.
 ====
@@ -441,25 +488,30 @@ if __name__ == "__main__":
 
 ==== 핵심 요약
 
-* 원전 강의 슬라이드 덱(L01–L23; L20 미포함)을 공부하다 막힐 때 위 표의 대응표를 이용하면 본서의 해당 장 latexmath:[\cdot]절과 핵심 수식 latexmath:[\cdot]PyTorch 코드를 즉시 찾아볼 수 있습니다.
+* 원전 강의 슬라이드 덱(L01–L23; L20 미포함)을 공부하다 막힐 때 <<tab-appendix_a_lecture_map>>과 <<tab-appendix_a_lecture_map_2>>의 대응표를 이용하면 본서의 해당 장 latexmath:[\cdot]절과 핵심 수식 latexmath:[\cdot]PyTorch 코드를 즉시 찾아볼 수 있습니다.
 
 * 본서 전체의 PyTorch 코드가 공유하는 텐서 차원 표기(latexmath:[B, N, R, S, V, F, M])와 OpenCV latexmath:[\leftrightarrow]OpenGL 변환 규칙(``c2w``는 latexmath:[RS], ``w2c``는 latexmath:[SR, S\mathbf{t}]), 그리고 청크 단위 광선 실행 패턴을 한곳에 모아 실전 프로젝트에 바로 재사용할 수 있게 했습니다.
 
 ==== 연습문제
 
-. **(대응표 활용 설계)** 회전하는 머그컵의 다중 시점 RGB 이미지 40장만 주어졌을 때, (a) 카메라 포즈 추정 없이 3D 포인트맵을 바로 복원하려면 위 표의 어느 강의와 장을 참고해야 하며, (b) 정밀한 물체 표면 메쉬를 추출하고 싶다면 어느 강의와 장으로 넘어가야 하는지 연결 경로를 정리해 보십시오. __(힌트: L16의 포즈 프리 다중 시점 트랜스포머와 L11의 NeuS + L03의 Marching Cubes를 연결해 보세요.)__
+. **(대응표 활용 설계)** 회전하는 머그컵의 다중 시점 RGB 이미지 40장만 주어졌을 때, (a) 카메라 포즈 추정 없이 3D 포인트맵을 바로 복원하려면 <<tab-appendix_a_lecture_map>>–<<tab-appendix_a_lecture_map_2>>의 어느 강의와 장을 참고해야 하며, (b) 정밀한 물체 표면 메쉬를 추출하고 싶다면 어느 강의와 장으로 넘어가야 하는지 연결 경로를 정리해 보십시오. __(힌트: L16의 포즈 프리 다중 시점 트랜스포머와 L11의 NeuS + L03의 Marching Cubes를 연결해 보세요.)__
 
 . **(좌표계 변환 증명)** OpenCV 카메라 좌표계에서 PyTorch3D 카메라 좌표계(latexmath:[+X] 왼쪽, latexmath:[+Y] 위쪽, latexmath:[+Z] 앞쪽)로 변환하는 latexmath:[3 \times 3] 대각 행렬 latexmath:[S_{\mathrm{CV}\to\mathrm{P3D}}]를 구하고, 이 행렬 역시 latexmath:[S^\top S = I_3], latexmath:[\det(S) = +1], latexmath:[S^2 = I_3]을 만족하는지 확인하십시오. __(힌트: latexmath:[\mathrm{diag}(-1, -1, 1)]은 latexmath:[Z]축 기준 latexmath:[180^\circ] 회전 행렬입니다.)__
 
-. **(코드 확장: 리사이즈 시 내부 파라미터 latexmath:[K] 갱신)** 이미지 해상도가 latexmath:[(H, W)]에서 latexmath:[(H', W')]로 바뀔 때, 배치 내부 파라미터 행렬 ``K [B, M, 3, 3]``을 정확히 갱신하는 PyTorch 함수 ``scale_intrinsics(K, scale_x, scale_y)``를 작성하고, 픽셀 latexmath:[(u, v)]의 정규화 광선 방향 latexmath:[K^{-1}[u, v, 1\]^\top]이 리사이즈 전후에 동일함을 검증하십시오. __(힌트: 0행에 ``scale_x``, 1행에 ``scale_y``를 곱하고 2행 latexmath:[ [0, 0, 1\]]은 유지합니다.)__
+. **(코드 확장: 리사이즈 시 내부 파라미터 latexmath:[K] 갱신)** 이미지 해상도가 latexmath:[(H, W)]에서 latexmath:[(H', W')]로 바뀔 때, 배치 내부 파라미터 행렬 ``K [B, M, 3, 3]``을 정확히 갱신하는 PyTorch 함수 ``scale_intrinsics(K, scale_x, scale_y)``를 작성하고, 픽셀 latexmath:[(u, v)]의 정규화 광선 방향 latexmath:[K^{-1}[u, v, 1\]^\top]이 리사이즈 전후에 동일함을 검증하십시오. __(힌트: 0행에 ``scale_x``, 1행에 ``scale_y``를 곱하고 2행 latexmath:[\begin{bmatrix}0 & 0 & 1\end{bmatrix}]은 유지합니다.)__
 
 . **(메모리 추산)** 해상도 latexmath:[1024 \times 1024] 이미지에 대해 광선당 latexmath:[S = 128]개 샘플을 평가할 때, ``chunk_size``를 latexmath:[4096]으로 설정하면 ``render_rays_chunked`` 내부 루프는 총 몇 번 반복되며, 마지막 청크의 광선 수는 몇 개인지 계산해 보십시오. __(힌트: latexmath:[R = 1024^2 = 1{,}048{,}576]을 latexmath:[4096]으로 나누어 몫과 나머지를 확인하세요.)__
 
-=== CMU 16-825 PyTorch3D 실습 과제(Assignment 1–5) 대응표
+=== CMU 16-825 PyTorch3D 실습 과제(Assignment 0–5) 대응표
 
-[cols="1,2,2,2", options="header"]
+[cols="1,2,2,3", options="header"]
 |===
-| 실습 과제 | 본서 실습 장 | 선행 이론 장 | 핵심 구현 항목
+| 실습 과제 | 본서 실습 장 | 선행 이론 장 | 핵심 구현 항목 (Fall 2026 공식 트랙 / Spring 2025 병기)
+
+| Assignment 0
+| <<ch-00b-setup-warmup, 워밍업>> · <<lab-01-pytorch3d-rendering, 실습 1 서두>>
+| 00b 워밍업
+| 가상환경·PyTorch/PyTorch3D 동작 확인, GIF/PNG 저장, 로컬 HTML 제출 웹페이지 리포트 구성
 
 | Assignment 1
 | <<lab-01-pytorch3d-rendering, 실습 1: PyTorch3D 렌더링 기초>>
@@ -472,14 +524,14 @@ if __name__ == "__main__":
 | BCE·Chamfer·Laplacian 손실 피팅, 단일 이미지 복셀·포인트·메쉬 디코더, F1@0.05 평가
 
 | Assignment 3
-| <<lab-03-nerf, 실습 3: 볼륨 렌더링, NeRF & VolSDF>>
+| <<lab-03-nerf, 실습 3: 볼륨 렌더링, NeRF, VolSDF & 3DGS>>
 | 6–7장
-| 광선 샘플러, 이산 볼륨 렌더러, 푸리에 위치 인코딩 NeRF, VolSDF & 에이코날 손실
+| **Fall 2026 공식 트랙:** 광선 샘플러, 이산 볼륨 렌더러, 푸리에 위치 인코딩 NeRF, 3DGS 미니 브리지 + **Spring 2025 보조 트랙:** VolSDF & 에이코날 손실
 
-| Assignment 4 (3DGS·SDS 트랙 / Spring 2025)
-| <<lab-04-3dgs-and-sds, 실습 4: 3DGS & SDS 구현>>
-| 7장, 10장 (L12, L17–L18)
-| 3D 가우시안 공분산·프러스텀 컬링·야코비안 투영·스플래팅, SH 색상, SDS (참고: 2026년 신규 Assignment 4인 Multi-View Transformers[mini-LVSM/mini-VGGT]의 이론적 선행 지식은 9장에서 다룹니다)
+| Assignment 4
+| <<lab-04-3dgs-and-sds, 실습 4: 3DGS·SDS & Multi-View Transformers>>
+| 7장, 9장, 10장 (L12, L15–L18)
+| **Fall 2026 공식 트랙:** Multi-View Transformers(``mini-LVSM`` Plücker 광선 신시점 합성 & ``mini-VGGT`` 3D 포인트맵 복원, 9장 연계) + **Spring 2025 보존 트랙:** 3DGS 공분산·프러스텀 컬링·야코비안 투영·SH 색상 및 SDS
 
 | Assignment 5
 | <<lab-05-point-cloud-learning, 실습 5: PointNet 분류·분할>>

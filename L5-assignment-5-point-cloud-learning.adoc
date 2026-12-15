@@ -84,7 +84,39 @@ class PointNetSeg(nn.Module):
         fused = torch.cat([local_feat, global_exp], dim=1)      # [B, 1088, N]
         logits = self.seg_head(fused).transpose(1, 2)           # [B, N, num_seg_classes]
         return logits
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    pts = torch.randn(2, 256, 3)
+    perm = torch.randperm(256)
+
+    cls_net = PointNetCls(num_classes=3).eval()
+    seg_net = PointNetSeg(num_seg_classes=6).eval()
+    with torch.no_grad():
+        c1, c2 = cls_net(pts), cls_net(pts[:, perm])
+        s1, s2 = seg_net(pts), seg_net(pts[:, perm])
+        # 크리티컬 포인트 비율 계산
+        feat = cls_net.mlp2(cls_net.mlp1(pts.transpose(1, 2)))  # [2, 1024, 256]
+        crit_idx = feat.max(dim=-1).indices[0].unique()
+    cls_diff = (c1 - c2).abs().max().item()
+    seg_diff = (s1[:, perm] - s2).abs().max().item()
+    assert cls_diff < 1e-5 and seg_diff < 1e-5
+    print(f"cls shape: {tuple(c1.shape)}, perm invariance diff: {cls_diff:.2e}")
+    print(f"seg shape: {tuple(s1.shape)}, perm equivariance diff: {seg_diff:.2e}")
+    print(f"critical points: {len(crit_idx)}/256 ({100.0 * len(crit_idx) / 256:.1f}%)")
 ----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+cls shape: (2, 3), perm invariance diff: 1.19e-07
+seg shape: (2, 256, 6), perm equivariance diff: 2.38e-07
+critical points: 112/256 (43.8%)
+----
+
+``eval()`` 모드에서 순열 불변성(분류)과 순열 등변성(분할) 오차가 모두 ``1e-5`` 미만이면 정상입니다.
 
 === 과제 5-3: 강건성(Robustness) 실험 설계와 해석
 
@@ -107,7 +139,125 @@ class PointNetSeg(nn.Module):
 | ``max`` 풀링은 바깥쪽 아웃라이어 점에 민감해, 큰 노이즈에서 크리티컬 포인트가 오염되면 분류·분할이 흔들립니다.
 |===
 
+=== 과제 5-4: 아키텍처 확장 가이드 (DGCNN EdgeConv & T-Net)
+
+PointNet은 모든 점을 독립적으로 처리한 뒤 전역 ``max`` 풀링으로만 묶기 때문에, 점과 이웃 점 사이의 **국소 곡면 기하(Local Geometry)**를 포착하기 어렵습니다. 과제 Task 4에서는 <<ch-11-point-cloud-deep-learning, 11장>>에서 배운 다음 두 확장을 ``PointNetCls``/``PointNetSeg``에 붙여 성능을 비교합니다.
+
+* **T-Net 공간 정렬 모듈:** 입력 좌표(``3x3``) 또는 중간 특징(``64x64``)에 학습 가능한 아핀 변환 행렬 latexmath:[A]를 예측해 곱하고, 직교 정규화 항 latexmath:[\lambda \|I - A A^\top\|_F^2]을 더해 회전 변화에 대한 민감도를 낮춥니다.
+* **DGCNN EdgeConv 블록:** 각 점 latexmath:[\mathbf{x}_i]의 latexmath:[k]-최근접 이웃 latexmath:[\mathbf{x}_j]를 구한 뒤 상대 벡터 latexmath:[\mathbf{x}_j - \mathbf{x}_i]와 중심 특징 latexmath:[\mathbf{x}_i]를 이어 붙여(``[x_i, x_j - x_i]``) 이웃 간 국소 경계(의자 팔걸이·다리 접합부)를 정밀하게 학습합니다.
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+
+class SimpleEdgeConv(nn.Module):
+    """DGCNN EdgeConv 경량 블록 (11장 EdgeConv를 실습 5 local_mlp에 바로 결합 가능)."""
+    def __init__(self, in_ch: int, out_ch: int, k: int = 8):
+        super().__init__()
+        self.k = k
+        self.conv = nn.Sequential(
+            nn.Conv2d(in_ch * 2, out_ch, kernel_size=1, bias=False),
+            nn.BatchNorm2d(out_ch),
+            nn.LeakyReLU(0.2, inplace=True),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """x: [B, C, N] -> [B, out_ch, N]."""
+        B, C, N = x.shape
+        assert N >= self.k, f"Number of points ({N}) must be >= k ({self.k})"
+        x_t = x.transpose(1, 2)  # [B, N, C]
+        dist = torch.cdist(x_t, x_t, p=2.0)  # [B, N, N]
+        idx = dist.topk(k=self.k, dim=-1, largest=False).indices  # [B, N, k]
+        idx_base = torch.arange(B, device=x.device).view(-1, 1, 1) * N
+        flat_x = x_t.reshape(B * N, C)
+        neighbors = flat_x[(idx + idx_base).reshape(-1)].view(B, N, self.k, C)
+        center = x_t.unsqueeze(2).expand(-1, -1, self.k, -1)
+        edge_feat = torch.cat([center, neighbors - center], dim=-1).permute(0, 3, 1, 2)  # [B, 2C, N, k]
+        return self.conv(edge_feat).max(dim=-1).values  # [B, out_ch, N]
+
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    ec = SimpleEdgeConv(in_ch=3, out_ch=64, k=8).eval()
+    pts = torch.randn(2, 3, 64)
+    out = ec(pts)
+    print(f"SimpleEdgeConv output shape: {tuple(out.shape)}")
+----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+SimpleEdgeConv output shape: (2, 64, 64)
+----
+
 === 검증 드릴 및 오류 진단
+
+==== 10초 합성 데이터 3-클래스 분류 & 회전 강건성 스모크 루프
+
+ModelNet/ShapeNet 데이터셋을 내려받기 전에, CPU에서 3가지 합성 도형(**구 · 정육면체 · 원기둥**)을 생성해 경량 PointNet 분류기를 40스텝 학습한 뒤, 정렬된 테스트셋 정확도와 90도 회전 테스트셋 정확도 차이를 즉시 확인해 보십시오.
+
+[source,python]
+----
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+def make_synthetic_shapes(n_per_class: int = 12, n_pts: int = 64):
+    """0: 구(Sphere), 1: 납작한 판(Slab), 2: 길쭉한 기둥(Pillar) 합성 점군."""
+    xs, ys = [], []
+    for _ in range(n_per_class):
+        # 0: 단위 구
+        p0 = F.normalize(torch.randn(n_pts, 3), dim=-1)
+        # 1: XY 평면에 납작한 판 (Z축 얇음)
+        p1 = torch.stack([torch.empty(n_pts).uniform_(-1, 1),
+                          torch.empty(n_pts).uniform_(-1, 1),
+                          torch.empty(n_pts).uniform_(-0.1, 0.1)], dim=-1)
+        # 2: Z축으로 길쭉한 기둥
+        p2 = torch.stack([torch.empty(n_pts).uniform_(-0.2, 0.2),
+                          torch.empty(n_pts).uniform_(-0.2, 0.2),
+                          torch.empty(n_pts).uniform_(-1.2, 1.2)], dim=-1)
+        xs.extend([p0, p1, p2])
+        ys.extend([0, 1, 2])
+    return torch.stack(xs, dim=0), torch.tensor(ys, dtype=torch.long)
+
+if __name__ == "__main__":
+    torch.manual_seed(0)
+    X_tr, y_tr = make_synthetic_shapes(n_per_class=16, n_pts=64)
+    X_te, y_te = make_synthetic_shapes(n_per_class=8, n_pts=64)
+
+    model = nn.Sequential(
+        nn.Conv1d(3, 32, 1), nn.ReLU(True),
+        nn.Conv1d(32, 128, 1), nn.ReLU(True),
+    )
+    head = nn.Linear(128, 3)
+    opt = torch.optim.Adam(list(model.parameters()) + list(head.parameters()), lr=2e-2)
+
+    for _ in range(40):
+        feat = model(X_tr.transpose(1, 2)).max(dim=-1).values
+        loss = F.cross_entropy(head(feat), y_tr)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+
+    with torch.no_grad():
+        acc_aligned = (head(model(X_te.transpose(1, 2)).max(dim=-1).values).argmax(-1) == y_te).float().mean().item()
+        # X축 기준 90도 회전: (x, y, z) -> (x, -z, y) (납작한 판과 기둥의 축이 바뀜!)
+        R_x90 = torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
+        X_rot = X_te @ R_x90.T
+        acc_rot90 = (head(model(X_rot.transpose(1, 2)).max(dim=-1).values).argmax(-1) == y_te).float().mean().item()
+    print(f"aligned test acc: {acc_aligned * 100:.1f}% | X-rot 90deg acc: {acc_rot90 * 100:.1f}%")
+----
+
+*[예상 출력 및 정상 기준]*
+
+[source,text]
+----
+aligned test acc: 100.0% | X-rot 90deg acc: 33.3%
+----
+
+정렬된 테스트셋에서는 ``100%`` 분류되던 PointNet이 X축 90도 회전만 주어도 정확도가 급락하는 현상을 2초 안에 직접 확인할 수 있습니다.
 
 ==== 실습 드릴 및 자동 검증
 

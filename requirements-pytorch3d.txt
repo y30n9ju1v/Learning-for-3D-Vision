@@ -1,10 +1,29 @@
-# Optional PyTorch3D environment for CMU 16-825 Assignment 1-5 full rendering labs
-# Install requirements.txt first, then install PyTorch3D matching your PyTorch (2.1.0-2.4.1) & CUDA version.
+# Optional PyTorch3D & Assignment 4 environment for CMU 16-825 full labs
+#
+# Recommended Python: 3.10–3.11 (matching PyTorch 2.1.0–2.4.1 + PyTorch3D wheels).
 # Official installation matrix: https://github.com/facebookresearch/pytorch3d/blob/main/INSTALL.md
 #
-# Example (Linux CUDA / Google Colab):
-#   pip install -r requirements.txt
-#   pip install "git+https://github.com/facebookresearch/pytorch3d.git@stable"
+# 1) Google Colab / Linux CUDA (fastest — prefer prebuilt wheel when available):
+#    pip install -r requirements.txt
+#    pip install -r requirements-pytorch3d.txt
+#    pip install "git+https://github.com/facebookresearch/pytorch3d.git@stable"
+#
+# 2) macOS (Apple Silicon) / CPU-only fallback:
+#    Building PyTorch3D from source on macOS often fails due to C++/Xcode/CUDA mismatches.
+#    Recommended 2-step workflow:
+#      - Run all pure-PyTorch/NumPy drills locally (`verify_all_drills.py`, `run_mug_pipeline.py`,
+#        and Ch04 pure-PyTorch `build_uniform_laplacian` / `chamfer_loss` fallbacks).
+#      - Run PyTorch3D MeshRenderer labs (Assignment 1 & 2 full rendering) on Google Colab free GPU.
+#
+# 3) Optional Assignment 4 track packages (uncomment the track you follow):
+#    - Spring 2025 track (3DGS & SDS with Stable Diffusion):
+#        diffusers>=0.27.0,<0.32.0
+#        transformers>=4.38.0,<5.0.0
+#        accelerate>=0.28.0
+#    - Fall 2026 track (Multi-View Transformers: mini-LVSM / mini-VGGT):
+#        einops>=0.7.0
+#        timm>=0.9.16
+
 -r requirements.txt
 fvcore>=0.1.5
 iopath>=0.1.10

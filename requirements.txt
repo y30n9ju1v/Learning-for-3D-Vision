@@ -1,5 +1,19 @@
 # Core dependencies for CPU drills, mug case study, and pure-PyTorch book listings
-# PyTorch upper bound <=2.4.1 keeps compatibility with official PyTorch3D release matrix
+#
+# Recommended Python version:
+#   - Python 3.10–3.11 when pairing with PyTorch3D (PyTorch <=2.4.1 release matrix).
+#   - Pure-PyTorch drills (verify_all_drills.py, test_book_listings.py --run) and the
+#     NumPy-only mug case study (run_mug_pipeline.py) also work on Python 3.12+ with
+#     newer torch>=2.1.0 (simply install `pip install numpy torch torchvision matplotlib`).
+#
+# Platform-specific tips:
+#   - macOS (Apple Silicon MPS / CPU): `pip install -r requirements.txt` uses standard PyPI wheels.
+#   - Linux CPU-only (no CUDA GPU):
+#       pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#       pip install -r requirements.txt
+#   - Google Colab: torch/torchvision/numpy/matplotlib are preinstalled; only run
+#       `pip install imageio PyMCubes` if needed.
+
 numpy>=1.24.0,<2.0.0
 matplotlib>=3.8.0,<4.0.0
 torch>=2.1.0,<=2.4.1

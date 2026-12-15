@@ -5,6 +5,7 @@ __pycache__/
 venv/
 *.html
 !docinfo.html
+!index.html
 *.pdf
 !book.pdf
 *.epub

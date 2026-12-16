@@ -292,6 +292,8 @@ scale_intrinsics check passed!
 
 * [[ref-Yu2021PixelnerfNeural]] Yu, Alex, Vickie Ye, Matthew Tancik, and Angjoo Kanazawa. 2021. “pixelNeRF: Neural Radiance Fields from One or Few Images.” __IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)__. <https://doi.org/10.1109/CVPR46437.2021.00455>.
 
+* [[ref-Young2019Ultralearning]] Young, Scott H. 2019. __Ultralearning: Master Hard Skills, Outsmart the Competition, and Accelerate Your Career__. New York: Harper Business. ISBN 978-0-06-285268-7.
+
 * [[ref-Zhang2021PhysgInverse]] Zhang, Kai, Fujun Luan, Qianqian Wang, Kavita Bala, and Noah Snavely. 2021. “PhySG: Inverse Rendering with Spherical Gaussians for Physics-Based Material Editing and Relighting.” __Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)__. <https://doi.org/10.1109/CVPR46437.2021.00541>.
 
 * [[ref-Zhao2021PointTransformer]] Zhao, Hengshuang, Li Jiang, Jiaya Jia, Philip H. S. Torr, and Vladlen Koltun. 2021. “Point Transformer.” __Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)__. <https://doi.org/10.1109/ICCV48922.2021.01595>.

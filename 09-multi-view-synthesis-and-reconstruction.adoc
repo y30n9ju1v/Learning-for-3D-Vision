@@ -757,16 +757,19 @@ __힌트__: 광선당 샘플 수 latexmath:[S]와 MSE 회귀의 조건부 기댓
 . **(스케일·좌표계와 순열 등변성)** 포즈가 없는 latexmath:[N]장의 이미지에서 3D 포인트맵을 직접 예측하는 DUSt3R/VGGT 계열 모델이 왜 ‘첫 번째 카메라 좌표계 기준 정규화’와 ‘평균 거리 스케일 정규화 식’을 도입했는지 설명하고, 기준 뷰를 없앤 순열 등변적 학습(latexmath:[\pi^3]의 유사 변환 정렬 손실 식)이 어떤 실전 장점을 주는지 논의해 봅시다. +
 __힌트__: 첫 번째 이미지가 모션 블러로 흐리거나 나머지 이미지들과 겹침이 매우 적은 극단적 상황을 가정해 비교해 보세요.
 
-=== 자가 점검 및 실습 연결
+=== 울트라 러닝 체크포인트
 
-==== 핵심 개념 점검
+==== 인출 점검 (책을 덮고 먼저 답하기)
+
+_규칙: 책을 덮고 아래 3문항에 먼저 답한 뒤 막힌 항목만 본문으로 돌아가 확인하십시오. 다음 날(D+1) 답안 없이 재시도합니다._
 
 . 에피폴라 제약식 latexmath:[\tilde{\mathbf{u}}_2^\top F \tilde{\mathbf{u}}_1 = 0]이 2D 전체 픽셀 탐색을 1D 직선 탐색으로 줄여 주는 기하학적 원리를 그림과 함께 설명하십시오.
 . Plane-Sweep Cost Volume 기반 MVS와 DUSt3R/VGGT 같은 피드포워드 다중 시점 트랜스포머의 입력 요구 사항(카메라 포즈 필요 여부)과 학습 목표(Pointmap 회귀)의 차이를 비교하십시오.
 . 플뤼커 광선(Plücker Ray) 인코딩 latexmath:[(\mathbf{d}, \mathbf{o} \times \mathbf{d})]가 일반 광선 표현보다 LVSM 같은 멀티뷰 트랜스포머의 카메라 포즈 조건화에 유리한 이유를 설명하십시오.
 
-==== 실습 드릴 및 자동 검증
+==== 병목 드릴 · 직접 산출물 · 유지 스케줄
 
 * **병목 드릴:** 두 카메라의 상대 회전 ``R``과 평행이동 ``t``에서 본질 행렬 latexmath:[E = [\mathbf{t}\]_\times R]을 계산하고, 실제 3D 점이 두 카메라에 투영된 정규화 좌표 latexmath:[\hat{\mathbf{x}}_1, \hat{\mathbf{x}}_2]가 latexmath:[|\hat{\mathbf{x}}_2^\top E \hat{\mathbf{x}}_1| < 10^{-5}]를 만족하는지 검증하십시오. 이어서 이 장의 ``compute_plucker_rays`` 원점 이동 불변성과 ``MiniMultiViewGeometryTransformer`` 출력 텐서 검증을 CPU/macOS 환경에서 직접 실행해 보십시오(``python examples/test_book_listings.py --run`` 또는 ``python examples/assignments/verify_all_drills.py``로 전체 드릴 자동 검증 가능).
 * **실습 연결:** 이 장에서 구현한 Plücker 광선 토큰화(``MultiViewRayPatchEmbed``)와 교차 다중 시점 어텐션(``AlternatingMVBlock``)은 **CMU 16-825 Fall 2026 Assignment 4 (Multi-View Transformers: ``mini-LVSM`` 신시점 합성 및 ``mini-VGGT`` 3D 기하 복원)**의 핵심 구성 요소입니다. 또한 다중 시점 일관성과 카메라 포즈 기하학은 <<lab-03-nerf, 실습 3>> 및 <<lab-04-3dgs-and-sds, 실습 4>>의 3D 장면 최적화와 다중 시점 트랜스포머 트랙의 직접적인 토대가 됩니다.
-
+* **파인만 3문장 설명:** 수식과 전문용어를 사용하지 않고, 이 장의 핵심 개념을 비전공자에게 세 문장으로 설명하십시오.
+* **유지·숙달 기준:** D+1 인출 재답변 / D+7 병목 드릴 노트 없이 재구현(자동 테스트 PASS + 결과·실패 원인 구두 설명, 연속 2회 또는 D+3 재통과 시 숙달).

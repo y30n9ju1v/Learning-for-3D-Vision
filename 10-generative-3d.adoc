@@ -665,16 +665,19 @@ CFM loss: 2.0258, sampled shape: (128, 16)
 
 . **(회귀 vs. 생성 수치 검증)** 머그컵의 가려진 뒷면 영역에 대해 실제 가능한 3D 형상이 세 가지 모드 latexmath:[S_1 = [1, 0, 0\]^\top] (확률 latexmath:[0.5]), latexmath:[S_2 = [0, 1, 0\]^\top] (확률 latexmath:[0.3]), latexmath:[S_3 = [0, 0, 1\]^\top] (확률 latexmath:[0.2])로 분포한다고 가정합시다. 조건부 기댓값 공식(latexmath:[\hat{S}^*(I) = \mathbb{E}[S \mid I\]])을 이용해 latexmath:[L_2] 회귀 모델의 최적 예측 latexmath:[\hat{S}^*]와 그때의 기대 제곱 오차 latexmath:[\mathcal{R}(\hat{S}^*)]를 직접 계산하고, 왜 이 출력이 실제 머그컵 분포의 지지 집합(support) 밖에 놓이는지 설명해 봅시다. __(힌트: 세 정답 벡터는 모두 원-핫 벡터이지만, 가중 평균 벡터는 그렇지 않습니다.)__
 
-=== 자가 점검 및 실습 연결
+=== 울트라 러닝 체크포인트
 
-==== 핵심 개념 점검
+==== 인출 점검 (책을 덮고 먼저 답하기)
+
+_규칙: 책을 덮고 아래 3문항에 먼저 답한 뒤 막힌 항목만 본문으로 돌아가 확인하십시오. 다음 날(D+1) 답안 없이 재시도합니다._
 
 . Score Distillation Sampling(SDS)의 기울기 공식 latexmath:[\nabla_\theta \mathcal{L}_{\text{SDS}} = \mathbb{E}_{t, \boldsymbol{\epsilon}}[w(t)(\hat{\boldsymbol{\epsilon}}_\phi(\mathbf{z}_t; y, t) - \boldsymbol{\epsilon}) \frac{\partial \mathbf{x}}{\partial \theta}\]]에서 U-Net 야코비안 항을 생략할 수 있는 이유와, 높은 CFG 가중치가 과포화·야누스(Janus) 다면체 아티팩트를 유발하는 원인을 설명하십시오.
 . 2D 확산 증류(DreamFusion/SDS) 방식과 멀티뷰 확산(Zero-1-to-3) 및 네이티브 3D 잠재 확산(TRELLIS) 방식의 생성 속도·3D 일관성·데이터 요구량 트레이드오프를 비교하십시오.
 . 텍스트-투-3D 최적화에서 시점별 프롬프트 증강("front view", "back view", "side view")이 왜 필수적인지 설명하십시오.
 
-==== 실습 드릴 및 자동 검증
+==== 병목 드릴 · 직접 산출물 · 유지 스케줄
 
 * **병목 드릴:** PyTorch에서 ``loss = 0.5 * F.mse_loss(x, (x - grad).detach(), reduction='sum')`` 트릭이 왜 정확히 ``grad``를 ``x``로 역전파(gradient surrogate)시키는지 직접 ``.backward()``로 확인하고, ``python examples/assignments/verify_all_drills.py --lab 4`` 명령으로 CPU/macOS 또는 Colab 환경에서 자동 검증을 통과하는지 점검하십시오.
 * **실습 연결:** 이제 바로 <<lab-04-3dgs-and-sds, 실습 4 (Assignment 4): 3DGS & SDS 구현>>으로 이동해 3D 가우시안 래스터화와 Score Distillation Sampling을 직접 코드로 완성하십시오! (참고: 이 책의 실습 4는 입문자용 SDS 실습을 보존하기 위해 Spring 2025 ``assignment4`` 트랙을 수록했으며, CMU 16-825 Fall 2026 공식 커리큘럼에서는 3DGS가 Assignment 3(<<lab-03-nerf, 실습 3>>)으로 통합되고 Assignment 4는 9장과 연계된 Multi-View Transformers 트랙으로 개편되었습니다.)
-
+* **파인만 3문장 설명:** 수식과 전문용어를 사용하지 않고, 이 장의 핵심 개념을 비전공자에게 세 문장으로 설명하십시오.
+* **유지·숙달 기준:** D+1 인출 재답변 / D+7 병목 드릴 노트 없이 재구현(자동 테스트 PASS + 결과·실패 원인 구두 설명, 연속 2회 또는 D+3 재통과 시 숙달).

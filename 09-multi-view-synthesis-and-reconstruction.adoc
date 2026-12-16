@@ -76,6 +76,10 @@ if __name__ == "__main__":
     print("3D Transformer warmup shapes:", tokens.shape, out_f.shape, out_g.shape)
 ----
 
+[[fig-ch09_multiview_transformer]]
+.다중 시점 토큰(B×N×P×D)의 Frame-wise vs. Global 어텐션 패턴과 LVSM·VGGT 피드포워드 데이터 흐름
+image::fig_l3dv_ch09_multiview_transformer.png["다중 시점 토큰 텐서에서 블록 대각 Frame-wise 어텐션과 전역 Cross-view 어텐션 행렬 비교 및 LVSM과 DUSt3R VGGT 데이터 흐름 비교도", width=95%]
+
 === 에피폴라 기하학, Cost Volume(MVS), 그리고 고전 SfM의 한계
 
 ==== 2D 이미지 전체가 아니라 1D 직선 위만 찾으면 된다

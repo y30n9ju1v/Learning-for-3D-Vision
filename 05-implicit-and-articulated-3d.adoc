@@ -565,6 +565,10 @@ SMPL 전체 과정(블렌드셰이프·관절 회귀·순기구학·LBS 식)이 
 
 여기서 latexmath:[v_k \in \{0, 1\}]는 latexmath:[k]번째 2D 관절의 가시성(visibility) 마스크이며, latexmath:[\mathcal{L}_{3\text{D}}]는 3D 정답이 있는 실내 모션 캡처 데이터에만 선택적으로 적용됩니다. 야외(in-the-wild) 사진처럼 2D 관절 라벨만 있을 때는 **깊이 모호성** 때문에 팔꿈치가 뒤로 꺾여도 2D 투영이 일치할 수 있으므로, 3D 인체 포즈 데이터셋 분포에서 벗어나지 않도록 제약하는 **사전 분포 손실 latexmath:[\mathcal{L}_{\mathrm{prior}}]** (적대적 판별자 또는 정규화 흐름/GMM 사전 분포)가 결정적인 역할을 합니다.
 
+[[fig-ch05_smpl_lbs]]
+.SMPL 24관절 운동학 트리(Kinematic Tree)와 비틀림 각도에 따른 LBS 캔디-래퍼 수축 vs. DQS 비교
+image::fig_l3dv_ch05_smpl_lbs.png["SMPL 부모-자식 관절 계층 구조도와 180도 비틀림에서 단면 반지름이 0으로 수축하는 LBS 캔디-래퍼 현상 대 DQS 비교 그래프", width=92%]
+
 ==== 2-관절 원통 팔 메쉬의 순기구학(FK)과 LBS 구현
 
 어깨(latexmath:[k=0])–팔꿈치(latexmath:[k=1])–손목으로 이어지는 2-관절 원통형 팔 메쉬를 직접 만들고, **순기구학(FK) 및 상대 강체 변환 식**과 **선형 블렌드 스키닝(LBS) 식**을 PyTorch로 구현해 봅시다. 코드 마지막에서는 팔꿈치를 latexmath:[90^\circ] 구부렸을 때의 정상 변형과, 축 방향으로 latexmath:[180^\circ] 비틀었을 때 Candy-Wrapper 현상으로 반지름이 latexmath:[0]으로 붕괴하는 현상을 수치로 직접 확인합니다.

@@ -524,6 +524,10 @@ Empty+White: [1.0, 1.0, 1.0]
 
 Coarse 네트워크에도 손실을 걸어 두어야 Coarse 가중치 latexmath:[w_i]가 물체 표면을 정확히 가리키는 좋은 PDF로 학습되기 때문입니다.
 
+[[fig-ch06_nerf_pipeline]]
+.NeRF 미분 가능 볼륨 렌더링 파이프라인과 Coarse-to-Fine 역변환(Inverse-CDF) 계층적 샘플링
+image::fig_l3dv_ch06_nerf_pipeline.png["광선 투사부터 푸리에 위치 인코딩과 MLP 볼륨 렌더링으로 이어지는 NeRF 파이프라인과 Coarse 가중치 PDF를 활용한 Fine 재샘플링 도식", width=92%]
+
 ==== 위치 인코딩, NeRF MLP, 역변환 샘플링 통합 구현
 
 이제 방금 유도한 세 가지 핵심 모듈을 하나의 깔끔한 PyTorch 코드로 조립해 봅시다. 앞 절의 ``volume_render`` 함수와 그대로 연결하여 바로 학습 루프를 돌릴 수 있습니다.

@@ -502,6 +502,10 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 3DGS의 압도적인 속도는 단순히 신경망을 없앤 덕분만이 아닙니다. 화면을 latexmath:[16 \times 16] 픽셀 크기의 **타일(tile)**로 나누고, 각 가우시안이 걸치는 타일 ID와 깊이 latexmath:[t_z]를 묶어 GPU에서 초고속 **기수 정렬(Radix Sort)**을 단 한 번 수행합니다. 이후 각 타일을 담당하는 GPU 스레드 블록이 해당 타일에 속한 가우시안들을 고속 공유 메모리(shared memory)로 불러와 병렬로 알파 블렌딩하고, 누적 투과율 latexmath:[T_i = \prod_{j<i}(1-\alpha_j)]가 latexmath:[0.0001] 이하로 떨어지면 즉시 조기 종료(early termination)합니다.
 ****
 
+[[fig-ch07_3dgs_splatting]]
+.3D 가우시안 타원체의 아핀 야코비안(J) 2D 스플랫 투영과 타일 기반 미분 가능 래스터화 파이프라인
+image::fig_l3dv_ch07_3dgs_splatting.png["3D 가우시안 공분산이 아핀 야코비안 행렬을 통해 2D 화면 타원으로 투영되는 기하와 프러스텀 컬링 타일 할당 기수 정렬 알파 블렌딩 4단계 도식", width=94%]
+
 ==== PyTorch로 만드는 미니 3D 가우시안 스플래팅 렌더러
 
 아래 코드는 3D 가우시안 파라미터(``mu``, ``quat``, ``log_scale``, ``raw_opacity``, ``colors``)로부터 공분산 분해(latexmath:[\boldsymbol{\Sigma} = R S S^T R^T]), EWA 야코비안 2D 투영(latexmath:[\boldsymbol{\Sigma}' = J W \boldsymbol{\Sigma} W^T J^T + \epsilon_{\mathrm{lp}} I_2]), 그리고 깊이 정렬 미분 가능 알파 블렌딩 공식까지 전 과정을 실행 가능한 순수 PyTorch로 구현합니다.

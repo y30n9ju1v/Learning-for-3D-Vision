@@ -340,6 +340,10 @@ DDPM MSE loss: 1.3204 | float64 add_noise dtype: torch.float64
 . **긴 최적화 시간:** NeRF 기반 SDS는 객체당 수십 분–1시간 이상 소요됩니다. 3DGS와 결합한 DreamGaussian(Tang et al. 2024)은 이를 약 10배 가속하지만, 여전히 피드포워드 네이티브 3D 모델(수 초)보다는 느립니다.
 ====
 
+[[fig-ch10_sds_loop]]
+.Score Distillation Sampling(SDS) 최적화 루프: 동결된 2D 확산 U-Net 야코비안을 생략한 3D 파라미터 역전파
+image::fig_l3dv_ch10_sds_loop.png["3D 파라미터에서 미분 가능 렌더러와 노이즈 주입 및 동결된 2D 확산 U-Net을 거쳐 야코비안을 생략하고 3D로 기울기를 역전파하는 SDS 최적화 루프 도식", width=94%]
+
 ==== U-Net 야코비안을 생략하는 PyTorch SDS 손실 구현
 
 PyTorch에서 SDS 기울기 공식을 구현할 때 가장 많이 쓰는 우아한 트릭은 ``detach()`` 기반 대리 손실(surrogate loss)입니다. 임의의 벡터 latexmath:[\mathbf{g} = w(t)(\hat{\boldsymbol{\epsilon}}_\phi - \boldsymbol{\epsilon})]에 대해

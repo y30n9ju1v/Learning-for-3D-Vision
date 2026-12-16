@@ -212,6 +212,10 @@ u = 554.26 \times \frac{0.2}{2.0} + 320 \approx 375.43, \qquad
 | PyTorch3D (NDC) | latexmath:[-X] | latexmath:[+Y] | latexmath:[+Z] | W2C (행벡터) | latexmath:[S=\mathrm{diag}(-1,-1,1)] 후 latexmath:[R_{\mathrm{p3d}}=(SR)^\top]
 |===
 
+[[fig-ch03_camera_coords]]
+.월드–카메라(W2C/C2W) 투영 파이프라인과 OpenCV·OpenGL·PyTorch3D 3종 카메라 좌표계 비교
+image::fig_l3dv_ch03_camera_coords.png["월드 좌표계에서 카메라 좌표계와 픽셀 좌표계로 이어지는 투영 파이프라인과 OpenCV OpenGL PyTorch3D 3종 좌표축 방향 비교도", width=95%]
+
 ==== PyTorch 핀홀 카메라 투영과 역투영 왕복 검증
 
 아래 코드(``project_points``, ``unproject_pixels``)는 책의 표준 배치 규약(``t: [B, 3]``)으로 3D 월드 점(머그컵 핵심 포인트)을 2D 픽셀로 투영하고, 다시 픽셀과 깊이 값으로부터 3D 월드 점과 광선 방향을 복원한 뒤 왕복 오차가 latexmath:[10^{-5}] 미만임을 확인합니다.
@@ -635,6 +639,10 @@ if __name__ == "__main__":
 | 메모리 사용량 | 픽셀당 겹치는 프리미티브 수에 비례 | 배치 광선 수 latexmath:[\times] 광선당 샘플 수에 비례
 | 기울기 흐름 특징 | 경계 근사(latexmath:[\sigma, \gamma]) 필요, 위상 변화 어려움 | 밀도/SDF에 대해 자연스러운 미분, 위상 자유
 |===
+
+[[fig-ch03_soft_rasterization]]
+.하드 래스터화(계단 함수)와 소프트 래스터화(시그모이드 확률 경계)의 커버리지 및 경계 기울기 비교
+image::fig_l3dv_ch03_soft_rasterization.png["하드 래스터화의 불연속 계단 함수와 소프트 래스터화의 시그모이드 커버리지 및 경계 기울기 유효 범위 비교 그래프", width=92%]
 
 ==== 2D 소프트 삼각형 래스터화와 경사 하강법 정점 최적화
 

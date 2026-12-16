@@ -24,6 +24,10 @@ ifndef::xrefstyle[:xrefstyle: short]
 * **자기 가림(Self-Occlusion):** 머그컵 앞면 사진 한 장에는 뒷면에 손잡이가 있는지, 안쪽이 비어 있는지 기록되지 않습니다. 수학적으로 하나의 2D 사진에 대응하는 타당한 3D 형상은 무수히 많으며, 이를 **불량 설정 역문제(ill-posed inverse problem)**라고 부릅니다.
 * **표현의 다양성:** 2D에는 “픽셀 격자” 하나만 있지만, 3D에는 복셀(Voxel), 포인트 클라우드(Point Cloud), 메쉬(Mesh), 암시적 함수(SDF), NeRF, 3D 가우시안(3DGS) 등 목적에 따라 쓰는 그릇이 모두 다릅니다.
 
+[[fig-ch01_projection_ambiguity]]
+.핀홀 투영의 스케일–깊이 모호성과 3D 비전을 관통하는 네 가지 핵심 축
+image::fig_l3dv_ch01_projection_ambiguity.png["서로 다른 크기와 깊이의 3D 객체가 동일한 2D 픽셀로 투영되는 스케일-깊이 모호성 도식과 3D 비전의 네 가지 핵심 질문 구조도", width=92%]
+
 === 수식과 코드로 직접 확인하는 투영 모호성
 
 카메라가 3D 세계의 한 점을 2D 이미지 픽셀로 옮기는 가장 기본적인 수학 모델은 **핀홀 카메라(Pinhole Camera)**입니다. 월드 좌표계의 3D 점 latexmath:[\mathbf{X}_w = (X_w, Y_w, Z_w)^\top]에 카메라 외부 파라미터(회전 latexmath:[R \in SO(3)], 평행이동 latexmath:[\mathbf{t} \in \mathbb{R}^3])를 적용하면 카메라 좌표계의 점 latexmath:[\mathbf{X}_c]를 얻습니다.

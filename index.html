@@ -2164,6 +2164,12 @@ All book listings passed syntax and execution checks. (test_book_listings.py --r
 </li>
 </ul>
 </div>
+<div id="fig-ch01_projection_ambiguity" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch01_projection_ambiguity.png" alt="서로 다른 크기와 깊이의 3D 객체가 동일한 2D 픽셀로 투영되는 스케일-깊이 모호성 도식과 3D 비전의 네 가지 핵심 질문 구조도" width="92%">
+</div>
+<div class="title">그림 1. 핀홀 투영의 스케일–깊이 모호성과 3D 비전을 관통하는 네 가지 핵심 축</div>
+</div>
 </div>
 <div class="sect2">
 <h3 id="_수식과_코드로_직접_확인하는_투영_모호성"><a class="anchor" href="#_수식과_코드로_직접_확인하는_투영_모호성"></a><a class="link" href="#_수식과_코드로_직접_확인하는_투영_모호성">1.2. 수식과 코드로 직접 확인하는 투영 모호성</a></h3>
@@ -2762,7 +2768,7 @@ Mesh: V=(2048, 3), F=(3968, 3), mem=117.0 KB</code></pre>
 <div class="content">
 <img src="images/fig_l3dv_ch02_representations.png" alt="동일한 3D 토러스 형상을 복셀·포인트 클라우드·메쉬·2D SDF 등고선 네 가지 표현으로 비교한 그림" width="90%">
 </div>
-<div class="title">그림 1. 동일한 3D 토러스 형상을 네 가지 대표 3D 표현으로 시각화한 비교. 무엇을 봐야 하는가: (a) 복셀은 계단형 이산화가 눈에 띄고, (b) 포인트 클라우드는 연결성 없는 점 집합이며, (c) 메쉬는 매끄러운 삼각형 표면을 이루고, (d) 2D SDF 단면에서는 \(f = 0\) 검은 등고선이 정확한 표면을, 음수(파랑)가 내부, 양수(빨강)가 외부를 나타냅니다.</div>
+<div class="title">그림 2. 동일한 3D 토러스 형상을 네 가지 대표 3D 표현으로 시각화한 비교. 무엇을 봐야 하는가: (a) 복셀은 계단형 이산화가 눈에 띄고, (b) 포인트 클라우드는 연결성 없는 점 집합이며, (c) 메쉬는 매끄러운 삼각형 표면을 이루고, (d) 2D SDF 단면에서는 \(f = 0\) 검은 등고선이 정확한 표면을, 음수(파랑)가 내부, 양수(빨강)가 외부를 나타냅니다.</div>
 </div>
 </div>
 </div>
@@ -3990,6 +3996,12 @@ Sampled surface points : (2048, 3)</code></pre>
 </tr>
 </tbody>
 </table>
+<div id="fig-ch03_camera_coords" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch03_camera_coords.png" alt="월드 좌표계에서 카메라 좌표계와 픽셀 좌표계로 이어지는 투영 파이프라인과 OpenCV OpenGL PyTorch3D 3종 좌표축 방향 비교도" width="95%">
+</div>
+<div class="title">그림 3. 월드–카메라(W2C/C2W) 투영 파이프라인과 OpenCV·OpenGL·PyTorch3D 3종 카메라 좌표계 비교</div>
+</div>
 </div>
 </div>
 <div class="sect3">
@@ -4560,6 +4572,12 @@ y_d &amp;= yL(r)+p_1(r^2+2y^2)+2p_2xy. \label{eq:ch03_distortion}
 </tr>
 </tbody>
 </table>
+<div id="fig-ch03_soft_rasterization" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch03_soft_rasterization.png" alt="하드 래스터화의 불연속 계단 함수와 소프트 래스터화의 시그모이드 커버리지 및 경계 기울기 유효 범위 비교 그래프" width="92%">
+</div>
+<div class="title">그림 4. 하드 래스터화(계단 함수)와 소프트 래스터화(시그모이드 확률 경계)의 커버리지 및 경계 기울기 비교</div>
+</div>
 </div>
 </div>
 <div class="sect3">
@@ -5500,7 +5518,7 @@ Normal Cosine Loss: 0.021xxx</code></pre>
 <div class="content">
 <img src="images/fig_l3dv_ch04_depth_normal.png" alt="단일 2D RGB 이미지와 대응하는 2.5D 깊이 맵 및 표면 법선 맵의 시각화 비교" width="90%">
 </div>
-<div class="title">그림 2. 단일 2D RGB 이미지(a)와 이에 대응하는 2.5D 깊이 맵(b) 및 표면 법선 맵(c)의 비교. 무엇을 봐야 하는가: 깊이 맵은 카메라 좌표계의 z-깊이(\(Z_c\)) 변화를 스칼라 색으로 보여 주고, 법선 맵은 각 픽셀 표면의 3D 방향 \((\mathbf{n} + 1)/2\)을 RGB로 인코딩해 국소 곡률과 경계를 선명하게 드러냅니다.</div>
+<div class="title">그림 5. 단일 2D RGB 이미지(a)와 이에 대응하는 2.5D 깊이 맵(b) 및 표면 법선 맵(c)의 비교. 무엇을 봐야 하는가: 깊이 맵은 카메라 좌표계의 z-깊이(\(Z_c\)) 변화를 스칼라 색으로 보여 주고, 법선 맵은 각 픽셀 표면의 3D 방향 \((\mathbf{n} + 1)/2\)을 RGB로 인코딩해 국소 곡률과 경계를 선명하게 드러냅니다.</div>
 </div>
 </div>
 </div>
@@ -6928,6 +6946,12 @@ G'_1 = G_1 \begin{bmatrix} I_3 &amp; (-1,0,0)^\top \\ \mathbf{0}^\top &amp; 1 \e
 <div class="paragraph">
 <p>여기서 \(v_k \in \{0, 1\}\)는 \(k\)번째 2D 관절의 가시성(visibility) 마스크이며, \(\mathcal{L}_{3\text{D}}\)는 3D 정답이 있는 실내 모션 캡처 데이터에만 선택적으로 적용됩니다. 야외(in-the-wild) 사진처럼 2D 관절 라벨만 있을 때는 <strong>깊이 모호성</strong> 때문에 팔꿈치가 뒤로 꺾여도 2D 투영이 일치할 수 있으므로, 3D 인체 포즈 데이터셋 분포에서 벗어나지 않도록 제약하는 <strong>사전 분포 손실 \(\mathcal{L}_{\mathrm{prior}}\)</strong> (적대적 판별자 또는 정규화 흐름/GMM 사전 분포)가 결정적인 역할을 합니다.</p>
 </div>
+<div id="fig-ch05_smpl_lbs" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch05_smpl_lbs.png" alt="SMPL 부모-자식 관절 계층 구조도와 180도 비틀림에서 단면 반지름이 0으로 수축하는 LBS 캔디-래퍼 현상 대 DQS 비교 그래프" width="92%">
+</div>
+<div class="title">그림 6. SMPL 24관절 운동학 트리(Kinematic Tree)와 비틀림 각도에 따른 LBS 캔디-래퍼 수축 vs. DQS 비교</div>
+</div>
 </div>
 </div>
 <div class="sect3">
@@ -7787,7 +7811,7 @@ Remain T(tf): 0.367879</pre>
 <div class="content">
 <img src="images/fig_l3dv_ch06_vol_weights.png" alt="반투명 구름과 불투명 벽면을 통과하는 단일 광선 위의 밀도·투과율·렌더링 가중치 곡선" width="90%">
 </div>
-<div class="title">그림 3. 반투명 구름(\(t = 1.6\))과 불투명 벽면(\(t = 3.2\))을 통과하는 단일 광선 위의 밀도 \(\sigma(t)\)(a)와 투과율 \(T(t)\)·렌더링 가중치 \(w(t)\)(b) 변화. 무엇을 봐야 하는가: 앞쪽 반투명 물체를 지날 때 투과율 \(T(t)\)가 일부 감소하고, 뒤쪽 불투명 표면에서 \(T(t)\)가 급격히 \(0\)으로 떨어지며 가중치 \(w(t)\)가 표면에 집중됩니다.</div>
+<div class="title">그림 7. 반투명 구름(\(t = 1.6\))과 불투명 벽면(\(t = 3.2\))을 통과하는 단일 광선 위의 밀도 \(\sigma(t)\)(a)와 투과율 \(T(t)\)·렌더링 가중치 \(w(t)\)(b) 변화. 무엇을 봐야 하는가: 앞쪽 반투명 물체를 지날 때 투과율 \(T(t)\)가 일부 감소하고, 뒤쪽 불투명 표면에서 \(T(t)\)가 급격히 \(0\)으로 떨어지며 가중치 \(w(t)\)가 표면에 집중됩니다.</div>
 </div>
 </div>
 </div>
@@ -8267,6 +8291,12 @@ Empty+White: [1.0, 1.0, 1.0]</pre>
 </div>
 <div class="paragraph">
 <p>Coarse 네트워크에도 손실을 걸어 두어야 Coarse 가중치 \(w_i\)가 물체 표면을 정확히 가리키는 좋은 PDF로 학습되기 때문입니다.</p>
+</div>
+<div id="fig-ch06_nerf_pipeline" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch06_nerf_pipeline.png" alt="광선 투사부터 푸리에 위치 인코딩과 MLP 볼륨 렌더링으로 이어지는 NeRF 파이프라인과 Coarse 가중치 PDF를 활용한 Fine 재샘플링 도식" width="92%">
+</div>
+<div class="title">그림 8. NeRF 미분 가능 볼륨 렌더링 파이프라인과 Coarse-to-Fine 역변환(Inverse-CDF) 계층적 샘플링</div>
 </div>
 </div>
 </div>
@@ -9086,13 +9116,13 @@ NeuS   peak t = 2.0050 (true surface t* = 2.0000)</pre>
 </div>
 </div>
 <div class="paragraph">
-<p><code>Naive</code>는 표면 앞쪽(<code>1.9650</code>), <code>VolSDF</code>는 표면 뒤쪽(<code>2.0250</code>)으로 미세하게 어긋나는 반면, <code>NeuS</code>는 격자 간격(<code>0.01</code>) 한계 내에서 실제 표면 <code>2.0000</code> 바로 위에 정렬됩니다(<a href="#fig-l3dv_ch07_volsdf_neus_peaks">그림 4</a>).</p>
+<p><code>Naive</code>는 표면 앞쪽(<code>1.9650</code>), <code>VolSDF</code>는 표면 뒤쪽(<code>2.0250</code>)으로 미세하게 어긋나는 반면, <code>NeuS</code>는 격자 간격(<code>0.01</code>) 한계 내에서 실제 표면 <code>2.0000</code> 바로 위에 정렬됩니다(<a href="#fig-l3dv_ch07_volsdf_neus_peaks">그림 9</a>).</p>
 </div>
 <div id="fig-l3dv_ch07_volsdf_neus_peaks" class="imageblock">
 <div class="content">
 <img src="images/fig_l3dv_ch07_volsdf_neus_peaks.png" alt="실제 표면 주변에서 Naive S-밀도·VolSDF·NeuS의 이산 렌더링 가중치 피크 정렬 비교" width="90%">
 </div>
-<div class="title">그림 4. 실제 표면 \(t^{*} = 2.0\)(검은 점선) 주변에서 Naive S-밀도, VolSDF(\(\beta = 0.08\)), NeuS(\(s = 12\))의 이산 렌더링 가중치 \(w_{i}\) 곡선 비교. 무엇을 봐야 하는가: Naive는 표면 앞(\(1.965\)), VolSDF는 표면 뒤(\(2.025\))로 피크가 어긋나지만 NeuS의 초록 곡선은 \(t^{*} = 2.0\)에 정밀하게 정렬됩니다.</div>
+<div class="title">그림 9. 실제 표면 \(t^{*} = 2.0\)(검은 점선) 주변에서 Naive S-밀도, VolSDF(\(\beta = 0.08\)), NeuS(\(s = 12\))의 이산 렌더링 가중치 \(w_{i}\) 곡선 비교. 무엇을 봐야 하는가: Naive는 표면 앞(\(1.965\)), VolSDF는 표면 뒤(\(2.025\))로 피크가 어긋나지만 NeuS의 초록 곡선은 \(t^{*} = 2.0\)에 정밀하게 정렬됩니다.</div>
 </div>
 <div id="fig-ch07_neus_3dgs_comparison" class="sidebarblock">
 <div class="content">
@@ -9275,6 +9305,12 @@ NeuS   peak t = 2.0050 (true surface t* = 2.0000)</pre>
 <p>3DGS의 압도적인 속도는 단순히 신경망을 없앤 덕분만이 아닙니다. 화면을 \(16 \times 16\) 픽셀 크기의 <strong>타일(tile)</strong>로 나누고, 각 가우시안이 걸치는 타일 ID와 깊이 \(t_z\)를 묶어 GPU에서 초고속 <strong>기수 정렬(Radix Sort)</strong>을 단 한 번 수행합니다. 이후 각 타일을 담당하는 GPU 스레드 블록이 해당 타일에 속한 가우시안들을 고속 공유 메모리(shared memory)로 불러와 병렬로 알파 블렌딩하고, 누적 투과율 \(T_i = \prod_{j&lt;i}(1-\alpha_j)\)가 \(0.0001\) 이하로 떨어지면 즉시 조기 종료(early termination)합니다.</p>
 </div>
 </div>
+</div>
+<div id="fig-ch07_3dgs_splatting" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch07_3dgs_splatting.png" alt="3D 가우시안 공분산이 아핀 야코비안 행렬을 통해 2D 화면 타원으로 투영되는 기하와 프러스텀 컬링 타일 할당 기수 정렬 알파 블렌딩 4단계 도식" width="94%">
+</div>
+<div class="title">그림 10. 3D 가우시안 타원체의 아핀 야코비안(J) 2D 스플랫 투영과 타일 기반 미분 가능 래스터화 파이프라인</div>
 </div>
 </div>
 </div>
@@ -10610,7 +10646,7 @@ step 120 | L1=0.000. | mu=(9.00, 7.00) | sigma=2.50</code></pre>
 <div class="content">
 <img src="images/fig_l3dv_ch08_relight_decomp.png" alt="재조명 가능한 3D의 알베도·법선 내재 성분 분해와 조명 방향·색온도 교체 비교" width="90%">
 </div>
-<div class="title">그림 5. 재조명 가능한 3D(Relightable 3D)의 내재 성분 분해와 조명 교체 시각화. 무엇을 봐야 하는가: (a) 고유 반사율(알베도)과 (b) 표면 법선을 분리해 두면, (c) 따뜻한 좌측 조명에서 (d) 차가운 우측 조명으로 광원 방향과 색온도를 자유롭게 바꾸어 물리적으로 일관된 재조명 결과를 얻을 수 있습니다.</div>
+<div class="title">그림 11. 재조명 가능한 3D(Relightable 3D)의 내재 성분 분해와 조명 교체 시각화. 무엇을 봐야 하는가: (a) 고유 반사율(알베도)과 (b) 표면 법선을 분리해 두면, (c) 따뜻한 좌측 조명에서 (d) 차가운 우측 조명으로 광원 방향과 색온도를 자유롭게 바꾸어 물리적으로 일관된 재조명 결과를 얻을 수 있습니다.</div>
 </div>
 </div>
 </div>
@@ -11273,6 +11309,12 @@ step 120 | L1=0.000. | mu=(9.00, 7.00) | sigma=2.50</code></pre>
     <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="s">3D Transformer warmup shapes:</span><span class="sh">"</span><span class="p">,</span> <span class="n">tokens</span><span class="p">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">out_f</span><span class="p">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">out_g</span><span class="p">.</span><span class="n">shape</span><span class="p">)</span></code></pre>
 </div>
 </div>
+<div id="fig-ch09_multiview_transformer" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch09_multiview_transformer.png" alt="다중 시점 토큰 텐서에서 블록 대각 Frame-wise 어텐션과 전역 Cross-view 어텐션 행렬 비교 및 LVSM과 DUSt3R VGGT 데이터 흐름 비교도" width="95%">
+</div>
+<div class="title">그림 12. 다중 시점 토큰(B×N×P×D)의 Frame-wise vs. Global 어텐션 패턴과 LVSM·VGGT 피드포워드 데이터 흐름</div>
+</div>
 </div>
 <div class="sect2">
 <h3 id="_에피폴라_기하학_cost_volumemvs_그리고_고전_sfm의_한계"><a class="anchor" href="#_에피폴라_기하학_cost_volumemvs_그리고_고전_sfm의_한계"></a><a class="link" href="#_에피폴라_기하학_cost_volumemvs_그리고_고전_sfm의_한계">9.2. 에피폴라 기하학, Cost Volume(MVS), 그리고 고전 SfM의 한계</a></h3>
@@ -11476,7 +11518,7 @@ step 120 | L1=0.000. | mu=(9.00, 7.00) | sigma=2.50</code></pre>
 <div class="content">
 <div class="title">개념 흐름 요약: 에피폴라 기하학과 평면 스위핑</div>
 <div class="paragraph">
-<p>기준 카메라 \(\mathbf{C}_{1}\)의 픽셀 \(\mathbf{x}_{1}\)에서 쏜 3D 광선 위 깊이 후보 \(d_{1}, d_{2}, d_{3}\)를 이웃 이미지 평면 \(I_{2}\)에 투영하면, 모든 후보 점은 1차원 에피폴라 직선 \(\mathbf{l}_{2} = F\mathbf{x}_{1}\) 위에 놓입니다. 각 깊이 평면으로 이웃 특징 맵을 워핑해 쌓으면 정답 깊이 \(d^{*}\)에서만 두 시점의 특징이 일치하여 분산(Cost Volume)이 최소화됩니다(실제 시각화 그래프는 아래 <a href="#fig-l3dv_ch09_epipolar_cost">그림 6</a> 참조).</p>
+<p>기준 카메라 \(\mathbf{C}_{1}\)의 픽셀 \(\mathbf{x}_{1}\)에서 쏜 3D 광선 위 깊이 후보 \(d_{1}, d_{2}, d_{3}\)를 이웃 이미지 평면 \(I_{2}\)에 투영하면, 모든 후보 점은 1차원 에피폴라 직선 \(\mathbf{l}_{2} = F\mathbf{x}_{1}\) 위에 놓입니다. 각 깊이 평면으로 이웃 특징 맵을 워핑해 쌓으면 정답 깊이 \(d^{*}\)에서만 두 시점의 특징이 일치하여 분산(Cost Volume)이 최소화됩니다(실제 시각화 그래프는 아래 <a href="#fig-l3dv_ch09_epipolar_cost">그림 13</a> 참조).</p>
 </div>
 </div>
 </div>
@@ -11608,7 +11650,7 @@ Cost volume shape: (1, 16, 4, 32, 32) | Best depth at center: 2.0m</pre>
 <div class="content">
 <img src="images/fig_l3dv_ch09_epipolar_cost.png" alt="에피폴라 선 위 1차원 대응점 탐색과 MVS Cost Volume의 깊이별 매칭 비용 곡선" width="90%">
 </div>
-<div class="title">그림 6. 에피폴라 선 위의 1차원 대응점 탐색(a)과 MVS Cost Volume의 깊이별 매칭 비용 곡선(b). 무엇을 봐야 하는가: 2D 전체 대신 에피폴라 직선 위의 깊이 후보 \(d_{k}\)만 검사하면 되며, 실제 3D 깊이 \(d^{*} = 2.8m\)에서 비용 곡선이 뚜렷한 최솟값을 형성합니다.</div>
+<div class="title">그림 13. 에피폴라 선 위의 1차원 대응점 탐색(a)과 MVS Cost Volume의 깊이별 매칭 비용 곡선(b). 무엇을 봐야 하는가: 2D 전체 대신 에피폴라 직선 위의 깊이 후보 \(d_{k}\)만 검사하면 되며, 실제 3D 깊이 \(d^{*} = 2.8m\)에서 비용 곡선이 뚜렷한 최솟값을 형성합니다.</div>
 </div>
 </div>
 </div>
@@ -12706,6 +12748,12 @@ cam  : (2, 4, 9)</pre>
 </td>
 </tr>
 </table>
+</div>
+<div id="fig-ch10_sds_loop" class="imageblock">
+<div class="content">
+<img src="images/fig_l3dv_ch10_sds_loop.png" alt="3D 파라미터에서 미분 가능 렌더러와 노이즈 주입 및 동결된 2D 확산 U-Net을 거쳐 야코비안을 생략하고 3D로 기울기를 역전파하는 SDS 최적화 루프 도식" width="94%">
+</div>
+<div class="title">그림 14. Score Distillation Sampling(SDS) 최적화 루프: 동결된 2D 확산 U-Net 야코비안을 생략한 3D 파라미터 역전파</div>
 </div>
 </div>
 <div class="sect3">
@@ -14379,7 +14427,7 @@ EdgeConv 출력 shape: (2, 64, 512)</code></pre>
 <div class="content">
 <img src="images/fig_l3dv_ch11_pointnet_fps.png" alt="비균일 밀도 3D 머그컵 점군에서 무작위 샘플링과 최원점 샘플링(FPS) 및 Ball Query 비교" width="90%">
 </div>
-<div class="title">그림 7. 비균일 밀도의 3D 머그컵 단면 점군에서 무작위 샘플링(a)과 최원점 샘플링(FPS) + Ball Query(b)의 비교. 무엇을 봐야 하는가: 무작위 샘플링은 점이 밀집된 몸통에 몰려 얇은 손잡이를 놓치기 쉽지만, FPS는 전체 형상을 고르게 덮고 고정 반경 Ball Query로 국소 이웃을 안정적으로 묶습니다.</div>
+<div class="title">그림 15. 비균일 밀도의 3D 머그컵 단면 점군에서 무작위 샘플링(a)과 최원점 샘플링(FPS) + Ball Query(b)의 비교. 무엇을 봐야 하는가: 무작위 샘플링은 점이 밀집된 몸통에 몰려 얇은 손잡이를 놓치기 쉽지만, FPS는 전체 형상을 고르게 덮고 고정 반경 Ball Query로 국소 이웃을 안정적으로 묶습니다.</div>
 </div>
 </div>
 </div>
@@ -15765,7 +15813,7 @@ Grad norm of raw_time: 0.008511</code></pre>
 <div class="content">
 <img src="images/fig_l3dv_ch12_lbo_heat.png" alt="곡면 위 라플라스-벨트라미(LBO) 고유함수 기저와 DiffusionNet의 스펙트럴 열 확산 시각화" width="90%">
 </div>
-<div class="title">그림 8. 곡면 위 라플라스-벨트라미(LBO) 고유함수 기저(a)와 DiffusionNet의 스펙트럴 열 확산 \(e^{-t\lambda_{k}}\)(b). 무엇을 봐야 하는가: 고유값 \(\lambda_{k}\)가 커질수록 고주파 진동 패턴을 나타내며, 확산 시간 \(t\)를 짧게 주면 국소 특징을, 길게 주면 전역 맥락을 메쉬 해상도에 무관하게 집계할 수 있습니다.</div>
+<div class="title">그림 16. 곡면 위 라플라스-벨트라미(LBO) 고유함수 기저(a)와 DiffusionNet의 스펙트럴 열 확산 \(e^{-t\lambda_{k}}\)(b). 무엇을 봐야 하는가: 고유값 \(\lambda_{k}\)가 커질수록 고주파 진동 패턴을 나타내며, 확산 시간 \(t\)를 짧게 주면 국소 특징을, 길게 주면 전역 맥락을 메쉬 해상도에 무관하게 집계할 수 있습니다.</div>
 </div>
 </div>
 </div>

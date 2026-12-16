@@ -38,7 +38,6 @@ l43dv/
 ├── A0-lecture-mapping-and-conventions.adoc         # 부록 A: 원전 강의·과제 대응표 및 규약
 ├── A1-exercise-solutions.adoc                      # 부록 B: 주요 연습문제 해답 및 참고문헌
 ├── A2-ultralearning-playbook.adoc                  # 부록 C: 울트라 러닝 실천 플레이북
-├── scripts/build_pdf.sh                            # CJK + MathJax 지원 출판용 PDF 빌드 스크립트
 ├── images/                                         # 고해상도 개념·실험 그림 모음
 └── examples/                                       # 실행 가능한 PyTorch/NumPy 검증 코드 & 과제 드릴
     ├── mug_case_study/                             # 통합 미니 프로젝트 (머그컵 파이프라인)
@@ -48,7 +47,7 @@ l43dv/
 
 ---
 
-## 책 빌드 방법 (HTML / PDF)
+## 책 검증 방법 (HTML)
 
 ```bash
 # 1) HTML 빌드 (MathJax 수식 렌더링 지원, 경고 0건 강제)
@@ -56,12 +55,9 @@ asciidoctor --failure-level=WARN -a docinfo=shared index.adoc -o index.html
 
 # 2) HTML 마크업·수식 누수 자동 린트 및 Python 코드 구문 검증
 python3 examples/test_book_listings.py --lint-html index.html
-
-# 3) PDF 빌드 (한글 CJK 글꼴 + MathJax 수식 렌더링 지원)
-# 주의: 기본 asciidoctor-pdf 명령은 CJK 글꼴과 LaTeX 수식 렌더러가 빠져 한글/수식이 깨집니다.
-# 반드시 아래 스크립트(Asciidoctor HTML + Headless Chrome Print-to-PDF)를 사용하세요.
-bash scripts/build_pdf.sh
 ```
+
+PDF는 상위 [open-publishing-workspace](https://github.com/y30n9ju1v/open-publishing-workspace)의 통합 `asciidoc-typst` 파이프라인에서 생성합니다.
 
 ---
 

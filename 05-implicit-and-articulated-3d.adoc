@@ -278,7 +278,7 @@ logits: (2, 1024, 1) probs range: 0.38x 0.62x
 
 SMPL 모델은 latexmath:[N = 6{,}890]개의 정점을 가진 템플릿 메쉬 latexmath:[\bar{T} \in \mathbb{R}^{N \times 3}]와 latexmath:[K = 24]개의 관절(루트 골반 latexmath:[1]개 + 자식 관절 latexmath:[23]개)로 구성됩니다 (Loper et al. 2015).
 
-===== 형상 블렌드셰이프(Shape Blendshape) latexmath:[B_S(\boldsymbol{\beta})]
+===== 형상 블렌드셰이프(Shape Blendshape) Bₛ(β)
 
 형상 파라미터 latexmath:[\boldsymbol{\beta} = (\beta_1, \dots, \beta_{|\boldsymbol{\beta}|})^\top \in \mathbb{R}^{|\boldsymbol{\beta}|}] (표준 latexmath:[|\boldsymbol{\beta}| = 10])가 주어지면, 데이터셋에서 학습된 정규직교 형상 주성분 기저 latexmath:[\mathcal{S} = [S_1, \dots, S_{|\boldsymbol{\beta}|}\]] (각 latexmath:[S_n \in \mathbb{R}^{N \times 3}])의 선형 결합으로 체형 변위량을 계산합니다.
 [stem]
@@ -309,7 +309,7 @@ u_z & 0 & -u_x \\
 
 단, latexmath:[\alpha_k = 0]인 특이점에서는 극한값 latexmath:[R(\mathbf{0}) = I_3]으로 정의합니다. 특히 PyTorch 자동 미분에서는 latexmath:[\|\boldsymbol{\omega}_k\|_2]를 영벡터에서 미분하면 latexmath:[0/0 = \text{NaN}]이 발생하므로, 실제 구현에서는 latexmath:[\alpha_k^2 < 10^{-12}]인 작은 각도 영역에 **2차 테일러 근사** latexmath:[I_3 + [\boldsymbol{\omega}_k\]_\times + \frac{1}{2}[\boldsymbol{\omega}_k\]_\times^2]를 분기(``torch.where``)하고 제곱 노름 하한(``clamp(min=1e-12)``)을 두어 휴식 자세에서도 유한한 기울기가 흐르도록 보장해야 합니다.
 
-===== 자세 블렌드셰이프(Pose Blendshape) latexmath:[B_P(\boldsymbol{\theta})]와 관절 회귀 latexmath:[J(\boldsymbol{\beta})]
+===== 자세 블렌드셰이프(Pose Blendshape) Bₚ(θ)와 관절 회귀 J(β)
 
 단순 스키닝만 적용하면 관절이 굽혀질 때 부피가 쪼그라드는 현상이 생깁니다. SMPL은 휴식 자세 latexmath:[\boldsymbol{\theta}^* = \mathbf{0}] 대비 각 비-루트(non-root) 관절 latexmath:[k \in \{1, \dots, K-1\}]의 회전 행렬 원소 차이 latexmath:[R_n(\boldsymbol{\theta}) - R_n(\boldsymbol{\theta}^*)] (latexmath:[9(K-1) = 207]차원)에 학습된 보정 기저 latexmath:[\mathcal{P} = [P_1, \dots, P_{9(K-1)}\]]를 선형 결합하여 이 오차를 사전에 상쇄합니다.
 [stem]

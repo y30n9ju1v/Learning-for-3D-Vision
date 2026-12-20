@@ -368,7 +368,7 @@ NeuS   peak t = 2.0050 (true surface t* = 2.0000)
 ``Naive``는 표면 앞쪽(``1.9650``), ``VolSDF``는 표면 뒤쪽(``2.0250``)으로 미세하게 어긋나는 반면, ``NeuS``는 격자 간격(``0.01``) 한계 내에서 실제 표면 ``2.0000`` 바로 위에 정렬됩니다(<<fig-l3dv_ch07_volsdf_neus_peaks>>).
 
 [[fig-l3dv_ch07_volsdf_neus_peaks]]
-.실제 표면 latexmath:[t^{*} = 2.0](검은 점선) 주변에서 Naive S-밀도, VolSDF(latexmath:[\beta = 0.08]), NeuS(latexmath:[s = 12])의 이산 렌더링 가중치 latexmath:[w_{i}] 곡선 비교. 무엇을 봐야 하는가: Naive는 표면 앞(latexmath:[1.965]), VolSDF는 표면 뒤(latexmath:[2.025])로 피크가 어긋나지만 NeuS의 초록 곡선은 latexmath:[t^{*} = 2.0]에 정밀하게 정렬됩니다.
+.실제 표면 t* = 2.0(검은 점선) 주변에서 Naive S-밀도, VolSDF(β = 0.08), NeuS(s = 12)의 이산 렌더링 가중치 wᵢ 곡선 비교. 무엇을 봐야 하는가: Naive는 표면 앞(1.965), VolSDF는 표면 뒤(2.025)로 피크가 어긋나지만 NeuS의 초록 곡선은 t* = 2.0에 정밀하게 정렬됩니다.
 image::fig_l3dv_ch07_volsdf_neus_peaks.png["실제 표면 주변에서 Naive S-밀도·VolSDF·NeuS의 이산 렌더링 가중치 피크 정렬 비교", width=90%]
 
 [[fig-ch07_neus_3dgs_comparison]]

@@ -260,7 +260,7 @@ PointNet은 각 점을 독립적으로 고차원 특징으로 바꾼 뒤 __단 �
 * **1단계 — PointNet (전역 집합 집계):** ``[B, N, 3]`` → 점별 공유 MLP → 단 한 번의 전역 Max Pooling → 순열 불변성은 확보했으나 국소 이웃 기하 미포착.
 * **2단계 — PointNet++ (유클리드 계층화):** FPS로 대표 중심점 선택 → 고정 반경 ``r`` Ball Query로 국소 구 구성 → 상대 좌표 ``(p_j - p_c)`` 미니 PointNet을 다단계로 쌓아 다중 스케일 수용장 확보.
 * **3단계 — DGCNN (동적 특징 그래프):** 매 층마다 현재 특징 공간에서 ``k``-NN 그래프 재구성 → 엣지 특징 ``[x_i, x_j - x_i]`` EdgeConv로 공간상 멀지만 의미가 같은 부위(예: 의자 네 다리)까지 연결.
-* **4단계 — Point Transformer (지역 벡터 어텐션):** 3D ``k``-NN 이웃에 상대 위치 인코딩 ``\delta_{ij} = \theta(p_i - p_j)``를 주입한 채널별 벡터 어텐션으로 비등방성(anisotropic) 국소 기하를 정교하게 포착.
+* **4단계 — Point Transformer (지역 벡터 어텐션):** 3D ``k``-NN 이웃에 상대 위치 인코딩 latexmath:[\delta_{ij} = \theta(p_i - p_j)]를 주입한 채널별 벡터 어텐션으로 비등방성(anisotropic) 국소 기하를 정교하게 포착.
 ****
 
 ==== Set Abstraction, EdgeConv, 그리고 벡터 어텐션

@@ -394,7 +394,7 @@ image::fig_l3dv_ch09_epipolar_cost.png["에피폴라 선 위 1차원 대응점 �
 ++++
 \begin{equation}
 \label{eq:ch09_plucker}
-  \mathbf{r}_{\text{Pl\"ucker}} = (\mathbf{d},\, \mathbf{m}) = (\mathbf{d},\, \mathbf{o} \times \mathbf{d}) \in \mathbb{R}^6
+  \mathbf{r}_{\text{Plücker}} = (\mathbf{d},\, \mathbf{m}) = (\mathbf{d},\, \mathbf{o} \times \mathbf{d}) \in \mathbb{R}^6
 \end{equation}
 ++++
 

@@ -51,10 +51,13 @@ include::00b-setup-and-math-warmup.adoc[]
 = 1부: 3D 비전의 기초 — 3D 표현과 카메라 기하학
 
 include::01-introduction-to-3d-vision.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch01]
 
 include::02-3d-representations.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch02]
 
 include::03-camera-geometry-and-rendering.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch03]
 
 :sectnums!:
 
@@ -70,8 +73,10 @@ include::L1-assignment-1-pytorch3d-rendering.adoc[]
 = 2부: 단일 시점 3D 복원과 관절형 객체
 
 include::04-single-view-3d.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch04]
 
 include::05-implicit-and-articulated-3d.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch05]
 
 :sectnums!:
 
@@ -87,8 +92,10 @@ include::L2-assignment-2-single-view-to-3d.adoc[]
 = 3부: 뉴럴 렌더링, 역렌더링, 그리고 동적·다중 시점 3D
 
 include::06-volume-rendering-and-nerf.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch06]
 
 include::07-neural-surfaces-and-3dgs.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch07]
 
 :sectnums!:
 
@@ -97,8 +104,10 @@ include::L3-assignment-3-nerf.adoc[]
 :sectnums:
 
 include::08-relightable-and-dynamic-4d.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch08]
 
 include::09-multi-view-synthesis-and-reconstruction.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch09]
 
 // ============================================================================
 // 4부: 생성형 3D와 3D 기하 딥러닝 (L17–L23 + Assignment 4 [Spring 2025 / Fall 2026], 5)
@@ -108,6 +117,7 @@ include::09-multi-view-synthesis-and-reconstruction.adoc[]
 = 4부: 생성형 3D와 3D 기하 딥러닝
 
 include::10-generative-3d.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch10]
 
 :sectnums!:
 
@@ -116,6 +126,7 @@ include::L4-assignment-4-3dgs-and-sds.adoc[]
 :sectnums:
 
 include::11-point-cloud-deep-learning.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch11]
 
 :sectnums!:
 
@@ -124,6 +135,7 @@ include::L5-assignment-5-point-cloud-learning.adoc[]
 :sectnums:
 
 include::12-mesh-deep-learning-and-future.adoc[]
+include::chapter-mastery-supplement.adoc[tag=l3d-ch12]
 
 // ============================================================================
 // 부록 (Appendixes)
@@ -134,3 +146,5 @@ include::A0-lecture-mapping-and-conventions.adoc[]
 include::A1-exercise-solutions.adoc[]
 
 include::A2-ultralearning-playbook.adoc[]
+
+include::A3-mastery-supplement-solutions.adoc[]

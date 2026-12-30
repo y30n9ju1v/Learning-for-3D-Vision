@@ -59,6 +59,15 @@ DeepSDF (Park et al. 2019)는 별도의 인코더 네트워크 없이 각 3D 형
 
 **작은 수치 예시 — 단위 원 SDF와 Clamped latexmath:[L_1] · Auto-Decoder 직관:** 반지름이 latexmath:[1]인 2D 단위 원의 SDF는 latexmath:[\operatorname{SDF}(x, y) = \sqrt{x^2 + y^2} - 1]입니다. 클램핑 폭 latexmath:[\delta = 0.1]을 적용하면 표면 바로 바깥점 latexmath:[(1.05, 0)]의 정답 거리는 latexmath:[s = +0.05]로 그대로 보존되어 정밀하게 학습되지만, 아주 먼 점 latexmath:[(3.0, 0)]의 거리 latexmath:[s = +2.0]은 latexmath:[+0.1]로 잘려 먼 빈 공간의 오차가 표면 경계 학습을 압도하지 못하게 막습니다. 또한 Auto-Decoder 추론 최적화는 학습된 디코더 가중치 latexmath:[\theta]를 얼려 두고, 잠재 벡터 latexmath:[\mathbf{z}]라는 “형상 조절 다이얼”만 경사 하강법으로 돌려 관측된 부분 점군에 가장 잘 맞는 3D 형상을 찾아가는 과정으로 이해하면 쉽습니다.
 
+[NOTE]
+====
+[[ex-l3d-5-1]]
+**연습문제 5.1.** 반지름이 latexmath:[1]인 2D 단위 원(latexmath:[\operatorname{SDF}(x, y) = \sqrt{x^2 + y^2} - 1])에 클램핑 폭 latexmath:[\delta = 0.1]을 적용해 봅시다.
+
+1. 두 질의점 latexmath:[\mathbf{x}_1 = (0, 0.94)^\top]과 latexmath:[\mathbf{x}_2 = (0, 1.5)^\top]의 정답 SDF와 클램핑된 값 latexmath:[\operatorname{clamp}(s, \delta)]를 각각 계산해 보십시오.
+2. 점 latexmath:[\mathbf{x}_2]에서 신경망이 latexmath:[\hat{s} = 0.3]을 예측했다면 Clamped latexmath:[L_1] 손실 값과 latexmath:[\hat{s}]에 대한 기울기는 얼마일까요? 이 성질이 학습에 미치는 의미를 한 문장으로 설명해 보십시오.
+====
+
 ===== Occupancy Networks의 함수 공간 분류
 
 Occupancy Networks (Mescheder et al. 2019)는 단일 이미지 latexmath:[I]를 인코더 latexmath:[E_\phi]에 통과시켜 전역 잠재 벡터 latexmath:[\mathbf{z} = E_\phi(I) \in \mathbb{R}^d]를 얻은 뒤, 3D 점 latexmath:[\mathbf{x}]가 물체 내부에 속할 확률 latexmath:[p_\theta(\mathbf{x} \mid \mathbf{z}) = \sigma\bigl(f_\theta(\mathbf{x}, \mathbf{z})\bigr) \in (0, 1)]을 예측합니다(latexmath:[\sigma(\cdot)]는 시그모이드 함수). 학습 목적 함수는 3D 공간에서 샘플링한 latexmath:[N]개의 점에 대한 이진 교차 엔트로피(BCE) 손실입니다.
@@ -97,6 +106,15 @@ f_\theta\Bigl(\Phi\bigl(\pi(\mathbf{x})\bigr),\; z(\mathbf{x})\Bigr) = s \in [0,
 * **3단계 (깊이 결합 및 점유 예측):** 픽셀 특징 latexmath:[\Phi(\pi(\mathbf{x}))]와 깊이 latexmath:[z(\mathbf{x})]를 이어 붙여(``concat``) MLP에 통과시키면, 같은 광선 위의 앞·뒤 점도 정확히 구분해 점유 확률 latexmath:[s \in [0, 1\]]을 출력합니다.
 ****
 
+[NOTE]
+====
+[[ex-l3d-5-2]]
+**연습문제 5.2.** 해상도가 latexmath:[H = 64, W = 64]이고 투영 식이 latexmath:[u = 60 x / z + 31.5,\; v = 60 y / z + 31.5]인 핀홀 카메라를 생각해 봅시다.
+
+1. 카메라 좌표계 점 latexmath:[\mathbf{x} = (0.315, -0.315, 2.0)^\top]의 픽셀 좌표 latexmath:[(u, v)]와 ``F.grid_sample``용 정규화 좌표 latexmath:[(u_{\mathrm{norm}}, v_{\mathrm{norm}}) \in \lbrack -1, 1 \rbrack^2]를 구해 보십시오.
+2. 카메라 뒤쪽 점 latexmath:[\mathbf{x}_{\mathrm{back}} = (-0.315, 0.315, -2.0)^\top]에 가시성 마스크(latexmath:[z > 0])를 적용하지 않고 그대로 투영하면 어떤 문제가 발생할까요?
+====
+
 ===== 3D 감독 없는 학습(Indirect Supervision)
 
 3D 정답 메쉬나 SDF 없이 다중 시점 2D 이미지 latexmath:[\{I_v, M_v, C_v\}_{v=1}^{V}] (RGB 이미지 latexmath:[I_v], 실루엣 마스크 latexmath:[M_v], 카메라 파라미터 latexmath:[C_v])만으로 3D 형상 latexmath:[S]를 학습하려면 **미분 가능 렌더링** 연산자 latexmath:[\mathcal{R}](예: Soft Rasterizer (Liu et al. 2019) 또는 미분 가능 광선 일관성 (Tulsiani et al. 2017))를 통해 2D 공간에서 손실을 계산합니다.
@@ -118,6 +136,15 @@ f_\theta\Bigl(\Phi\bigl(\pi(\mathbf{x})\bigr),\; z(\mathbf{x})\Bigr) = s \in [0,
 여기서 latexmath:[\hat{M}_v = \mathcal{R}_{\mathrm{sil}}(S, C_v)]는 예측된 3D 형상의 미분 가능 실루엣 투영, latexmath:[\hat{I}_v = \mathcal{R}_{\mathrm{rgb}}(S, C_v)]는 렌더링된 RGB 이미지, latexmath:[\odot]는 원소별 곱이며, 첫 항은 latexmath:[1 - \text{IoU}] 실루엣 손실입니다. 일반 래스터화는 픽셀이 삼각형 안쪽(1)인지 바깥쪽(0)인지 계단 함수로 끊겨 기울기가 0이지만, **Soft Rasterizer(SoftRas)**는 픽셀과 삼각형 변까지의 부호 있는 거리를 시그모이드 함수로 부드럽게 펴 주어 2D 실루엣 오차의 기울기가 3D 정점 좌표까지 매끄럽게 역전파되도록 만듭니다. 한 단계 더 나아가 같은 카테고리(예: 여러 종류의 새나 의자)의 단일 시점 이미지 컬렉션만 있는 경우에는, 카테고리 평균 템플릿과 좌우 대칭성·표면 평활성 같은 기하 사전 분포 latexmath:[\mathcal{L}_{\mathrm{prior}}(S)]를 결합해 카메라 포즈와 3D 형상을 함께 학습합니다 (Kanazawa et al. 2018).
 
 다만 2D 실루엣 감독에는 근본적인 기하학적 한계가 있습니다. 모든 카메라 시점의 실루엣 원뿔(visual cone)이 교차해 만들어 내는 최대 부피를 **Visual Hull(시각적 껍질)**이라고 부르는데, Visual Hull은 볼록한 바깥 윤곽과 시점에 드러나는 관통 구멍은 잘 깎아 내지만 **머그컵 안쪽 바닥처럼 관측된 어떤 실루엣에도 흔적을 남기지 않는 오목부(concave cavity)**는 실루엣 손실만으로는 복원할 수 없습니다. 이를 보완하려면 색상(광도 일관성), 음영(Shading), 또는 3부에서 다룰 볼륨 렌더링 기반 다중 시점 복원이 필요합니다.
+
+[NOTE]
+====
+[[ex-l3d-5-3]]
+**연습문제 5.3.** latexmath:[2 \times 2] 크기의 초소형 이미지에서 정답 실루엣 마스크가 latexmath:[M = \lbrack 1, 1, 0, 0 \rbrack]이고, 미분 가능 렌더러의 소프트 실루엣 예측이 latexmath:[\hat{M} = \lbrack 0.8, 0.4, 0.2, 0.0 \rbrack]라고 합시다.
+
+1. 간접 감독 목적 함수의 실루엣 손실 latexmath:[1 - \mathrm{IoU} = 1 - \frac{\|\hat{M} \odot M\|_1}{\|\hat{M} + M - \hat{M} \odot M\|_1}]을 계산해 보십시오.
+2. 만약 예측 실루엣이 latexmath:[\hat{M} = \lbrack 0, 0, 0.9, 0.9 \rbrack]처럼 정답 마스크와 전혀 겹치지 않는다면 손실 값과 예측 픽셀(3, 4번째 원소)에 대한 기울기는 각각 얼마가 될까요?
+====
 
 .전역 특징(Global Latent) vs. 픽셀 정렬 지역 특징(Pixel-Aligned Feature, PIFu)
 ****
@@ -309,6 +336,15 @@ u_z & 0 & -u_x \\
 
 단, latexmath:[\alpha_k = 0]인 특이점에서는 극한값 latexmath:[R(\mathbf{0}) = I_3]으로 정의합니다. 특히 PyTorch 자동 미분에서는 latexmath:[\|\boldsymbol{\omega}_k\|_2]를 영벡터에서 미분하면 latexmath:[0/0 = \text{NaN}]이 발생하므로, 실제 구현에서는 latexmath:[\alpha_k^2 < 10^{-12}]인 작은 각도 영역에 **2차 테일러 근사** latexmath:[I_3 + [\boldsymbol{\omega}_k\]_\times + \frac{1}{2}[\boldsymbol{\omega}_k\]_\times^2]를 분기(``torch.where``)하고 제곱 노름 하한(``clamp(min=1e-12)``)을 두어 휴식 자세에서도 유한한 기울기가 흐르도록 보장해야 합니다.
 
+[NOTE]
+====
+[[ex-l3d-5-4]]
+**연습문제 5.4.** 로드리게스 공식 latexmath:[R(\boldsymbol{\omega}) = I_3 + \sin(\alpha)\lbrack\hat{\boldsymbol{\omega}}\rbrack_\times + (1 - \cos(\alpha))\lbrack\hat{\boldsymbol{\omega}}\rbrack_\times^2]을 직접 손으로 확인해 봅시다.
+
+1. 축-각 벡터 latexmath:[\boldsymbol{\omega} = (0, 0, \pi/2)^\top]일 때 latexmath:[\lbrack\hat{\boldsymbol{\omega}}\rbrack_\times]와 latexmath:[\lbrack\hat{\boldsymbol{\omega}}\rbrack_\times^2]을 구하고, 최종 행렬 latexmath:[R(\boldsymbol{\omega})]가 latexmath:[z]축 기준 latexmath:[90^\circ] 회전 행렬과 일치함을 확인해 보십시오.
+2. latexmath:[\boldsymbol{\omega} = (0, 0, 0)^\top]에서 테일러 근사 없이 ``alpha = torch.norm(omega)``를 그대로 미분하면 왜 ``NaN``이 발생하는지 편미분 latexmath:[\partial \alpha / \partial \omega_x]로 설명해 보십시오.
+====
+
 ===== 자세 블렌드셰이프(Pose Blendshape) B_P(θ)와 관절 회귀 J(β)
 
 단순 스키닝만 적용하면 관절이 굽혀질 때 부피가 쪼그라드는 현상이 생깁니다. SMPL은 휴식 자세 latexmath:[\boldsymbol{\theta}^* = \mathbf{0}] 대비 각 비-루트(non-root) 관절 latexmath:[k \in \{1, \dots, K-1\}]의 회전 행렬 원소 차이 latexmath:[R_n(\boldsymbol{\theta}) - R_n(\boldsymbol{\theta}^*)] (latexmath:[9(K-1) = 207]차원)에 학습된 보정 기저 latexmath:[\mathcal{P} = [P_1, \dots, P_{9(K-1)}\]]를 선형 결합하여 이 오차를 사전에 상쇄합니다.
@@ -340,6 +376,15 @@ J(\boldsymbol{\beta}) &= \mathcal{J}\bigl(\bar{T} + B_S(\boldsymbol{\beta}; \mat
 * **2단계 (자세 보정):** 관절 회전 latexmath:[\boldsymbol{\theta}]로부터 자세 블렌드셰이프 latexmath:[B_P(\boldsymbol{\theta})]를 더해 보정 템플릿 latexmath:[T_P(\boldsymbol{\beta}, \boldsymbol{\theta})]를 완성합니다.
 * **3단계 (순기구학 & LBS 변형):** 운동학 트리를 따라 각 관절의 상대 강체 변환 latexmath:[G'_k(\boldsymbol{\theta}, J)]를 구한 뒤, 스키닝 가중치 latexmath:[w_{ik}]로 가중 평균해 최종 포즈 3D 인체 메쉬를 얻습니다.
 ****
+
+[NOTE]
+====
+[[ex-l3d-5-5]]
+**연습문제 5.5.** SMPL의 자세 블렌드셰이프 latexmath:[B_P(\boldsymbol{\theta})] 설계를 차원과 기하 불변성 관점에서 점검해 봅시다.
+
+1. 손가락 관절까지 포함해 전체 관절 수가 latexmath:[K = 55]개인 확장 모델(예: SMPL-X 계열)이라면, 비-루트 관절 회전 행렬 차이로 구성되는 자세 블렌드셰이프 입력 차원 latexmath:[9(K - 1)]은 얼마일까요?
+2. 왜 루트 관절(latexmath:[k = 0], 골반)의 전역 회전 latexmath:[R(\boldsymbol{\omega}_0)]은 latexmath:[B_P(\boldsymbol{\theta})]에서 제외해야 할까요? 만약 포함한다면 사람이 제자리에서 뒤돌아설 때 어떤 부자연스러운 현상이 생길까요?
+====
 
 [[tab-ch05_articulated_comparison]]
 
@@ -524,6 +569,15 @@ G'_1 = G_1 \begin{bmatrix} I_3 & (-1,0,0)^\top \\ \mathbf{0}^\top & 1 \end{bmatr
 
 손목 정점 latexmath:[\mathbf{v}_{\mathrm{wrist}} = (2, 0, 0)^\top]의 가중치가 latexmath:[w_0 = 0, w_1 = 1]이라면, latexmath:[G'_1 [2, 0, 0, 1\]^\top = [1, 1, 0, 1\]^\top]이 되어 팔꿈치 latexmath:[(1,0,0)^\top]를 축으로 정확히 위쪽 latexmath:[(1,1,0)^\top]으로 latexmath:[90^\circ] 접힌 것을 확인할 수 있습니다!
 
+[NOTE]
+====
+[[ex-l3d-5-6]]
+**연습문제 5.6.** 위 2-관절 팔 예시(어깨 latexmath:[\mathbf{j}_0 = (0, 0, 0)^\top], 팔꿈치 latexmath:[\mathbf{j}_1 = (1, 0, 0)^\top], latexmath:[R_0 = I_3], latexmath:[R_1 = R_z(90^\circ)])에서 다음 두 상황을 직접 계산해 보십시오.
+
+1. 팔꿈치 부근 정점 latexmath:[\mathbf{v} = (1, 0.2, 0)^\top]의 스키닝 가중치가 latexmath:[w_0 = 0.5,\; w_1 = 0.5]일 때, LBS 변형 후 좌표 latexmath:[\mathbf{v}']은 어디로 이동할까요?
+2. 손목 정점 latexmath:[\mathbf{v}_{\mathrm{wrist}} = (2, 0, 0)^\top]에 역변환 latexmath:[G_1(\boldsymbol{\theta}^*, J)^{-1}]을 실수로 빠뜨리고 latexmath:[G_1]을 바로 곱하면 어떤 좌표가 나오며, 정답 latexmath:[(1, 1, 0)^\top]과 얼마나 어긋날까요?
+====
+
 ===== Candy-Wrapper Artifact의 수학적 원인
 
 LBS는 행렬 곱과 가중합만으로 이루어져 GPU에서 극도로 빠르고 미분이 매끄럽습니다. 그러나 회전 행렬의 집합 latexmath:[SO(3)]은 **선형 공간이 아니므로**, 두 회전 행렬을 선형 평균 내면 더 이상 회전 행렬이 되지 않습니다. 예를 들어 위팔은 고정(latexmath:[R_1 = I_3])하고 아래팔을 팔 축(latexmath:[z]축) 기준으로 latexmath:[180^\circ] 비틀면(latexmath:[R_2 = \operatorname{diag}(-1, -1, 1)]), 두 뼈대의 가중치가 절반씩(latexmath:[w_1 = w_2 = 0.5]) 걸린 팔꿈치 정점에 적용되는 회전 블록은 다음과 같이 붕괴합니다.
@@ -564,6 +618,15 @@ SMPL 전체 과정(블렌드셰이프·관절 회귀·순기구학·LBS 식)이 
 ++++
 
 여기서 latexmath:[v_k \in \{0, 1\}]는 latexmath:[k]번째 2D 관절의 가시성(visibility) 마스크이며, latexmath:[\mathcal{L}_{3\text{D}}]는 3D 정답이 있는 실내 모션 캡처 데이터에만 선택적으로 적용됩니다. 야외(in-the-wild) 사진처럼 2D 관절 라벨만 있을 때는 **깊이 모호성** 때문에 팔꿈치가 뒤로 꺾여도 2D 투영이 일치할 수 있으므로, 3D 인체 포즈 데이터셋 분포에서 벗어나지 않도록 제약하는 **사전 분포 손실 latexmath:[\mathcal{L}_{\mathrm{prior}}]** (적대적 판별자 또는 정규화 흐름/GMM 사전 분포)가 결정적인 역할을 합니다.
+
+[NOTE]
+====
+[[ex-l3d-5-7]]
+**연습문제 5.7.** 약원근 투영 latexmath:[\Pi_{\boldsymbol{\pi}_{\mathrm{cam}}}(x, y, z) = s \cdot (x, y)^\top + (t_x, t_y)^\top]에서 카메라 파라미터가 latexmath:[s = 2,\; (t_x, t_y) = (0, 0)]으로 주어졌다고 합시다.
+
+1. 팔꿈치 latexmath:[\mathbf{j}_{\mathrm{elbow}} = (0, 0, 0)^\top]에서 길이 latexmath:[1]인 아래팔이 앞쪽으로 뻗은 손목 latexmath:[\mathbf{j}_{\mathrm{wrist}}^{(A)} = (0.6, 0, 0.8)^\top]과 뒤쪽으로 꺾인 손목 latexmath:[\mathbf{j}_{\mathrm{wrist}}^{(B)} = (0.6, 0, -0.8)^\top]의 2D 재투영 좌표를 각각 구해 보십시오.
+2. 두 자세의 2D 재투영 손실 차이는 얼마이며, 이 반례가 야외 이미지 학습에서 사전 분포 손실 latexmath:[\mathcal{L}_{\mathrm{prior}}]이 필수적인 이유를 어떻게 보여 주는지 설명해 보십시오.
+====
 
 [[fig-ch05_smpl_lbs]]
 .SMPL 24관절 운동학 트리(Kinematic Tree)와 비틀림 각도에 따른 LBS 캔디-래퍼 수축 vs. DQS 비교

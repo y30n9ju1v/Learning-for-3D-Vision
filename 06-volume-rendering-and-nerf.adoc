@@ -130,6 +130,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 즉, 광선 에너지의 약 latexmath:[63.21\%]가 김에 의해 흡수·방출되어 흰색으로 보이고, 나머지 latexmath:[T(2) = e^{-1} \approx 36.79\%]는 뒤쪽 배경이 비쳐 보이게 됩니다.
 
+[NOTE]
+====
+[[ex-l3d-6-1]]
+**연습문제 6.1.** 광선이 구간 latexmath:[t \in \lbrack 0, 2\rbrack]를 통과할 때, 앞쪽 구간 latexmath:[\lbrack 0, 1\rbrack]은 밀도 latexmath:[\sigma = \ln 2], 색상 latexmath:[\mathbf{c}_1 = (1, 0, 0)](빨강)이고 뒤쪽 구간 latexmath:[\lbrack 1, 2\rbrack]는 밀도 latexmath:[\sigma = \ln 4], 색상 latexmath:[\mathbf{c}_2 = (0, 1, 0)](초록)이라고 가정해 보십시오.
+
+1. 연속 볼륨 렌더링 식을 이용해 latexmath:[T(1)], latexmath:[T(2)]와 배경을 제외한 픽셀 색상 latexmath:[C(\mathbf{r})]을 손으로 계산해 보십시오.
+2. 두 구간의 앞뒤 순서를 바꾸면(초록이 앞, 빨강이 뒤) 최종 투과율 latexmath:[T(2)]와 색상 latexmath:[C(\mathbf{r})]은 각각 바뀔까요? 그 물리적 이유를 설명해 보십시오.
+====
+
 ==== 연속 볼륨 적분과 해석해의 수치 검증
 
 방금 손으로 푼 균일 매질 예제를 PyTorch에서 아주 촘촘한 리만 합(Riemann sum)으로 계산해 해석해 latexmath:[1 - e^{-\sigma L}]와 일치하는지 확인해 봅시다.
@@ -181,6 +190,12 @@ Abs Error   : 4.02e-07
 Remain T(tf): 0.367879
 ----
 중점 리만 합을 사용하면 ``N=256``에서도 오차가 ``1e-6`` 수준으로 해석해 latexmath:[1 - e^{-1} \approx 0.632121]과 일치하며, 잔여 투과율 latexmath:[T(t_f) = e^{-1} \approx 0.367879]와 더했을 때 정확히 ``1.0``이 됩니다.
+
+[NOTE]
+====
+[[ex-l3d-6-2]]
+**연습문제 6.2.** ``verify_uniform_volume_integral``의 중점 리만 합에서는 각 소구간 가중치를 latexmath:[w_i = T(t_{\mathrm{mid}, i})\,\sigma\,\Delta t]로 근사합니다. 만약 균일 매질이 매우 빽빽해서 latexmath:[\sigma = 100]이고 구간 latexmath:[\lbrack 0, 2\rbrack]를 latexmath:[N = 10]개로 성기게 나누었다면(latexmath:[\Delta t = 0.2]), 첫 번째 소구간(latexmath:[t_{\mathrm{mid}, 1} = 0.1])의 latexmath:[\sigma \Delta t]와 중점 가중치 latexmath:[w_1]은 각각 얼마가 될까요? 반대로 좌종점(latexmath:[t_1 = 0])에서 평가하는 리만 합 latexmath:[w_1^{\mathrm{left}} = T(0)\,\sigma\,\Delta t]는 왜 확률 가중치 성질(latexmath:[w_i \le 1])을 깨뜨릴까요?
+====
 
 [[fig-l3dv_ch06_vol_weights]]
 .반투명 구름(t = 1.6)과 불투명 벽면(t = 3.2)을 통과하는 단일 광선 위의 밀도 σ(t)(a)와 투과율 T(t)·렌더링 가중치 w(t)(b) 변화. 무엇을 봐야 하는가: 앞쪽 반투명 물체를 지날 때 투과율 T(t)가 일부 감소하고, 뒤쪽 불투명 표면에서 T(t)가 급격히 0으로 떨어지며 가중치 w(t)가 표면에 집중됩니다.
@@ -299,6 +314,15 @@ image::fig_l3dv_ch06_vol_weights.png["반투명 구름과 불투명 벽면을 �
 PyTorch에서 투과율 latexmath:[T_i = \prod_{j=1}^{i-1}(1 - \alpha_j)]를 구현할 때 ``torch.cumprod(1 - alpha, dim=-1)``를 그대로 쓰면 latexmath:[T_i]에 자기 자신의 latexmath:[(1 - \alpha_i)]까지 곱해지는 심각한 버그가 생깁니다! 첫 번째 샘플의 투과율은 **항상 latexmath:[T_1 = 1]**이어야 합니다. 이를 위해 latexmath:[(1 - \alpha)] 텐서 맨 앞에 latexmath:[1]을 하나 이어 붙인 뒤 누적곱을 계산하고 마지막 원소를 잘라내는 **배타적 누적곱(exclusive cumprod)** 패턴을 반드시 사용하세요. 또한 수치 안정성을 위해 ``1.0 - alpha + 1e-10``처럼 아주 작은 latexmath:[\epsilon]을 더해 정확한 ``0`` 곱셈으로 인한 수치 언더플로·``NaN``을 완화하는 것이 실무 정석입니다(단, 고밀도 불투명 표면 뒤쪽의 투과율 기울기 소실 자체는 물리적 가림의 결과이므로 latexmath:[\epsilon]으로 사라지지 않습니다).
 ****
 
+[NOTE]
+====
+[[ex-l3d-6-3]]
+**연습문제 6.3.** 본문의 3개 구간 예제(latexmath:[\alpha = (0.2, 0.5, 0.8)], 가중치 latexmath:[w = (0.20, 0.40, 0.32)])에서 각 샘플의 깊이가 latexmath:[t = (1.0, 2.0, 3.0)]이라고 합시다.
+
+1. 비정규화 누적 깊이 latexmath:[D_{\mathrm{acc}}]와 조건부 기대 깊이 latexmath:[D_{\mathrm{hit}}](latexmath:[\epsilon = 0])을 각각 계산해 보십시오.
+2. 실수로 배타적 누적곱 대신 ``torch.cumprod(1 - alpha, dim=-1)``을 그대로 사용해 latexmath:[T_i^{\mathrm{bug}} = \prod_{j=1}^{i}(1 - \alpha_j)]로 계산했다면, 세 구간의 가중치 합 latexmath:[\sum_{i=1}^{3} w_i^{\mathrm{bug}}]는 원래 값 latexmath:[0.92]에서 얼마로 줄어들까요?
+====
+
 ==== 미분 가능한 PyTorch ``volume_render`` 함수
 
 이산 볼륨 렌더링 공식(투과율·불투명도·배경 합성·기대 깊이)을 그대로 옮긴 PyTorch 레이 마칭 구현입니다. 배치 단위 광선 latexmath:[R]개와 광선당 샘플 latexmath:[N]개를 한 번의 벡터화 연산으로 처리합니다. 마지막 구간 길이 처리에 주목하세요: 일반 NeRF 장면에서는 마지막 샘플 이후를 무한대(``infinite_last=True``, ``1e10``)로 두어 배경까지 이어지게 하지만, 유한 구간 latexmath:[ [t_n, t_f\]]의 균일 매질 해석해와 비교할 때는 마지막 구간도 유한 폭 ``dt``로 두어야(``infinite_last=False``) 마지막 점이 불투명 벽(``alpha=1``)이 되는 현상을 피할 수 있습니다.
@@ -377,6 +401,12 @@ Acc sum    : 0.632121, sigma grad norm: 0.0460
 Empty+White: [1.0, 1.0, 1.0]
 ----
 ``infinite_last=False``로 유한 구간을 적분하면 이산 레이 마칭 공식이 구간별 상수 매질에 대해 해석해와 부동소수점 정밀도 수준으로 일치하며, ``sigma.grad``가 정상 역전파되고 빈 공간 흰 배경은 정확히 ``[1.0, 1.0, 1.0]``을 반환합니다.
+
+[NOTE]
+====
+[[ex-l3d-6-4]]
+**연습문제 6.4.** 앞의 ``volume_render`` 함수로 균일 매질(latexmath:[\sigma = 0.5], latexmath:[t \in \lbrack 0, 2\rbrack], latexmath:[\mathbf{c} = (1, 1, 1)], latexmath:[N = 256])을 렌더링할 때, ``white_bg=False``인 상태에서 실수로 ``infinite_last=True``(마지막 구간 길이 latexmath:[10^{10}])를 사용하면 출력 RGB와 누적 불투명도 ``acc``는 얼마가 될까요? 반대로 모든 샘플에서 latexmath:[\sigma = 0]인 완전한 빈 공간이라면 ``infinite_last=True``일 때 ``alpha``의 마지막 원소와 ``acc``는 어떻게 될까요?
+====
 
 이제 지금까지 다룬 세 가지 3D 표현 및 렌더링 방식의 트레이드오프를 아래 <<tab-ch06_representation_comparison, 표>>에 정리해 봅시다. 이 표를 보면 왜 3D 복셀 볼륨에서 곧장 연속 신경망인 NeRF로 진화해야 했는지가 한눈에 들어옵니다.
 
@@ -464,6 +494,15 @@ Empty+White: [1.0, 1.0, 1.0]
 
 이 함수를 3D 위치 latexmath:[\mathbf{x} = (x, y, z)]의 각 성분에 독립적으로 적용하면 NeRF 기본 설정 latexmath:[L_x = 10]에서 latexmath:[3 \times 2 \times 10 = 60]차원(원좌표 포함 시 63차원), 단위 시선 방향 latexmath:[\mathbf{d} = (d_x, d_y, d_z)]에는 latexmath:[L_d = 4]를 적용해 latexmath:[3 \times 2 \times 4 = 24]차원(원방향 포함 시 27차원) 벡터를 얻습니다. 왜 방향에는 latexmath:[L_d = 4]로 낮은 주파수를 쓸까요? 기하 형상은 날카로운 경계가 많아 고주파(latexmath:[L_x = 10])가 필수지만, 표면의 반사광 변화는 시선 각도에 대해 비교적 부드럽게 변하기 때문입니다. Tancik 등(2020)의 **신경 탄젠트 커널(NTK, 무한 너비 신경망이 학습 중 변하는 방식을 커널로 근사한 이론)** 분석에 따르면, 푸리에 위치 인코딩 식과 같은 고주파 푸리에 특징은 MLP가 유도하는 커널의 대역폭을 넓혀 주어 저차원 좌표 입력에서도 고주파 성분이 빠르게 수렴하도록 만들어 줍니다.
 
+[NOTE]
+====
+[[ex-l3d-6-5]]
+**연습문제 6.5.** 푸리에 위치 인코딩 latexmath:[\gamma_L(p)]와 NeRF MLP 구조에 대해 다음을 확인해 보십시오.
+
+1. 원좌표를 포함(``include_input=True``)하고 latexmath:[L_x = 10], 은닉 차원 ``256``을 사용할 때, 첫 번째 완전연결층과 입력이 스킵 연결되는 5번째 층의 가중치 행렬 파라미터 수(편향 제외)를 각각 계산해 보십시오.
+2. 장면 좌표가 latexmath:[\lbrack -1, 1\rbrack]로 정규화되지 않아 latexmath:[p_1 = 0.2]와 latexmath:[p_2 = 2.2]가 함께 입력된다면, 원좌표를 제외한 인코딩 latexmath:[\gamma_L(p_1)]과 latexmath:[\gamma_L(p_2)]는 어떤 관계가 될까요? 이로 인해 어떤 문제가 생길지 설명해 보십시오.
+====
+
 ===== 계층적 볼륨 샘플링(Inverse Transform Sampling)
 
 먼저 구간 latexmath:[ [t_n, t_f\]]를 latexmath:[N_c]개의 균등 구간으로 나누고, 각 구간 안에서 무작위로 하나씩 뽑는 **계층화 샘플링(Stratified Sampling)**을 수행합니다.
@@ -506,6 +545,15 @@ Empty+White: [1.0, 1.0, 1.0]
 이 **역변환 샘플링(Inverse Transform Sampling)**을 거치면 밀도가 높은 머그컵 표면 근처에 latexmath:[N_f]개의 Fine 샘플이 촘촘히 몰리게 됩니다. 최종적으로 Coarse 샘플과 Fine 샘플을 합쳐 깊이 순으로 정렬한 총 latexmath:[N_c + N_f]개의 점으로 Fine 네트워크를 평가해 latexmath:[\hat{C}_f(\mathbf{r})]를 계산합니다.
 
 **작은 수치 예제(3개 빈 ``sample_pdf`` 손계산):** Coarse 샘플이 latexmath:[N_c = 5]개(latexmath:[t = [1.0, 2.0, 3.0, 4.0, 5.0\]])이고, 인접 점들의 중점으로 만든 구간 경계 ``bins``가 latexmath:[b = [1.5, 2.5, 3.5, 4.5\]] (latexmath:[M = N_c - 2 = 3]개 구간)라고 합시다. 양 끝 점을 제외한 내부 가중치가 latexmath:[w = [0.05, 0.35, 0.10\]]라면(가운데 구간 latexmath:[ [2.5, 3.5\]]에 머그컵 표면이 위치), 정규화된 PDF는 latexmath:[\hat{w} = [0.1, 0.7, 0.2\]]이고 누적분포함수(CDF)는 latexmath:[F = [0.0, 0.1, 0.8, 1.0\]]입니다. 이제 균등 난수 latexmath:[u = 0.45]를 뽑으면 latexmath:[F_1 = 0.1 \le 0.45 < 0.8 = F_2]이므로 ``searchsorted``는 구간 인덱스 latexmath:[k = 1]을 찾고, 선형 보간 결과 latexmath:[t_{\mathrm{fine}} = 2.5 + \frac{0.45 - 0.1}{0.8 - 0.1}(3.5 - 2.5) = 3.0]이 됩니다. 전체 난수 범위의 latexmath:[70\%]가 자동으로 표면 구간 latexmath:[ [2.5, 3.5\]] 안으로 떨어지는 원리입니다!
+
+[NOTE]
+====
+[[ex-l3d-6-6]]
+**연습문제 6.6.** 방금 계산한 3개 빈 예제(latexmath:[b = \lbrack 1.5, 2.5, 3.5, 4.5\rbrack], latexmath:[w = \lbrack 0.05, 0.35, 0.10\rbrack], latexmath:[F = \lbrack 0.0, 0.1, 0.8, 1.0\rbrack])에서 다음을 계산해 보십시오.
+
+1. 균등 난수 latexmath:[u = 0.05]와 latexmath:[u = 0.90]에 대해 역변환 선형 보간으로 생성되는 Fine 샘플 깊이 latexmath:[t_{\mathrm{fine}}]을 각각 구해 보십시오.
+2. 어떤 광선이 완전한 빈 공간을 지나 모든 Coarse 가중치가 latexmath:[w = \lbrack 0, 0, 0\rbrack]이라면, 정규화 식의 작은 상수 latexmath:[\epsilon > 0]이 있을 때 PDF·CDF와 Fine 샘플 분포는 어떻게 될까요? 만약 latexmath:[\epsilon = 0]이면 어떤 문제가 발생할까요?
+====
 
 ===== 광도 손실 함수(Photometric MSE Loss)
 
@@ -769,6 +817,15 @@ NeRF를 처음 바닥부터 구현해 돌려보면, 코드에 문법 오류가 �
 . **좌표계 스케일 불일치와 Near/Far 범위 오류**: 1부에서 맞춘 월드 좌표계에서 머그컵이 원점 반경 latexmath:[1.0] 안에 있고 카메라가 거리 latexmath:[4.0]에 있다면, 탐색 범위는 latexmath:[ [t_n, t_f\] = [2.0, 6.0\]] 정도가 적절합니다. 만약 latexmath:[t_f = 100]처럼 지나치게 넓게 잡으면 Coarse 샘플 대부분이 물체를 비껴가 학습이 수렴하지 않으며, 반대로 좌표가 latexmath:[ [-1, 1\]] 범위를 크게 벗어나면 위치 인코딩 latexmath:[\sin(2^{L-1}\pi p)]가 과도하게 진동해 앨리어싱이 생깁니다.
 
 . **메모리 폭주(OOM)와 렌더링 속도 병목**: NeRF는 이미지 한 장 전체의 광선을 한 번에 GPU에 올릴 수 없습니다. 학습 시에는 반드시 광선 배치 단위(예: ``R = 1024`` 또는 ``4096``개)로 나누어(chunking) 순전파해야 합니다. 이러한 수백만 번의 MLP 질의 병목은 앞서 소개한 멀티해시 그리드(Instant-NGP) (Müller et al. 2022), 이어지는 장에서 배울 암시적 표면 볼륨 렌더링(NeuS) (Wang et al. 2021), 그리고 실시간 래스터화 기반의 3D Gaussian Splatting (Kerbl et al. 2023)이 등장하게 된 직접적인 동기가 됩니다.
+
+[NOTE]
+====
+[[ex-l3d-6-7]]
+**연습문제 6.7.** 미니 NeRF를 학습하던 중 아래 두 가지 이상 증상을 관찰했습니다. 각 상황에서 가장 먼저 의심해야 할 원인과 구체적인 해결책을 진단해 보십시오.
+
+1. 학습 100스텝이 지나도 모든 픽셀의 예측 RGB가 흰 배경 ``(1, 1, 1)``로 고정되고, 모든 광선의 누적 불투명도가 latexmath:[\sum_i w_i = 0]이며 ``sigma_head``의 기울기 노름도 정확히 ``0.0``입니다.
+2. 학습 시점 PSNR은 32 dB로 매우 높지만 테스트 시점 PSNR이 14 dB로 급락하고, 조건부 기대 깊이 맵 latexmath:[D_{\mathrm{hit}}(\mathbf{r})]에서 물체 앞 허공(latexmath:[t \approx t_n])에 밝은 얼룩이 다수 관찰됩니다.
+====
 
 .누적 프로젝트 체크포인트 2: 한 장면 미니 NeRF 과적합
 ****

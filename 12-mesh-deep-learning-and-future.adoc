@@ -61,6 +61,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 따라서 전체 면 리스트를 매번 뒤지지 않고도 단 몇 번의 배열 인덱스 참조만으로 4개 이웃 엣지 ``(a, b, c, d)``를 ``O(1)`` 시간에 얻을 수 있습니다.
 ****
 
+[NOTE]
+====
+[[ex-l3d-12-1]]
+**연습문제 12.1.** 두 삼각형 latexmath:[T_1 = (0, 1, 2)]와 latexmath:[T_2 = (0, 2, 3)]이 내부 엣지 latexmath:[(0, 2)]를 공유하는 평면 사각형 메쉬를 생각해 보십시오.
+
+1. latexmath:[T_2]에 속한 반변 latexmath:[h = (0 \to 2)]에서 출발해 ``h.next``, ``h.next.next``, ``h.twin``, ``h.twin.next``, ``h.twin.next.next``를 차례로 따라가며 4개의 이웃 엣지를 구해 보십시오.
+2. 경계 엣지 latexmath:[(0 \to 1)]이나, 세 번째 삼각형 latexmath:[T_3 = (0, 2, 4)]가 엣지 latexmath:[(0, 2)]에 추가로 붙은 비다양체(non-manifold) 상황에서는 위 Half-edge 순회 규칙의 어느 단계가 깨질까요?
+====
+
 **MeshCNN** (Hanocka et al. 2019)은 이 균일한 엣지 이웃 구조 위에서 2D CNN과 똑같은 3대 구성 요소를 정의합니다.
 
 . **내재적 엣지 입력 특징:** 절대 3D 좌표 latexmath:[(x, y, z)] 대신, 엣지 양쪽 삼각형이 이루는 이면각(dihedral angle), 대각(inner angles), 엣지 길이 대 높이 비율이라는 5차원 기하 특징을 사용합니다.
@@ -143,6 +152,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 ++++
 
 평균 연산 덕분에 역전파 시 손실의 기울기가 풀링 이전의 엣지 특징들로 매끄럽게 흘러 들어가며, 네트워크는 과제에 불필요한 평탄 영역의 엣지 노름을 작게 만들도록 스스로 학습합니다.
+
+[NOTE]
+====
+[[ex-l3d-12-2]]
+**연습문제 12.2.** MeshCNN의 내재적 엣지 특징과 대칭 합성곱의 불변성을 직접 검증해 보십시오.
+
+1. 두 직각삼각형 latexmath:[T_1 = (u, w_1, v)]와 latexmath:[T_2 = (u, v, w_2)]가 정점 latexmath:[u=(0,0,0)], latexmath:[v=(1,0,0)], latexmath:[w_1=(0,1,0)], latexmath:[w_2=(0,0,1)]에 놓여 있습니다(단위 외향 법선은 각각 latexmath:[\hat{\mathbf{n}}_1=(0,0,-1)], latexmath:[\hat{\mathbf{n}}_2=(0,-1,0)]). 공유 엣지 latexmath:[e=(u,v)]의 5차원 특징 latexmath:[\mathbf{f}_e^{(0)}]을 계산하고, latexmath:[x]축 좌표만 2배로 늘리는 비등방성 스케일링 시 어느 성분이 변하는지 확인해 보십시오.
+2. 대칭 엣지 합성곱 식에서 절댓값 latexmath:[|\mathbf{f}_a - \mathbf{f}_c|] 대신 latexmath:[(\mathbf{f}_a - \mathbf{f}_c)]를 사용하면 반변 방향을 뒤집었을 때 출력이 달라짐을 1차원 스칼라 반례로 보여 보십시오.
+====
 
 [[fig-ch12_mesh_halfedge_and_spectral_diffusion]]
 .개념 흐름 요약: 메쉬 내재적 기하 처리의 두 축 (Half-edge 공간 연산 vs. LBO 열 확산)
@@ -364,6 +382,15 @@ DiffusionNet은 공간 합성곱 커널을 메쉬의 엣지 연결에 묶어 두
 이처럼 코탄젠트 가중치는 삼각형의 각도 모양을 반영해 직각 대각선에는 0을, 예각 변에는 양의 결합 강도를 부여합니다.
 ****
 
+[NOTE]
+====
+[[ex-l3d-12-3]]
+**연습문제 12.3.** 내부 엣지 latexmath:[(i, j)]를 공유하는 두 삼각형이 모두 둔각삼각형이어서 두 대각이 latexmath:[\alpha_{ij} = \beta_{ij} = 120^\circ]라고 합시다.
+
+1. 코탄젠트 강성 행렬 정의를 적용해 비대각 성분 latexmath:[C_{ij}]의 정확한 값과 부호를 계산해 보십시오.
+2. 앞선 정사각형 예제의 비대각 성분(latexmath:[C_{ij} \le 0])과 부호가 반대가 되는 이유를 확인하고, latexmath:[C_{ij} \le 0]이 유지되기 위한 두 대각의 합 조건(latexmath:[\alpha_{ij} + \beta_{ij}])을 구해 보십시오.
+====
+
 이제 이산 LBO 고유분해는 일반화 고유값 문제로 풀립니다.
 [stem]
 ++++
@@ -398,6 +425,15 @@ DiffusionNet은 공간 합성곱 커널을 메쉬의 엣지 연결에 묶어 두
 ++++
 
 여기서 latexmath:[t \ge 0]는 각 특징 채널마다 독립적으로 학습되는 **확산 시간(Diffusion Time)** 파라미터입니다. 위 열 확산 연산자 식에서 latexmath:[\boldsymbol{\phi}_k]를 latexmath:[-\boldsymbol{\phi}_k]로 바꾸어 보십시오. latexmath:[\Phi]와 latexmath:[\Phi^\top]에 모두 마이너스 부호가 붙어 latexmath:[(-1)(-1) = +1]로 완벽히 상쇄됩니다! 또한 latexmath:[\lambda_k]가 동일한 중복 고유공간에서 임의의 직교 회전 latexmath:[Q] (latexmath:[Q Q^\top = I])가 일어나도 latexmath:[\Phi Q (e^{-\lambda t} I) Q^\top \Phi^\top = e^{-\lambda t} \Phi \Phi^\top]이므로 기저 선택에 완전히 불변입니다.
+
+[NOTE]
+====
+[[ex-l3d-12-4]]
+**연습문제 12.4.** 연결된 닫힌 곡면의 LBO 고유값이 latexmath:[\lambda_0 = 0], latexmath:[\lambda_1 = 2], latexmath:[\lambda_2 = 5]이고, 초기 정점 신호의 스펙트럴 계수가 latexmath:[\tilde{\mathbf{u}}_0 = \Phi^\top M \mathbf{u}_0 = \lbrack 4, 3, 2\rbrack^\top]이라고 합시다.
+
+1. 확산 시간이 latexmath:[t = 0], latexmath:[t = \ln 2], 그리고 latexmath:[t \to \infty]일 때 확산된 스펙트럴 계수 latexmath:[\tilde{\mathbf{u}}_t]를 각각 계산해 보십시오.
+2. 만약 메쉬가 위상적으로 분리된 2개의 조각으로 이루어져 latexmath:[\lambda_0 = \lambda_1 = 0], latexmath:[\lambda_2 = 5]라면, latexmath:[t \to \infty] 극한 결과와 물리적 의미는 어떻게 달라질까요?
+====
 
 다만 열 확산 latexmath:[h_t] 자체는 모든 방향으로 똑같이 퍼지는 **등방성(Isotropic)** 연산입니다. 머그컵의 수직 방향 손잡이와 수평 방향 테두리를 구분하려면 방향 정보가 필요합니다. 이를 위해 DiffusionNet은 확산된 특징 latexmath:[h_t(\mathbf{u}_0)]의 **접평면 공간 기울기(Spatial Gradient)** latexmath:[\nabla_M h_t(\mathbf{u}_0) \in \mathbb{R}^{V \times 2 \times C}]를 각 정점의 국소 접평면 위에서 계산하고, 학습 가능한 선형 변환 행렬 latexmath:[A \in \mathbb{C}^{C \times C}](또는 2D 회전·스케일 행렬)을 적용한 뒤 내적을 취해 좌표축 방향에 불변인 방향성 스칼라 특징 latexmath:[\mathbf{g} \in \mathbb{R}^{V \times C}]를 추출합니다. 마지막으로 원본 특징 latexmath:[\mathbf{u}_0], 확산 특징 latexmath:[h_t(\mathbf{u}_0)], 기울기 특징 latexmath:[\mathbf{g}]를 채널 축으로 이어 붙여 정점별 MLP에 통과시키면 하나의 DiffusionNet 블록이 완성됩니다.
 
@@ -542,6 +578,16 @@ CMU 16-825의 마지막 강의(L23)는 이 방대한 기법들을 단순한 논�
 * **역할 2 — 데이터에서 3D 법칙을 배운 추론·생성 함수 (Neural Network AS Function):** PointNet (Qi, Su, et al. 2017), DiffusionNet (Sharp et al. 2022), VGGT (Wang et al. 2025), TRELLIS (Xiang et al. 2025)처럼 수많은 3D 데이터로부터 __입력(이미지·텍스트·메쉬) latexmath:[\to] 출력(3D 형상·카메라·분할)__ 매핑을 일반화하여 학습합니다. 테스트 시점에 단 한 번의 순전파(feed-forward)로 새 장면을 즉시 추론합니다.
 ****
 
+[NOTE]
+====
+[[ex-l3d-12-5]]
+**연습문제 12.5.** 다음 세 시스템을 **역할 1(3D 표현 매체)**과 **역할 2(추론·생성 함수)**로 분류하고, 테스트 시점에 처음 보는 새로운 장면이나 물체가 주어졌을 때의 동작 차이를 설명해 보십시오.
+
+1. 특정 거실 사진 100장으로 학습한 표준 NeRF MLP
+2. 임의의 스마트폰 사진 5장에서 카메라 포즈와 3D 포인트맵을 예측하는 사전 학습 VGGT
+3. 가중치 latexmath:[\theta]는 고정한 채 테스트 시점에 새 물체의 잠재 코드 latexmath:[\mathbf{z}]만 최적화하는 DeepSDF 오토디코더
+====
+
 [[tab-ch12_book_summary]]
 
 .본서 1–12장을 관통하는 3D 비전 핵심 패러다임 총정리
@@ -577,6 +623,15 @@ CMU 16-825의 마지막 강의(L23)는 이 방대한 기법들을 단순한 논�
 
 . **3D 기하·물리 제약을 아키텍처의 어디에 넣었는가?** (투영 행렬·에피폴라 어텐션·열 확산처럼 수식으로 강제했는가, 아니면 대규모 데이터와 트랜스포머가 스스로 배우도록 맡겼는가?)
 
+[NOTE]
+====
+[[ex-l3d-12-6]]
+**연습문제 12.6.** 두 대의 카메라로 촬영한 미지의 실내 장면을 복원할 때, 첫 번째 카메라 좌표계를 기준으로 모든 3D 점을 예측하는 방식(DUSt3R·VGGT)과 장면의 절대 월드 좌표계를 직접 예측하는 방식을 비교해 보십시오.
+
+1. 장면과 두 카메라 전체를 3D 공간에서 동일한 강체 변환 latexmath:[(R, \mathbf{t})]만큼 회전·이동시켰을 때, 입력 이미지 쌍과 두 방식의 정답 타깃이 각각 어떻게 변하는지 확인해 보십시오.
+2. 위 4가지 체크리스트 중 "예측 좌표계" 설계가 미지의 장면에 대한 일반화 성능을 크게 좌우하는 이유를 한 문장으로 정리해 보십시오.
+====
+
 ==== 이 책 이후의 주제: 상호작용(Interaction), 물리 속성 추론, 그리고 Real2Sim
 
 원전 L01 개요에서 제시한 3D 비전의 네 번째 연구 축은 “정적인 모양 복원”을 넘어 **세상과 물리적으로 상호작용하는 3D 이해**입니다. 이 책을 완독한 독자라면 다음 세 갈래 프론티어로 자연스럽게 나아갈 수 있습니다.
@@ -603,6 +658,15 @@ CMU 16-825의 마지막 강의(L23)는 이 방대한 기법들을 단순한 논�
 . **분리된 메쉬 조각(Disconnected Components):** 의자 다리와 방석이 위상적으로 떨어져 2개의 연결 성분을 이루면 LBO의 고유값 0이 2개 등장합니다. 이 경우 두 조각 사이로는 열이 전혀 전달되지 않으므로, 전역 문맥이 필요하다면 연결 성분을 잇거나 전역 평균 풀링 특징을 함께 결합해야 합니다.
 
 . **면 와인딩(Winding) 불일치:** 일부 삼각형의 정점 순서가 시계 방향으로 뒤집혀 있으면 법선 방향이 반대가 되어 이면각 latexmath:[\theta_e]가 latexmath:[\pi - \theta_e]로 오염됩니다. 입력 메쉬의 법선 일관성(``fix_normals``)을 항상 먼저 검증합시다.
+====
+
+[NOTE]
+====
+[[ex-l3d-12-7]]
+**연습문제 12.7.** 평면 위에 나란히 놓인 두 삼각형의 단위 외향 법선이 모두 latexmath:[\hat{\mathbf{n}}_1 = \hat{\mathbf{n}}_2 = (0, 0, 1)]이라고 합시다.
+
+1. 두 번째 삼각형의 정점 와인딩(winding)이 실수로 뒤집혀 latexmath:[\hat{\mathbf{n}}_2' = (0, 0, -1)]이 되었을 때, 이면각 정의를 적용해 뒤집히기 전과 후의 내부 이면각 latexmath:[\theta_e]를 각각 계산해 보십시오.
+2. ``torch.acos`` 입력을 ``[-1 + 1e-6, 1 - 1e-6]``으로 클램핑했을 때 latexmath:[x = 1 - 10^{-6}]에서의 도함수 크기 latexmath:[\left|\frac{d}{dx}\arccos(x)\right|]를 근사 계산하고, 클램핑이 없을 때 역전파에서 ``NaN``이 발생하는 이유를 설명해 보십시오.
 ====
 
 .누적 프로젝트 체크포인트 4: 재현 가능한 최종 캡스톤

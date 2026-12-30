@@ -89,6 +89,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 여기서 latexmath:[K]가 바로 **카메라 내부 파라미터 행렬(Camera Intrinsics Matrix)**입니다. 비대칭 계수(skew) latexmath:[s]는 이미지 센서의 가로·세로 좌표축이 서로 **직교(orthogonal)**하는 현대 디지털 카메라에서는 거의 항상 latexmath:[s = 0]입니다(참고로 픽셀의 가로·세로 물리 크기가 달라 직사각형인 경우는 skew가 아니라 latexmath:[f_x \neq f_y]로 나타납니다). 동차 좌표에서 스칼라 배수 차이를 무시하는 동치 기호 latexmath:[\sim]를 쓰면 latexmath:[\tilde{\mathbf{u}} \sim K \mathbf{X}_c]로 간략히 적으며, 마지막에 3번째 원소(latexmath:[Z_c])로 앞의 두 원소를 나누는 과정을 **원근 나눗셈(Perspective Division)**이라고 부릅니다.
 
+[NOTE]
+====
+[[ex-l3d-3-1]]
+**연습문제 3.1.** 내부 파라미터가 latexmath:[f_x = f_y = 500], latexmath:[c_x = 320], latexmath:[c_y = 240], latexmath:[s = 0]인 핀홀 카메라를 생각해 봅시다.
+
+1. 카메라 앞쪽 점 latexmath:[\mathbf{X}_1 = (1, 0, 2)^T]과 카메라 뒤쪽 점 latexmath:[\mathbf{X}_2 = (-1, 0, -2)^T]을 식 latexmath:[\tilde{\mathbf{u}} \sim K \mathbf{X}_c]에 그대로 대입해 원근 나눗셈을 수행하면 각각 어떤 픽셀 좌표 latexmath:[(u, v)]가 나올까요?
+2. 두 점이 같은 픽셀에 찍히는 이유를 동차 좌표의 성질로 설명하고, latexmath:[Z_c > 0] 유효성 검사를 생략했을 때 어떤 문제가 생기는지 확인해 보십시오.
+====
+
 ===== 카메라 외부 파라미터: W2C vs. C2W
 
 이제 월드 좌표계의 점 latexmath:[\mathbf{X}_w \in \mathbb{R}^3]을 카메라 좌표계의 점 latexmath:[\mathbf{X}_c \in \mathbb{R}^3]으로 옮기는 강체 변환(Rigid Transformation)을 살펴봅시다.
@@ -118,6 +127,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 ++++
 
 즉, latexmath:[\mathbf{t} = -R\mathbf{C}]는 __카메라 좌표계에서 바라본 월드 원점의 위치__이며, 실제 월드 공간에서 카메라의 위치와 자세(pose)를 직접 나타내는 행렬은 역행렬인 **카메라-투-월드(Camera-to-World, C2W)** 행렬 latexmath:[T_{\mathrm{C2W}}]입니다.
+
+[NOTE]
+====
+[[ex-l3d-3-2]]
+**연습문제 3.2.** 어떤 카메라의 W2C 외부 파라미터가 latexmath:[Y]축 기준 latexmath:[90^\circ] 회전 행렬 latexmath:[R = \begin{bmatrix} 0 & 0 & 1 \\ 0 & 1 & 0 \\ -1 & 0 & 0 \end{bmatrix}]과 평행이동 벡터 latexmath:[\mathbf{t} = (0, 0, 5)^T]로 주어졌습니다.
+
+1. 월드 좌표계에서 이 카메라 광학 중심의 위치 latexmath:[\mathbf{C} = -R^T \mathbf{t}]를 직접 계산해 보십시오.
+2. 월드 원점 latexmath:[\mathbf{X}_w = (0, 0, 0)^T]은 이 카메라에서 어느 방향과 거리에 놓여 있으며, 만약 latexmath:[\mathbf{t}]를 카메라 위치로 착각했다면 어떤 오차가 생길까요?
+====
 
 이제 앞선 내부 투영식과 외부 변환식을 하나로 합치면 3D 월드 점에서 2D 픽셀까지의 전체 핀홀 투영 방정식이 완성됩니다.
 [stem]
@@ -322,7 +340,18 @@ y_d &= yL(r)+p_1(r^2+2y^2)+2p_2xy. \label{eq:ch03_distortion}
 \end{align}
 ++++
 
-왜곡된 정규 좌표를 latexmath:[u=f_xx_d+c_x], latexmath:[v=f_yy_d+c_y]로 바꾸면 관측 픽셀을 얻습니다. PnP는 latexmath:[K]와 3D–2D 대응 latexmath:[(\mathbf{X}_j,\mathbf{u}_j)]가 주어졌을 때 다음 재투영 오차를 최소화하는 카메라 자세를 찾습니다.
+왜곡된 정규 좌표를 latexmath:[u=f_xx_d+c_x], latexmath:[v=f_yy_d+c_y]로 바꾸면 관측 픽셀을 얻습니다.
+
+[NOTE]
+====
+[[ex-l3d-3-3]]
+**연습문제 3.3.** 접선 왜곡이 없는(latexmath:[p_1 = p_2 = 0]) 광각 렌즈에서 방사 왜곡 계수가 latexmath:[k_1 = -0.25], latexmath:[k_2 = k_3 = 0]이라고 합시다.
+
+1. 정규화 이미지 평면 위의 중심점 latexmath:[(0, 0)]과 가장자리 점 latexmath:[(0.6, 0.8)]에 식 latexmath:[x_d = x L(r)], latexmath:[y_d = y L(r)]을 적용해 왜곡된 좌표를 각각 구해 보십시오.
+2. 왜곡 전후의 원점 거리 latexmath:[r]과 latexmath:[r_d]를 비교할 때, latexmath:[k_1 < 0]은 직선을 바깥쪽으로 볼록하게(배럴 왜곡) 만들까요, 안쪽으로 오목하게(핀쿠션 왜곡) 만들까요?
+====
+
+PnP는 latexmath:[K]와 3D–2D 대응 latexmath:[(\mathbf{X}_j,\mathbf{u}_j)]가 주어졌을 때 다음 재투영 오차를 최소화하는 카메라 자세를 찾습니다.
 [stem]
 ++++
 \begin{equation}
@@ -342,6 +371,15 @@ RANSAC은 최소 대응 집합으로 후보 자세를 반복 추정하고, 재�
 ++++
 
 여기서 latexmath:[\mathcal{O}]는 실제로 관측된 카메라–점 쌍이며, latexmath:[\rho]는 Huber나 Cauchy 같은 강건 손실입니다. 모든 점이 모든 카메라에 보이지 않으므로 야코비안은 희소하고, 실무 BA 솔버는 이 희소성을 이용해 수백만 변수를 다룹니다. 또한 전역 좌표계의 게이지 자유도를 없애기 위해 첫 카메라를 고정하거나 스케일을 별도로 고정해야 합니다.
+
+[NOTE]
+====
+[[ex-l3d-3-4]]
+**연습문제 3.4.** 내부 행렬 latexmath:[K_i]가 알려진 카메라 latexmath:[m = 10]대와 3D 점 latexmath:[n = 100]개를 동시에 최적화하는 번들 조정(BA) 문제를 생각해 봅시다.
+
+1. 각 카메라 자세 latexmath:[(R_i, \mathbf{t}_i) \in SE(3)]가 6자유도, 각 3D 점이 3자유도를 가진다면 최적화 변수의 총 차원은 얼마일까요?
+2. 모든 3D 점과 평행이동 벡터를 동시에 2배 확대(latexmath:[\mathbf{X}_j \mapsto 2\mathbf{X}_j], latexmath:[\mathbf{t}_i \mapsto 2\mathbf{t}_i])했을 때 재투영 좌표 latexmath:[\pi(K_i, R_i \mathbf{X}_j + \mathbf{t}_i)]가 어떻게 변하는지 확인하고, 이것이 게이지 자유도와 어떻게 연결되는지 설명해 보십시오.
+====
 
 ==== PyTorch 방사·접선 왜곡과 반복 역왜곡
 
@@ -437,6 +475,15 @@ if __name__ == "__main__":
 
 * **에너지 보존(Energy Conservation):** 모든 출사 반구 latexmath:[\Omega]에 대해 적분한 총 반사 에너지가 입사 에너지를 넘을 수 없음, 즉 latexmath:[\int_{\Omega} f_r(\mathbf{x}, \omega_i, \omega_o) (\omega_o \cdot \mathbf{n}) \, d\omega_o \le 1].
 
+[NOTE]
+====
+[[ex-l3d-3-5]]
+**연습문제 3.5.** 방향과 무관한 상수 BRDF latexmath:[f_r(\mathbf{x}, \omega_i, \omega_o) = c]를 갖는 가상의 표면을 생각해 봅시다.
+
+1. 반구 위 코사인 적분이 latexmath:[\int_{\Omega} (\omega_o \cdot \mathbf{n}) \, d\omega_o = \pi]라는 사실을 이용해, 에너지 보존 조건을 만족하기 위한 상수 latexmath:[c]의 최댓값을 구해 보십시오.
+2. 어떤 재질이 latexmath:[f_r(\mathbf{x}, \omega_i, \omega_o) = 0.5]로 정의된다면 세 가지 물리적 BRDF 조건 중 어느 조건을 위반할까요?
+====
+
 ===== Kajiya(1986)의 렌더링 방정식
 
 이제 점 latexmath:[\mathbf{x}]에서 카메라 방향 latexmath:[\omega_o]로 나가는 총 방사휘도 latexmath:[L_o(\mathbf{x}, \omega_o)]를 표면 자체의 발광 latexmath:[L_e]와 반구 latexmath:[\Omega = \{\omega_i \in \mathbb{S}^2 : \omega_i \cdot \mathbf{n} \ge 0\}] 위 모든 입사광의 합으로 적분하면 컴퓨터 그래픽스 역사상 가장 유명한 **렌더링 방정식(The Rendering Equation)** (Kajiya 1986)을 얻습니다.
@@ -477,6 +524,15 @@ if __name__ == "__main__":
 ++++
 
 여기서 latexmath:[\boldsymbol{\rho}_d \in [0, 1\]^3]은 표면의 고유 색깔인 **알베도(Albedo)**, latexmath:[k_s]는 정반사 강도, latexmath:[\alpha > 0]은 표면의 광택도(shininess), latexmath:[\mathbf{v} = \omega_o]는 시선 방향, latexmath:[\mathbf{h}]는 광원 방향과 시선 방향의 중간 벡터(halfway vector)입니다. latexmath:[\frac{1}{\pi}] 인자는 람베르트 BRDF latexmath:[f_r = \boldsymbol{\rho}_d / \pi]를 반구 전체에 대해 latexmath:[\int_\Omega \cos\theta \, d\omega = \pi]로 적분했을 때 에너지 보존을 정확히 맞추기 위해 등장합니다. 예를 들어 알베도가 latexmath:[\rho_d = 0.8], 광원 세기가 latexmath:[L_{\mathrm{dir}} = \pi]일 때 빛이 정면(latexmath:[\theta = 0^\circ])으로 들어오면 확산 밝기는 latexmath:[(0.8/\pi) \cdot \cos 0^\circ \cdot \pi = 0.800]이지만, latexmath:[45^\circ] 비스듬히 들어오면 latexmath:[0.8 \cdot \cos 45^\circ \approx 0.566]으로 줄어듭니다.
+
+[NOTE]
+====
+[[ex-l3d-3-6]]
+**연습문제 3.6.** 람베르트 확산 + Blinn-Phong 정반사 모델에서 단위 법선 latexmath:[\mathbf{n} = (0, 0, 1)^T], 시선 방향 latexmath:[\mathbf{v} = (0, 0, 1)^T], 광원 세기 latexmath:[L_{\mathrm{dir}} = \pi], 알베도 latexmath:[\rho_d = 0.6], 정반사 파라미터 latexmath:[k_s = 0.2], latexmath:[\alpha = 2]라고 합시다.
+
+1. 광원이 정면 latexmath:[\mathbf{l} = (0, 0, 1)^T]에 있을 때 출사 방사휘도 latexmath:[L_o]를 계산해 보십시오.
+2. 광원이 표면 뒤쪽 latexmath:[\mathbf{l} = (0, 0.8, -0.6)^T]로 이동했을 때 latexmath:[\mathbf{n} \cdot \mathbf{h}]의 부호는 무엇일까요? 이를 통해 정반사 항에 지시 함수 latexmath:[\mathbb{I}\lbrack \mathbf{n} \cdot \mathbf{l} > 0 \rbrack]가 왜 필요한지 설명해 보십시오.
+====
 
 .람베르트(확산) vs. 거울(정반사) BRDF의 두 극단과 8장 재조명의 포석
 ****
@@ -596,6 +652,15 @@ if __name__ == "__main__":
 
 여기서 latexmath:[\gamma > 0]은 깊이 경쟁의 날카로움을 조절하는 파라미터이며, latexmath:[\epsilon]은 배경 가중치 latexmath:[w_b(p)]를 결정하는 상수입니다(따라서 latexmath:[\sum_j w_j(p) + w_b(p) = 1]이 항상 성립하며, 실전 구현에서는 latexmath:[\gamma]가 작을 때의 오버플로를 막기 위해 분자·분모의 지수 항에서 최댓값을 빼는 log-sum-exp 안정화를 적용합니다). 앞선 Soft Rasterizer 확률·실루엣·소프트 Z-집계 식의 모든 연산이 매끄러운 초등 함수로 이루어져 있으므로, 2D 픽셀 손실로부터 삼각형 정점 좌표와 카메라 파라미터까지 연쇄 법칙(Chain Rule)으로 직접 미분할 수 있습니다.
 
+[NOTE]
+====
+[[ex-l3d-3-7]]
+**연습문제 3.7.** 두 삼각형 latexmath:[f_1, f_2]가 겹쳐 있는 픽셀 latexmath:[p]에서 각 삼각형의 덮임 확률이 latexmath:[D_1(p) = 0.8], latexmath:[D_2(p) = 0.5]라고 합시다.
+
+1. 실루엣 확률 식 latexmath:[I_s(p) = 1 - \prod_{j=1}^{M} (1 - D_j(p))]을 이용해 이 픽셀의 전체 실루엣 확률 latexmath:[I_s(p)]를 계산해 보십시오.
+2. 픽셀 latexmath:[p]가 삼각형 latexmath:[f_1]의 경계선 바로 위(latexmath:[d(p, f_1) = 0])에 놓일 때 latexmath:[D_1(p)]는 latexmath:[\sigma > 0] 값과 무관하게 항상 얼마가 될까요? 또한 latexmath:[\sigma]를 지나치게 작게 잡으면 경계에서 떨어진 픽셀의 기울기가 왜 소실되는지 생각해 보십시오.
+====
+
 ===== 광선 투사(Ray Casting)와 역렌더링 최적화 루프
 
 래스터화가 “3D 도형 latexmath:[\rightarrow] 2D 픽셀” 방향으로 순회한다면, **광선 투사(Ray Casting)**는 정반대로 “2D 픽셀 latexmath:[\rightarrow] 3D 공간” 방향으로 광선을 쏩니다. 1절에서 구현한 ``unproject_pixels``를 통해 픽셀 latexmath:[\mathbf{u}]에 대응하는 카메라 중심 latexmath:[\mathbf{o} = \mathbf{C}]와 단위 광선 방향 latexmath:[\mathbf{d}]를 얻으면 광선 위의 모든 점은 매개변수 latexmath:[t \ge 0]으로 표현됩니다.
@@ -608,6 +673,15 @@ if __name__ == "__main__":
 ++++
 
 광선 투사는 특히 2장에서 배운 암시적 표현(SDF, Occupancy)이나 3부에서 다룰 NeRF (Mildenhall et al. 2020)의 볼륨 렌더링과 궁합이 완벽합니다. 광선 위를 따라 여러 점 latexmath:[\mathbf{r}(t_k)]를 샘플링해 신경망에 통과시키기만 하면 별도의 메쉬 변환 없이도 자연스럽게 미분 가능한 렌더링이 이루어집니다. 반대로 3D Gaussian Splatting(3DGS) (Kerbl et al. 2023)처럼 수백만 개의 명시적 프리미티브를 초고속으로 그릴 때는 래스터화(스플래팅) 계열이 압도적으로 빠릅니다.
+
+[NOTE]
+====
+[[ex-l3d-3-8]]
+**연습문제 3.8.** 카메라 중심이 latexmath:[\mathbf{o} = (0, 0, -4)^T]이고 어떤 픽셀의 단위 광선 방향이 latexmath:[\mathbf{d} = (0, 0, 1)^T]일 때, 광선 방정식 latexmath:[\mathbf{r}(t) = \mathbf{o} + t\mathbf{d}]를 생각해 봅시다.
+
+1. 이 광선이 원점에 중심을 둔 반지름 1인 구(latexmath:[\|\mathbf{x}\|_2 = 1])와 처음 만나는 지점의 매개변수 latexmath:[t]와 3D 교점 좌표를 구해 보십시오.
+2. 해상도가 latexmath:[128 \times 128]인 이미지 전체에 대해 픽셀마다 광선을 1개씩 쏘고 각 광선에서 64개 점을 샘플링한다면, 한 번의 렌더링에서 신경망(MLP)을 총 몇 번 질의해야 할까요?
+====
 
 결국 렌더링 방식을 불문하고 **역렌더링(Inverse Rendering) 최적화**는 다음 목적 함수를 경사 하강법으로 최소화하는 통일된 루프로 요약됩니다.
 [stem]

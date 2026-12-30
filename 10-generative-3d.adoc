@@ -81,6 +81,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 **작은 수치 예제:** 머그컵의 보이지 않는 왼쪽·오른쪽 손잡이 영역의 복셀 점유율을 2차원 벡터 latexmath:[S = [o_{\mathrm{left}}, o_{\mathrm{right}}\]^\top]로 표현해 봅시다. 사진 latexmath:[I]가 주어졌을 때 손잡이가 왼쪽에 있을 확률이 latexmath:[0.5] (latexmath:[S_1 = [1, 0\]^\top]), 오른쪽에 있을 확률이 latexmath:[0.5] (latexmath:[S_2 = [0, 1\]^\top])라면, 조건부 기댓값 유도 식의 최적 회귀 해는 latexmath:[\hat{S}^* = 0.5 [1, 0\]^\top + 0.5 [0, 1\]^\top = [0.5, 0.5\]^\top]입니다. 결국 양쪽 모두 불확실한 점유율 latexmath:[0.5]를 갖는 반투명·흐릿한 형상이 만들어집니다. 이 결과는 데이터 분포 latexmath:[p(S \mid I)]가 유한한 분산을 가질 때 전역적으로 성립하며, 신경망 용량을 아무리 키워도(무한 표현력 가정 하에서도) 피할 수 없는 손실 함수 자체의 성질입니다.
 
+[NOTE]
+====
+[[ex-l3d-10-1]]
+**연습문제 10.1.** 단일 이미지 latexmath:[I]가 주어졌을 때 가려진 1차원 형상 변수 latexmath:[S]가 각각 확률 latexmath:[0.5]로 latexmath:[S = -1] 또는 latexmath:[S = 1]의 두 모드를 따른다고 합시다.
+
+1. latexmath:[L_2] 회귀 손실의 최적 예측값 latexmath:[\hat{S}^*_{L_2} = \mathbb{E}\lbrack S \mid I\rbrack]와 그때의 기대 제곱 오차 latexmath:[\mathbb{E}\lbrack(S - \hat{S}^*_{L_2})^2 \mid I\rbrack]를 구해 보십시오.
+2. 손실 함수를 latexmath:[L_1] 손실 latexmath:[g(\hat{S}) = \mathbb{E}\lbrack |S - \hat{S}| \mid I\rbrack]로 바꾸면 흐릿한 중간값이 완전히 사라질까요? 구간 latexmath:[\hat{S} \in \lbrack -1, 1\rbrack]에서 latexmath:[g(\hat{S})]의 값을 직접 계산하여 확인해 보십시오.
+====
+
 이제 분포 latexmath:[p(\mathbf{x}_0)]에서 직접 표본을 뽑기 위한 **확산 모델(DDPM)**의 수학적 구조를 정리해 봅시다. 원본 데이터 latexmath:[\mathbf{x}_0 \sim q(\mathbf{x}_0)] (2D 이미지 또는 3D 표현)에 대해, 미리 정해진 분산 스케줄 latexmath:[\{\beta_t \in (0, 1)\}_{t=1}^T]에 따라 latexmath:[T]단계에 걸쳐 가우시안 노이즈를 추가하는 **정방향 과정(Forward Process)**은 마르코프 연쇄로 정의됩니다.
 [stem]
 ++++
@@ -129,6 +138,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 **작은 수치 직관:** 1차원 깨끗한 데이터가 latexmath:[x_0 = 1.0]에 모여 있고 latexmath:[\sqrt{\bar{\alpha}_t} = 0.8], latexmath:[\sqrt{1 - \bar{\alpha}_t} = 0.6], 섞인 노이즈가 latexmath:[\epsilon = 0.5]라고 합시다. 그러면 노이즈가 섞인 점은 latexmath:[x_t = 0.8(1.0) + 0.6(0.5) = 1.1]로 중심(latexmath:[0.8] 부근)보다 오른쪽(양의 방향)으로 밀려났습니다. 이때 노이즈 예측기 latexmath:[\hat{\epsilon}_\phi \approx 0.5]에 마이너스를 붙인 방향(latexmath:[-\hat{\epsilon}_\phi = -0.5 < 0])은 정확히 왼쪽(latexmath:[1.1 \to 0.8], 즉 확률밀도가 높은 데이터 중심 쪽)을 가리킵니다.
 
 즉, “예측된 노이즈를 빼는 방향(latexmath:[-\hat{\boldsymbol{\epsilon}}_\phi])”이 곧 “데이터 분포에서 확률밀도가 더 높은 그럴듯한 영역으로 올라가는 오르막길 방향”입니다. 이 한 줄의 통찰이 바로 다음 절에서 다룰 Score Distillation Sampling의 심장부가 됩니다.
+
+[NOTE]
+====
+[[ex-l3d-10-2]]
+**연습문제 10.2.** 2단계 DDPM 분산 스케줄이 latexmath:[\beta_1 = 0.2], latexmath:[\beta_2 = 0.55]로 주어졌다고 합시다.
+
+1. latexmath:[\alpha_1, \alpha_2, \bar{\alpha}_2]를 구하고, 1차원 깨끗한 데이터 latexmath:[x_0 = 2.0]과 노이즈 latexmath:[\epsilon = -1.0]에 대해 닫힌 형태 정방향 식을 적용해 latexmath:[x_2]를 직접 계산해 보십시오.
+2. 스코어 함수 관계식 latexmath:[\nabla_{\mathbf{x}_t} \log p_t(\mathbf{x}_t) \approx -\frac{1}{\sqrt{1 - \bar{\alpha}_t}}\hat{\boldsymbol{\epsilon}}_\phi(\mathbf{x}_t, t)]에서 노이즈가 거의 없는 경계 극한(latexmath:[\bar{\alpha}_t \to 1])으로 가면 계수가 어떻게 변하며, 이것이 수치적으로 어떤 문제를 일으킬 수 있을까요?
+====
 
 ==== DDPM 정방향 노이즈 주입과 학습 손실 구현
 
@@ -314,6 +332,15 @@ DDPM MSE loss: 1.3204 | float64 add_noise dtype: torch.float64
 
 **작은 수치 예제:** 1차원 픽셀 값 latexmath:[x = g(\theta) = 0.2] (너무 어두운 상태)에 latexmath:[\sqrt{\bar{\alpha}_t} = 0.8], latexmath:[\sqrt{1-\bar{\alpha}_t} = 0.6], 실제 노이즈 latexmath:[\epsilon = 0.5]가 섞여 latexmath:[z_t = 0.8(0.2) + 0.6(0.5) = 0.46]이 되었다고 합시다. 만약 비평가 U-Net이 “프롬프트상 원래 픽셀은 latexmath:[0.7]쯤 밝아야 하므로, latexmath:[z_t=0.46]에 섞인 노이즈는 latexmath:[\hat{\epsilon}_\phi = -0.17] 정도일 것”이라고 예측했다면, 잔차는 latexmath:[\hat{\epsilon}_\phi - \epsilon = -0.17 - 0.5 = -0.67 < 0]입니다. 경사 하강법 업데이트 latexmath:[\theta \leftarrow \theta - \eta (\hat{\epsilon}_\phi - \epsilon)\frac{\partial x}{\partial \theta}]는 latexmath:[x]를 latexmath:[+0.67\eta] 방향으로 밀어 올려 latexmath:[x]를 밝게(latexmath:[0.2 \to 0.7] 방향) 교정합니다.
 
+[NOTE]
+====
+[[ex-l3d-10-3]]
+**연습문제 10.3.** 1차원 렌더링 픽셀 latexmath:[x = g(\theta) = 0.4] (단, latexmath:[\frac{\partial x}{\partial \theta} = 1])에 대해 가중치 latexmath:[w(t) = 0.5], 실제 노이즈 latexmath:[\epsilon = 0.2], 무조건부 예측 latexmath:[\hat{\epsilon}_\phi(z_t; \varnothing, t) = 0.1], 조건부 예측 latexmath:[\hat{\epsilon}_\phi(z_t; y, t) = 0.3]이 주어졌습니다.
+
+1. CFG 강도 latexmath:[s = 0], latexmath:[s = 1], latexmath:[s = 50] 각각에 대해 latexmath:[\hat{\epsilon}_\phi^s]를 계산하고, latexmath:[s = 0]과 latexmath:[s = 1]이 각각 어떤 모델에 해당하는지 설명해 보십시오.
+2. 학습률 latexmath:[\eta = 0.1]로 1스텝 경사 하강을 수행할 때 latexmath:[s = 1]과 latexmath:[s = 50]에서 갱신된 픽셀값 latexmath:[x_{\mathrm{new}}]를 비교하고, 지나치게 큰 latexmath:[s]가 색상 과포화나 범위 이탈을 일으키는 이유를 확인해 보십시오.
+====
+
 한편, **Zero-1-to-3**(Liu et al. 2023)는 입력 이미지 latexmath:[I]와 상대 카메라 회전·이동 latexmath:[(R, T)]가 주어졌을 때 목표 시점 이미지 latexmath:[I_{(R,T)}]의 잠재 표현 latexmath:[\mathbf{z}_t]를 예측하도록 다음 목적 함수로 2D 확산 모델을 미세 조정합니다.
 [stem]
 ++++
@@ -455,6 +482,15 @@ SDS 1-step distance to target: 16.0000 -> 14.3771
 ....
 ``detach()`` 대리 손실과 커스텀 ``autograd.Function``의 기울기 차이가 ``0.00e+00``(부동소수점 정밀도 한계 내)이고, ``compute_sds_grad``를 거친 1스텝 경사 하강 후 목표 ``target_x``까지의 L2 거리가 뚜렷하게 감소하면 정상입니다.
 
+[NOTE]
+====
+[[ex-l3d-10-4]]
+**연습문제 10.4.** ``sds_loss_detach``가 계산하는 대리 손실 latexmath:[\mathcal{L}_{\mathrm{surrogate}}(\mathbf{x}) = \frac{1}{2}\|\mathbf{x} - \mathbf{c}\|_2^2] (여기서 latexmath:[\mathbf{c} = \operatorname{stopgrad}(\mathbf{x} - \mathbf{g})])를 살펴봅시다.
+
+1. latexmath:[\frac{\partial \mathcal{L}_{\mathrm{surrogate}}}{\partial \mathbf{x}}]와 스칼라 손실값 latexmath:[\mathcal{L}_{\mathrm{surrogate}}(\mathbf{x})] 자체를 각각 latexmath:[\mathbf{g}]로 나타내 보고, 이 스칼라 손실 곡선을 3D 품질 수렴 지표로 그대로 믿으면 안 되는 이유를 설명해 보십시오.
+2. 만약 구현 중 실수로 ``.detach()``를 빼먹어 ``target = x - grad`` (단, ``grad``는 ``torch.no_grad()`` 내부에서 계산된 상수 텐서)로 작성했다면, ``loss.backward()`` 후 ``x.grad``는 무엇이 될까요?
+====
+
 [[fig-ch10_sds_vs_native_3d]]
 .개념 흐름 요약: 2D 증류(SDS) vs. 네이티브 3D 잠재 확산(SLAT)
 ****
@@ -515,6 +551,15 @@ SDS 1-step distance to target: 16.0000 -> 14.3771
 
 여기서 latexmath:[L \ll N^3]은 활성 복셀의 개수, latexmath:[\mathbf{p}_i]는 latexmath:[i]번째 활성 복셀의 정수 3D 격자 좌표, latexmath:[\mathbf{z}_i]는 해당 위치의 국소 기하·외형 잠재 벡터입니다. latexmath:[N=64]일 때 latexmath:[N^3 = 262{,}144]이지만, 실제 물체 표면을 덮는 활성 복셀 수 latexmath:[L]은 보통 latexmath:[5{,}000 \sim 20{,}000]개 수준이므로 메모리와 연산량이 latexmath:[10\sim 50]배 줄어듭니다.
 
+[NOTE]
+====
+[[ex-l3d-10-5]]
+**연습문제 10.5.** 격자 해상도 latexmath:[N = 64], 복셀당 잠재 특징 차원 latexmath:[D = 8]이고, 특징은 ``float32`` (4바이트), 정수 좌표는 ``int32`` (4바이트)로 저장한다고 합시다. (단, latexmath:[1\,\mathrm{MiB} = 1024^2 = 1{,}048{,}576]바이트입니다.)
+
+1. 모든 복셀을 저장하는 밀집 latexmath:[64^3 \times 8] 특징 텐서의 메모리 크기를 바이트와 MiB 단위로 계산해 보십시오.
+2. 활성 복셀이 latexmath:[L = 16{,}384]개인 희소 SLAT 표현(``feats`` 크기 latexmath:[\lbrack L, 8\rbrack], ``coords`` 크기 latexmath:[\lbrack L, 3\rbrack])의 총 메모리 크기와 밀집 격자 대비 압축 비율은 얼마일까요?
+====
+
 TRELLIS는 1단계(희소 구조 생성)와 2단계(SLAT 특징 생성) 모두에 **Rectified Flow(조건부 흐름 매칭, Conditional Flow Matching)**를 사용합니다. 데이터 표본 latexmath:[\mathbf{x}_0]와 표준 가우시안 노이즈 latexmath:[\boldsymbol{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})] 사이를 시각 latexmath:[t \in [0, 1\]]에 따라 직선 경로로 선형 보간합니다.
 [stem]
 ++++
@@ -539,6 +584,15 @@ TRELLIS는 1단계(희소 구조 생성)와 2단계(SLAT 특징 생성) 모두�
 **작은 수치 예제(Rectified Flow 직선 경로):** 1차원 깨끗한 잠재 값 latexmath:[x_0 = 2.0]과 노이즈 latexmath:[\epsilon = -1.0]을 시각 latexmath:[t = 0.25]에서 선형 보간하면 latexmath:[x_{0.25} = (1 - 0.25)(2.0) + 0.25(-1.0) = 1.5 - 0.25 = 1.25]이며, 신경망이 맞혀야 할 목표 속도는 시각 latexmath:[t]에 관계없이 상수 latexmath:[v = \epsilon - x_0 = -1.0 - 2.0 = -3.0]입니다. 추론 시 노이즈 latexmath:[x_1 = -1.0]에서 출발해 오일러 스텝 latexmath:[x_0 = x_1 - \Delta t \cdot v = -1.0 - 1.0 \times (-3.0) = 2.0]을 밟으면 직선 경로를 따라 곧장 목표 값 latexmath:[2.0]에 도달합니다.
 
 추론 시에는 순수 노이즈 latexmath:[\mathbf{x}_1 \sim \mathcal{N}(\mathbf{0}, \mathbf{I})]에서 출발해 상미분방정식(ODE) latexmath:[\frac{d\mathbf{x}_t}{dt} = \mathbf{v}_\theta(\mathbf{x}_t, t, c)]를 latexmath:[t=1 \to 0] 방향으로 적분(예: 12–25스텝 오일러/휴엔 적분기)합니다. DDPM의 곡선 궤적보다 경로가 직선에 가까워 훨씬 적은 스텝으로 선명한 3D 잠재 표현 latexmath:[\mathbf{z}]를 얻을 수 있습니다.
+
+[NOTE]
+====
+[[ex-l3d-10-6]]
+**연습문제 10.6.** 2차원 잠재 벡터 latexmath:[\mathbf{x}_0 = \lbrack 1, -2\rbrack^\top]과 노이즈 latexmath:[\boldsymbol{\epsilon} = \lbrack -3, 2\rbrack^\top]에 대한 Rectified Flow 경로를 생각해 봅시다.
+
+1. 시각 latexmath:[t = 0.5]에서의 보간점 latexmath:[\mathbf{x}_{0.5}]와 목표 속도 latexmath:[\mathbf{v} = \boldsymbol{\epsilon} - \mathbf{x}_0]를 구한 뒤, latexmath:[\mathbf{x}_1 = \boldsymbol{\epsilon}]에서 출발해 간격 latexmath:[\Delta t = 0.5]로 오일러 스텝 2회(latexmath:[\mathbf{x}_{t - \Delta t} = \mathbf{x}_t - \Delta t \cdot \mathbf{v}])를 밟아 latexmath:[\mathbf{x}_0]로 정확히 복원되는지 확인해 보십시오.
+2. 만약 또 다른 쌍 latexmath:[\mathbf{x}_0' = \lbrack -3, -2\rbrack^\top], latexmath:[\boldsymbol{\epsilon}' = \lbrack 1, 2\rbrack^\top]이 동일한 확률 latexmath:[0.5]로 발생하여 latexmath:[t = 0.5]에서 정확히 같은 점 latexmath:[\mathbf{x}_{0.5}]를 교차한다면, MSE 손실 latexmath:[\mathcal{L}_{\mathrm{CFM}}]을 최소화하는 최적 속도장 latexmath:[\mathbf{v}^*(\mathbf{x}_{0.5}, 0.5)]는 무엇이며 이것이 실전에서 1스텝 오일러 적분을 부정확하게 만드는 이유는 무엇일까요?
+====
 
 ==== 희소 구조화 3D 잠재 표현(SLAT)의 흐름 매칭 손실
 
@@ -648,6 +702,15 @@ CFM loss: 2.0258, sampled shape: (128, 16)
 . **Zero-1-to-3 기반 복원 시 고스팅(Ghosting)과 흐린 뒷면:** __증상:__ 생성된 여러 시점으로 NeRF/3DGS를 학습했는데 뒷면이 이중으로 겹치거나 뿌옇게 뜹니다. __원인:__ Zero-1-to-3가 시점마다 독립적으로 샘플링해 기하학적으로 모순된 뷰들을 내놓았고, 입력 이미지의 고도각(elevation) 추정이 틀렸을 가능성이 큽니다. __해결:__ SyncDreamer(Liu et al. 2024)처럼 시점 간 동기화된 멀티뷰 확산을 사용하거나, 입력 객체의 초기 고도각 추정기를 점검합니다.
 
 . **희소 3D 잠재 확산(SLAT)의 표면 구멍 및 얇은 구조 누락:** __증상:__ 머그컵 손잡이나 의자 다리처럼 얇은 구조가 중간에 끊어지거나 표면에 구멍이 뚫립니다. __원인:__ 1단계 희소 구조 생성기에서 해당 영역의 복셀 점유 확률이 임계값을 넘지 못해 활성 좌표 latexmath:[\mathbf{p}_i] 자체가 누락되었습니다. __해결:__ 1단계 점유 임계값(threshold)을 보수적으로 낮추어 표면 주변 활성 복셀을 여유 있게 확보한 뒤, 2단계 SLAT 디코더가 투명도나 SDF 부호로 정밀한 경계를 다듬도록 유도합니다.
+
+[NOTE]
+====
+[[ex-l3d-10-7]]
+**연습문제 10.7.** 2단계 SLAT 모델이 latexmath:[64^3] 해상도에서 두께가 1복셀인 머그컵 손잡이를 생성하는 상황을 가정해 봅시다. 1단계 희소 구조 생성기가 몸통 복셀에는 점유 확률 latexmath:[0.95]를, 손잡이 복셀에는 latexmath:[0.42]를 예측했습니다.
+
+1. 1단계 임계값을 latexmath:[\tau = 0.5]로 고정했을 때, 2단계 SLAT 특징 생성기와 디코더가 아무리 완벽하더라도 최종 3D 결과물에서 손잡이가 복원되지 않는 이유는 무엇일까요?
+2. 반대로 모든 누락을 막겠다며 경계값 latexmath:[\tau = 0.0]으로 낮추어 모든 복셀을 활성화하면 SLAT 아키텍처의 핵심 이점에 어떤 일이 벌어질까요?
+====
 
 === 핵심 요약 및 연습문제
 

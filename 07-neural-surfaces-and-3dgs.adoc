@@ -63,6 +63,12 @@ NeRF는 공간의 모든 점에 부피 밀도 latexmath:[\sigma(\mathbf{x}) \ge 
 \end{equation}
 ++++
 
+[NOTE]
+====
+[[ex-l3d-7-1]]
+**연습문제 7.1.** 스피어 트레이싱의 1-립시츠 조건이 깨질 때 어떤 실패가 발생하는지 확인해 보십시오. 원점에 중심을 둔 반지름 latexmath:[1]인 구의 SDF에 latexmath:[4]를 곱한 함수 latexmath:[g(\mathbf{x}) = 4(\|\mathbf{x}\|_2 - 1)]이 주어졌습니다. 카메라 latexmath:[\mathbf{o} = (0, 0, -2)^T]에서 방향 latexmath:[\mathbf{d} = (0, 0, 1)^T]로 latexmath:[t_0 = 0]에서 스피어 트레이싱을 한 스텝 적용했을 때 latexmath:[t_1]과 점 latexmath:[\mathbf{r}(t_1)]을 구하고, 왜 구와 교차하지 못하고 실패하는지 설명해 보십시오.
+====
+
 이제 핵심인 **미분 가능 근 찾기(Differentiable Root Finding)**를 유도해 봅시다 (Yariv et al. 2020). 파라미터 latexmath:[\theta]가 미세하게 변하면 표면이 움직이므로 교차 거리 latexmath:[t^*] 역시 latexmath:[\theta]의 함수 latexmath:[t^*(\theta)]가 됩니다. 교차점 latexmath:[\mathbf{x}^*(\theta) = \mathbf{o} + t^*(\theta)\mathbf{d}]에서는 모든 latexmath:[\theta]에 대해 항상 다음 항등식이 성립합니다.
 [stem]
 ++++
@@ -104,6 +110,15 @@ NeRF는 공간의 모든 점에 부피 밀도 latexmath:[\sigma(\mathbf{x}) \ge 
 ++++
 
 **간단한 수치 예제:** 원점에 중심을 두고 반지름이 latexmath:[R=1]인 구 latexmath:[f_R(\mathbf{x}) = \|\mathbf{x}\|_2 - R]을 생각해 봅시다. 카메라가 latexmath:[\mathbf{o} = (0, 0, -3)^T]에 있고 광선이 latexmath:[\mathbf{d} = (0, 0, 1)^T]로 향하면, 교차점은 latexmath:[t^* = 2], latexmath:[\mathbf{x}^* = (0, 0, -1)^T]입니다. 이때 latexmath:[\nabla_{\mathbf{x}} f_R(\mathbf{x}^*) = \mathbf{x}^*/\|\mathbf{x}^*\|_2 = (0, 0, -1)^T]이므로 내적은 latexmath:[\nabla_{\mathbf{x}} f_R \cdot \mathbf{d} = -1]이고, latexmath:[\frac{\partial f_R}{\partial R} = -1]입니다. 위 식에 대입하면 latexmath:[\frac{\partial t^*}{\partial R} = -\frac{-1}{-1} = -1]이 됩니다. 실제로 기하학적 해석해가 latexmath:[t^*(R) = 3 - R]이므로 latexmath:[\frac{dt^*}{dR} = -1]과 정확히 일치합니다!
+
+[NOTE]
+====
+[[ex-l3d-7-2]]
+**연습문제 7.2.** 음함수 정리 미분 공식을 새로운 기하와 퇴화 조건에 적용해 보십시오.
+
+1. 평면 SDF latexmath:[f_h(\mathbf{x}) = z - h]와 카메라 latexmath:[\mathbf{o} = (0, 0, 2)^T], 비스듬한 단위 광선 latexmath:[\mathbf{d} = (\frac{\sqrt{3}}{2}, 0, -\frac{1}{2})^T]에 대해 latexmath:[h = 0]일 때 교차 거리 latexmath:[t^*]와 기울기 latexmath:[\frac{\partial t^*}{\partial h}]를 공식으로 구하고 해석해와 비교해 보십시오.
+2. 반지름 latexmath:[R = 1]인 구 latexmath:[f_R(\mathbf{x}) = \|\mathbf{x}\|_2 - R]에서 광선이 latexmath:[\mathbf{o} = (1, 0, -3)^T], latexmath:[\mathbf{d} = (0, 0, 1)^T]로 실루엣을 정확히 스칠 때 분모 latexmath:[\nabla_{\mathbf{x}} f_R(\mathbf{x}^*) \cdot \mathbf{d}]는 얼마이며, 왜 기울기가 발산할까요?
+====
 
 .음함수 정리의 실전 구현 트릭과 표면 렌더링의 한계
 ****
@@ -277,6 +292,12 @@ NeuS는 이 문제를 정면으로 뒤집어 풉니다. 목표는 명확합니�
 
 이 식은 광선이 국소 평면 표면을 통과할 때 **국소 평면·단조 SDF 가정 아래 1차 무편향(first-order unbiased)** 성질을 만족하며, 동시에 앞쪽 표면이 뒤쪽 표면을 가리는 **가림 현상(occlusion-aware)**도 자연스럽게 처리합니다.
 
+[NOTE]
+====
+[[ex-l3d-7-3]]
+**연습문제 7.3.** 선명도 latexmath:[s = 1]인 NeuS에서 광선이 물체 내부로 진입하는 구간(latexmath:[f(t_0) = 0], latexmath:[f(t_1) = -\ln 3])과, 반대로 물체 밖으로 빠져나가는 구간(latexmath:[f(t_2) = -\ln 3], latexmath:[f(t_3) = 0])을 생각해 보십시오. 로지스틱 시그모이드 latexmath:[\Phi_1(x) = (1 + e^{-x})^{-1}]을 이용해 각 구간의 이산 불투명도 latexmath:[\alpha_0]와 latexmath:[\alpha_2]를 손으로 계산하고, latexmath:[\max(\cdot, 0)] 클램핑이 없다면 latexmath:[\alpha_2]가 어떤 비물리적 값을 갖게 되는지 확인해 보십시오.
+====
+
 ===== Eikonal 정규화 손실
 
 신경망 latexmath:[f_\theta(\mathbf{x})]가 색상 손실만 최소화하다 보면 실제 거리 함수의 성질을 잃어버릴 수 있습니다. 이를 방지하기 위해 공간 어디서나 SDF 기울기의 크기가 latexmath:[1]이 되도록 강제하는 **아이코날 손실(Eikonal Loss)** (Gropp et al. 2020)을 함께 최적화합니다.
@@ -292,6 +313,15 @@ NeuS는 이 문제를 정면으로 뒤집어 풉니다. 목표는 명확합니�
 ++++
 
 여기서 latexmath:[\mathcal{X}]는 광선 위 샘플 점들의 집합이며, 통상 latexmath:[\lambda_{\mathrm{eik}} \approx 0.1]을 사용합니다.
+
+[NOTE]
+====
+[[ex-l3d-7-4]]
+**연습문제 7.4.** 아이코날 손실 latexmath:[\mathcal{L}_{\mathrm{eik}}]의 성질을 두 가지 사례로 점검해 보십시오.
+
+1. 앞선 반례의 함수 latexmath:[g(\mathbf{x}) = 4(\|\mathbf{x}\|_2 - 1)]에 대해 latexmath:[\mathbf{x} \neq \mathbf{0}]인 임의의 샘플 점에서 latexmath:[\|\nabla_{\mathbf{x}} g(\mathbf{x})\|_2]와 아이코날 손실 latexmath:[\mathcal{L}_{\mathrm{eik}}] 값은 얼마일까요?
+2. 반대로 모든 점에서(또는 거의 모든 점에서) latexmath:[\mathcal{L}_{\mathrm{eik}} = 0]을 완벽히 만족하지만, 0-등위면이 아예 존재하지 않거나 단순 평면에 불과한 함수 latexmath:[f(\mathbf{x})]의 예시를 하나씩 만들어 보십시오.
+====
 
 .VolSDF vs. NeuS: 왜 표면 교차점에 가중치 피크를 맞춰야 하는가?
 ****
@@ -442,6 +472,15 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 
 가 항상 성립합니다(latexmath:[R]은 직교 행렬이고 latexmath:[S]의 대각 원소가 모두 양수이므로 latexmath:[S^T R^T \mathbf{v} \neq \mathbf{0}]). 따라서 경사 하강법이 어떤 업데이트를 가해도 latexmath:[\boldsymbol{\Sigma}]의 양의 정부호성이 영구히 보장됩니다!
 
+[NOTE]
+====
+[[ex-l3d-7-5]]
+**연습문제 7.5.** 3DGS 공분산 분해 latexmath:[\boldsymbol{\Sigma} = R S S^T R^T]와 양의 정부호성 조건을 직접 손으로 확인해 보십시오.
+
+1. latexmath:[z]축을 중심으로 latexmath:[90^\circ] 회전하는 행렬 latexmath:[R = \begin{pmatrix} 0 & -1 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & 1 \end{pmatrix}]과 스케일 latexmath:[S = \mathrm{diag}(2, 1, 1)]일 때 latexmath:[\boldsymbol{\Sigma} = R S S^T R^T]를 계산해 보십시오. 원래 latexmath:[x]축으로 길던 타원체가 어느 축으로 길어졌나요?
+2. 제약 없이 최적화하다가 latexmath:[\boldsymbol{\Sigma}_{\mathrm{bad}} = \begin{pmatrix} 1 & 2 & 0 \\ 2 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}]가 되었을 때, latexmath:[\mathbf{v} = (1, -1, 0)^T]에 대해 latexmath:[\mathbf{v}^T \boldsymbol{\Sigma}_{\mathrm{bad}} \mathbf{v}]를 계산하고 왜 유효한 가우시안이 될 수 없는지 설명해 보십시오.
+====
+
 ===== EWA 스플래팅 야코비안 투영
 
 이제 월드 좌표계의 3D 가우시안 latexmath:[(\boldsymbol{\mu}, \boldsymbol{\Sigma})]를 카메라 화면(2D 픽셀 평면)으로 투영해 봅시다. 카메라 외부 파라미터(월드 latexmath:[\to]카메라 회전 latexmath:[W \in SO(3)]와 평행이동 latexmath:[\mathbf{p}_W \in \mathbb{R}^3])를 적용하면, 카메라 좌표계에서의 중심은 열벡터 기준으로 latexmath:[\mathbf{t} = (t_x, t_y, t_z)^T = W\boldsymbol{\mu} + \mathbf{p}_W]가 되고 공분산은 latexmath:[W \boldsymbol{\Sigma} W^T]가 됩니다. (PyTorch 배치 코드에서는 가우시안 ``G``개를 행벡터 ``[G, 3]``로 쌓아 두므로, 열벡터 식 latexmath:[W\boldsymbol{\mu}]가 전치된 행렬곱 ``mu @ W_rot.T + t_cam``으로 구현됩니다.)
@@ -470,6 +509,12 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 
 **작은 수치 예제(2D 타원 투영):** 초점거리 latexmath:[f_x = f_y = 100]인 카메라 정면 latexmath:[\mathbf{t} = (0, 0, 2)^T]에 반지름이 latexmath:[0.1]인 구형 가우시안(latexmath:[W\boldsymbol{\Sigma}W^T = 0.01\,I_3])이 놓여 있다고 합시다. 그러면 latexmath:[J = \begin{pmatrix}50 & 0 & 0 \\ 0 & 50 & 0\end{pmatrix}]이므로 투영 공분산은 latexmath:[\boldsymbol{\Sigma}' = (50^2 \cdot 0.01) I_2 + 0.3 I_2 = 25.3\,I_2]가 됩니다. 즉 화면 위에서 표준편차가 약 latexmath:[\sqrt{25.3} \approx 5.03]픽셀인 둥근 원반으로 스플래팅되며, 거리가 2배(latexmath:[t_z = 4])로 멀어지면 latexmath:[J]가 절반이 되어 픽셀 분산이 latexmath:[1/4](약 latexmath:[6.55\,I_2])로 작아집니다.
 
+[NOTE]
+====
+[[ex-l3d-7-6]]
+**연습문제 7.6.** 바로 위 수치 예제(latexmath:[f_x = f_y = 100], latexmath:[W\boldsymbol{\Sigma}W^T = 0.01\,I_3], latexmath:[\epsilon_{\mathrm{lp}} = 0.3])에서 이번에는 구형 가우시안이 광축을 벗어나 화면 가장자리 방향인 latexmath:[\mathbf{t} = (2, 0, 2)^T]에 놓여 있다고 합시다. 야코비안 행렬 latexmath:[J]와 2D 투영 공분산 latexmath:[\boldsymbol{\Sigma}' = J(W\boldsymbol{\Sigma}W^T)J^T + 0.3 I_2]를 계산해 보십시오. 3D에서는 완벽한 구였는데도 2D 투영 결과가 가로로 더 길쭉한 타원이 되는 이유는 무엇일까요?
+====
+
 여기서 latexmath:[\epsilon_{\mathrm{lp}} I_2] (통상 latexmath:[\epsilon_{\mathrm{lp}} = 0.3] 픽셀 latexmath:[^2])는 너무 작아진 가우시안이 픽셀 사이에 빠져 사라지거나 역행렬 latexmath:[(\boldsymbol{\Sigma}')^{-1}]이 발산하는 것을 막아 주는 저역 통과 필터(low-pass filter)입니다. 단, 야코비안 근사는 가우시안의 크기가 카메라와의 거리 latexmath:[t_z]에 비해 작을 때 정확하며, 광각 렌즈 가장자리처럼 시야각이 극단적으로 크거나 카메라에 바짝 붙은 거대 타원체에서는 투영 오차가 커질 수 있습니다.
 
 ===== 깊이 정렬 알파 블렌딩과 적응형 밀도 제어
@@ -496,6 +541,15 @@ NeuS 덕분에 우리는 머그컵의 매끈한 3D 표면을 얻었습니다. �
 * **가지치기(Prune):** 불투명도 latexmath:[o_i]가 임계값(예: latexmath:[0.005])보다 작아 사실상 투명한 가우시안이나 지나치게 거대한 가우시안을 제거하며, 주기적으로 불투명도를 낮은 값으로 리셋해 카메라 앞 부유물(floater)을 청소합니다.
 
 최근에는 3D 타원체 대신 납작한 2D 원판(surfel)을 사용해 표면 기하 정확도를 NeuS 수준으로 끌어올린 **2D Gaussian Splatting(2DGS)** (Huang et al. 2024)으로까지 발전하고 있습니다.
+
+[NOTE]
+====
+[[ex-l3d-7-7]]
+**연습문제 7.7.** 한 픽셀에 빨간 가우시안(latexmath:[\mathbf{c}_1 = (1, 0, 0)], latexmath:[\alpha_1 = 0.5])과 파란 가우시안(latexmath:[\mathbf{c}_2 = (0, 0, 1)], latexmath:[\alpha_2 = 0.5])이 겹쳐 있다고 합시다(배경색은 latexmath:[(0, 0, 0)]).
+
+1. 빨간 가우시안이 앞쪽(latexmath:[1 \to 2] 순서)일 때와 파란 가우시안이 앞쪽(latexmath:[2 \to 1] 순서)일 때의 최종 픽셀 색상 latexmath:[C(\mathbf{p})]를 각각 계산하고, 왜 3DGS에서 깊이 정렬을 생략할 수 없는지 확인해 보십시오.
+2. 학습 중 어떤 가우시안의 2D 위치 기울기 노름이 임계값을 초과하고 스케일이 매우 큰 상태라면, 적응형 밀도 제어의 Clone·Split·Prune 중 어떤 연산이 적용되며 그 이유는 무엇일까요?
+====
 
 .3DGS가 실시간(100+ FPS)으로 동작하는 진짜 이유
 ****

@@ -148,3 +148,5 @@ include::A1-exercise-solutions.adoc[]
 include::A2-ultralearning-playbook.adoc[]
 
 include::A3-mastery-supplement-solutions.adoc[]
+
+include::A4-inline-exercise-solutions.adoc[]

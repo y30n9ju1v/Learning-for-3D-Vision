@@ -96,6 +96,16 @@ latexmath:[m]번째 삼각형 면의 세 정점이 반시계 방향(CCW)으로 l
 
 단, 세 정점이 한 직선 위에 놓이는 퇴화 삼각형(degenerate triangle, latexmath:[A_m = 0])에서는 법선이 정의되지 않으므로 전처리나 손실 설계 시 주의해야 합니다.
 
+[NOTE]
+====
+[[ex-l3d-2-1]]
+**연습문제 2.1.** 세 정점이 latexmath:[\mathbf{v}_0 = (0, 0, 0)^\top], latexmath:[\mathbf{v}_1 = (2, 0, 0)^\top], latexmath:[\mathbf{v}_2 = (0, 3, 0)^\top]인 삼각형이 있습니다.
+
+1. 두 변 벡터의 외적을 이용해 이 삼각형의 면적 latexmath:[A]와 단위 면 법선 latexmath:[\mathbf{n}]을 구해 보십시오.
+2. 정점 순서를 latexmath:[(\mathbf{v}_0, \mathbf{v}_2, \mathbf{v}_1)]로 뒤집으면 latexmath:[A]와 latexmath:[\mathbf{n}]은 어떻게 달라질까요?
+3. 만약 세 번째 정점이 latexmath:[\mathbf{v}_2 = (4, 0, 0)^\top]이라면 latexmath:[A]와 latexmath:[\mathbf{n}]에 어떤 문제가 생기는지 확인해 보십시오.
+====
+
 ===== 복셀 격자 (Voxel Grid)
 
 한 변의 해상도가 latexmath:[R]인 정육면체 복셀 격자는 3차원 텐서 latexmath:[G \in [0, 1\]^{R \times R \times R}] (또는 이진 점유 격자 latexmath:[\{0, 1\}^{R \times R \times R}])로 표현됩니다. 한 칸의 메모리 크기가 latexmath:[b]바이트(예: ``float32``는 latexmath:[b=4])일 때 총 메모리는 latexmath:[\mathcal{O}(R^3)]으로 증가합니다. 예를 들어 단일 객체(배치 크기 latexmath:[1])의 ``float32`` 복셀 격자 메모리를 계산해 보면 다음과 같습니다.
@@ -107,6 +117,15 @@ latexmath:[m]번째 삼각형 면의 세 정점이 반시계 방향(CCW)으로 l
 * latexmath:[R = 512]: latexmath:[512^3 \times 4\,\text{B} = 536.9\,\text{MB}] (단일 텐서 하나만 0.5 GB 초과)
 
 게다가 3D 물체의 실제 형상은 대부분 2차원 __표면__에 몰려 있으므로, 해상도 latexmath:[R]이 커질수록 전체 latexmath:[R^3] 칸 중 표면이 지나가는 latexmath:[\mathcal{O}(R^2)] 칸을 제외한 대다수 칸이 빈 공간으로 낭비됩니다.
+
+[NOTE]
+====
+[[ex-l3d-2-2]]
+**연습문제 2.2.** ``float32``(4바이트) 복셀 격자의 해상도를 latexmath:[R = 64]에서 latexmath:[R = 256]으로 4배 높인다고 합시다.
+
+1. latexmath:[R = 64] 격자 하나의 용량이 정확히 latexmath:[1\,\text{MiB} = 1024^2\,\text{B}]일 때, latexmath:[R = 256] 격자는 몇 배 커지며 용량은 몇 latexmath:[\text{MiB}]가 될까요?
+2. 한 변이 latexmath:[R]인 정육면체 껍질(두께 1복셀)의 표면 복셀 비율을 근사식 latexmath:[6R^2 / R^3 = 6/R]로 어림할 때, latexmath:[R = 64]와 latexmath:[R = 256]에서 각각 대략 몇 %인지 비교해 보십시오.
+====
 
 아래 <<tab-ch02_rep_comparison, 표>>는 다음 절에서 배울 암시적 표현까지 포함하여 5대 3D 표현의 핵심 트레이드오프를 한눈에 비교한 것입니다.
 
@@ -270,6 +289,17 @@ image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복�
 
 여기서 첫째 항은 외부 점의 최근접 모서리·면까지의 거리를, 둘째 항은 내부 점의 가장 가까운 면까지의 음수 거리를 계산합니다.
 
+[NOTE]
+====
+[[ex-l3d-2-3]]
+**연습문제 2.3.** 원점이 중심이고 반변 길이가 latexmath:[\mathbf{b} = (1, 1, 1)^\top]인 정육면체의 SDF latexmath:[f_{\mathrm{box}}(\mathbf{x}; \mathbf{b})]를 다음 두 점에서 손으로 계산해 보십시오.
+
+1. 내부 점 latexmath:[\mathbf{x}_1 = (0.2, 0.7, 0)^\top]
+2. 외부 점 latexmath:[\mathbf{x}_2 = (4, 5, 1)^\top]
+
+각 경우에서 식의 첫째 항과 둘째 항 중 어느 항이 latexmath:[0]이 되는지도 함께 확인해 보십시오.
+====
+
 ===== CSG(Constructive Solid Geometry) 불리언 조합
 
 두 암시적 형상 latexmath:[A, B]의 SDF가 latexmath:[f_A, f_B]일 때, 단순한 latexmath:[\min/\max] 연산만으로 합집합·교집합·차집합을 조합할 수 있습니다.
@@ -318,6 +348,15 @@ image::fig_l3dv_ch02_representations.png["동일한 3D 토러스 형상을 복�
 여기서 latexmath:[\mathcal{D}]는 3D 경계 상자 내부와 표면 근방에서 추출한 샘플링 분포입니다.
 
 **작은 손계산과 ``create_graph=True`` 직관:** 2D 단위 원의 SDF latexmath:[f(x, y) = \sqrt{x^2 + y^2} - 1]을 점 latexmath:[(2, 0)]에서 평가하면, 표면까지 최단 거리는 latexmath:[f(2, 0) = 1.0]이고 기울기는 latexmath:[\nabla f(2, 0) = (2/2, 0/2) = (1, 0)]이므로 크기가 정확히 latexmath:[\|\nabla f\|_2 = 1.0]이 됩니다. 한편 신경망 SDF latexmath:[f_\theta(\mathbf{x})]를 학습할 때 ``torch.autograd.grad(..., create_graph=True)``를 지정하는 이유는, **입력 좌표 latexmath:[\mathbf{x}]에 대한 1차 미분 결과(latexmath:[\nabla_{\mathbf{x}} f_\theta])가 여전히 가중치 latexmath:[\theta]에 대한 연산 그래프를 유지해야** 뒤이은 ``eikonal_loss.backward()``가 2차 미분(latexmath:[\partial \|\nabla_{\mathbf{x}} f_\theta\| / \partial \theta])을 통해 네트워크 파라미터를 실제로 업데이트할 수 있기 때문입니다.
+
+[NOTE]
+====
+[[ex-l3d-2-4]]
+**연습문제 2.4.** 2D 단위 원의 0-등위면을 다루는 두 함수를 비교해 봅시다.
+
+1. 정확한 SDF latexmath:[f(x, y) = \sqrt{x^2 + y^2} - 1]은 원점 latexmath:[(0, 0)]에서도 Eikonal 방정식 latexmath:[\|\nabla f\|_2 = 1]을 만족할까요? 미분 가능성과 기하학적 이유를 함께 설명해 보십시오.
+2. 다항식 함수 latexmath:[g(x, y) = x^2 + y^2 - 1]은 latexmath:[f]와 똑같은 0-등위면(단위 원)을 갖지만, 표면 위의 점 latexmath:[(1, 0)]에서 latexmath:[\|\nabla g(1, 0)\|_2]을 계산하여 latexmath:[g]가 왜 정확한 SDF가 아닌지 확인해 보십시오.
+====
 
 .구현 참고
 ****
@@ -456,6 +495,15 @@ Sample grad shape  : (1024, 3)
 
 로 닫힌 형태(closed-form)로 주어집니다. 예를 들어 한 단위 셀에서 latexmath:[(u,v,w) = (0.5, 0.5, 0.5)]인 정중앙 점은 8개 꼭짓점에 모두 동일한 가중치 latexmath:[0.5^3 = 0.125]를 부여하며, 역전파 시 기울기도 8개 꼭짓점에 latexmath:[0.125]씩 고르게 분배됩니다. 참고로 셀 내부에서는 매끄럽게 미분 가능하지만 셀 경계(latexmath:[u \in \{0, 1\}] 등)에서는 1차 도함수가 점프하는 latexmath:[C^0] 연속 함수입니다.
 
+[NOTE]
+====
+[[ex-l3d-2-5]]
+**연습문제 2.5.** 단위 셀의 바닥면(latexmath:[c = 0]) 4개 꼭짓점 값이 모두 latexmath:[c_{ab0} = 0]이고, 윗면(latexmath:[c = 1]) 4개 꼭짓점 값이 모두 latexmath:[c_{ab1} = 10]이라고 합시다. 국소 좌표 latexmath:[(u, v, w) = (0.2, 0.8, 0.3)]에서 다음을 계산해 보십시오.
+
+1. 삼선형 보간 값 latexmath:[f(0.2, 0.8, 0.3)]은 얼마인가요?
+2. 꼭짓점 latexmath:[c_{111}]에 대한 편미분 latexmath:[\partial f / \partial c_{111}]을 구하고, 8개 꼭짓점 편미분의 총합 latexmath:[\sum_{a,b,c} \partial f / \partial c_{abc}]이 항상 얼마인지 확인해 보십시오.
+====
+
 ===== 연속 → 이산: 메쉬 면적 가중 균일 샘플링과 FPS
 
 삼각형 메쉬 latexmath:[\mathcal{M}=(V, F)]에서 포인트 클라우드를 추출할 때, 단순히 정점 latexmath:[V] 중 일부를 무작위로 뽑으면 어떤 일이 벌어질까요? 머그컵 손잡이처럼 작은 삼각형이 빽빽한 곳에는 점이 과도하게 몰리고, 컵 옆면처럼 큰 삼각형으로 이루어진 곳은 텅 비게 됩니다. 표면 전체에서 **면적에 대해 균일하게(uniformly by surface area)** 점을 뽑으려면 2단계를 거쳐야 합니다.
@@ -506,6 +554,15 @@ FPS는 단순 무작위 서브샘플링보다 물체 전체의 기하학적 외�
 ++++
 
 표준 Marching Cubes는 해상도에 따라 계단 현상이나 날카로운 모서리 뭉개짐이 생길 수 있고, 256가지 테이블 조회 자체가 불연속입니다. 최근에는 신경망으로 교점과 위상을 직접 예측하여 날카로운 특징을 복원하는 Neural Marching Cubes 같은 연구로 발전했습니다 (Chen and Zhang 2021).
+
+[NOTE]
+====
+[[ex-l3d-2-6]]
+**연습문제 2.6.** 정육면체 셀의 한 모서리가 두 꼭짓점 latexmath:[\mathbf{x}_a = (0, 0, 0)^\top]과 latexmath:[\mathbf{x}_b = (1, 0, 0)^\top]을 잇고 있습니다.
+
+1. SDF 값이 latexmath:[f_a = -0.2], latexmath:[f_b = 0.6]일 때, Marching Cubes 모서리 선형 보간 공식으로 구한 0-등위면 교점 latexmath:[\mathbf{x}^*]의 좌표를 계산해 보십시오.
+2. 만약 두 꼭짓점의 값이 모두 음수(latexmath:[f_a = -0.2, f_b = -0.6])라면 교점이 생성될까요? 실제 곡면이 이 모서리를 두 번 뚫고 지나가는 얇은 구조일 때 Marching Cubes가 이를 놓치는 이유를 설명해 보십시오.
+====
 
 ===== 표면(포인트) → 체적 → 메쉬: Poisson 복원과 신경 암시적 복원
 
@@ -636,6 +693,12 @@ Sampled surface points : (2048, 3)
 
 latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 latexmath:[R^\top R = I_3]이 6개의 독립 제약 조건(각 열의 단위 길이 3개 + 열 간 직교성 3개)을 부과하므로 실제 자유도는 latexmath:[9 - 6 = 3] (3 DoF)입니다. 또한 latexmath:[\det(R) = +1] 조건은 거울 반사(latexmath:[\det(R) = -1])를 배제합니다.
 
+[NOTE]
+====
+[[ex-l3d-2-7]]
+**연습문제 2.7.** 두 대각 행렬 latexmath:[A = \mathrm{diag}(-1, 1, 1)]과 latexmath:[B = \mathrm{diag}(-1, -1, 1)]에 대해 각각 latexmath:[M^\top M = I_3]과 latexmath:[\det(M)]을 계산해 보십시오. 두 행렬 중 어느 것이 latexmath:[SO(3)]에 속하고 어느 것이 속하지 않으며, 각각의 기하학적 변환은 무엇일까요?
+====
+
 ===== 축-각 표현과 로드리게스(Rodrigues) 회전 공식
 
 오일러의 회전 정리에 따르면, 3D 공간의 모든 회전은 어떤 단위 회전축 latexmath:[\mathbf{k} = (k_x, k_y, k_z)^\top \in \mathbb{S}^2] 주위로 각도 latexmath:[\theta \in [0, \pi\]]만큼 회전하는 단일 변환으로 나타낼 수 있습니다. 벡터 latexmath:[\mathbf{k}]와의 외적을 행렬 곱으로 바꾸는 반대칭 행렬(skew-symmetric matrix) latexmath:[ [\mathbf{k}\]_\times]를 정의합시다.
@@ -699,6 +762,15 @@ latexmath:[R]은 9개의 실수 원소를 갖지만, 대칭 행렬 방정식 lat
 앞선 Gram-Schmidt 직교화 수식에서 세 열벡터 latexmath:[\mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_3]는 **비퇴화 입력(latexmath:[\mathbf{a}_1 \neq \mathbf{0}]이고 latexmath:[\mathbf{a}_1 \nparallel \mathbf{a}_2])**에 대해 서로 직교하고 길이가 latexmath:[1]이며 오른손 법칙을 만족하므로 latexmath:[R^\top R = I_3], latexmath:[\det(R) = +1]을 생성합니다. 반대로 임의의 latexmath:[R \in SO(3)]에서 단순히 첫 두 열을 취하는 역매핑 latexmath:[g(R) = (\mathbf{r}_1, \mathbf{r}_2) \in \mathbb{R}^6]이 __전역 연속(globally continuous)__이므로, 신경망이 경계 불연속 없이 안정적으로 회전을 학습할 수 있습니다. 주의할 점으로, 코드에서 ``F.normalize(..., eps=...)``를 쓰더라도 이는 0 나눗셈 ``NaN``만 피할 뿐 영벡터나 평행한 두 벡터가 들어왔을 때 유효한 latexmath:[SO(3)] 행렬을 만들어 주지는 못합니다. 따라서 실무에서는 입력의 비퇴화성(norm과 공선성)을 검증하거나 출력 행렬에 ``check_so3``를 적용해야 합니다.
 
 * **손계산 예제:** 신경망이 latexmath:[\mathbf{a}_1 = (2, 0, 0)^\top], latexmath:[\mathbf{a}_2 = (1, 1, 0)^\top]을 출력했다고 합시다. 1단계에서 latexmath:[\mathbf{b}_1 = \mathbf{a}_1 / 2 = (1, 0, 0)^\top], 2단계에서 latexmath:[\mathbf{u}_2 = (1, 1, 0)^\top - 1 \cdot (1, 0, 0)^\top = (0, 1, 0)^\top \Rightarrow \mathbf{b}_2 = (0, 1, 0)^\top], 3단계에서 latexmath:[\mathbf{b}_3 = \mathbf{b}_1 \times \mathbf{b}_2 = (0, 0, 1)^\top]이 되어 완벽한 직교 회전 행렬 latexmath:[R = I_3]가 복원됩니다.
+
+[NOTE]
+====
+[[ex-l3d-2-8]]
+**연습문제 2.8.** 6D 연속 회전 표현의 Gram-Schmidt 직교화를 다음 두 입력에 적용해 보십시오.
+
+1. 신경망이 latexmath:[\mathbf{a}_1 = (0, 3, 0)^\top], latexmath:[\mathbf{a}_2 = (0, 2, -4)^\top]을 출력했을 때 복원되는 회전 행렬 latexmath:[R = \lbrack \mathbf{b}_1, \mathbf{b}_2, \mathbf{b}_3 \rbrack]을 구하고 latexmath:[\det(R) = 1]임을 확인해 보십시오.
+2. 만약 신경망이 latexmath:[\mathbf{a}_1 = (1, 0, 0)^\top], latexmath:[\mathbf{a}_2 = (-2, 0, 0)^\top]처럼 서로 평행한 벡터를 출력하면 어느 단계에서 어떤 퇴화 문제가 발생할까요?
+====
 
 [[tab-ch02_rotation_comparison]]
 

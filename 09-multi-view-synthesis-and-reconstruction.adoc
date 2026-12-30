@@ -41,6 +41,15 @@ CNN과 MLP에 익숙하더라도 Vision Transformer(ViT)와 다중 시점 어텐
 . **위치 인코딩(Positional Encoding / RoPE)이 없으면 생기는 일:** 어텐션 연산 자체는 토큰의 순서를 전혀 보지 않는 집합(set) 연산입니다. 따라서 각 패치에 2D 픽셀 위치 정보(예: 사인파 PE 또는 회전 위치 임베딩 RoPE)를 더해 주지 않으면, 모델은 머그컵 손잡이가 이미지 왼쪽 위에 있었는지 오른쪽 아래에 있었는지 구별하지 못합니다.
 . **순열 불변·등변성과 위치 인코딩의 관계:** 패치 축(latexmath:[P])에는 2D 공간 순서를 구별하기 위해 위치 인코딩을 **반드시** 넣어야 하지만, 카메라 뷰 축(latexmath:[N])에는 설계 선택이 갈립니다. 기준 뷰(0번 뷰)를 고정하는 모델은 뷰 인덱스 임베딩을 넣을 수 있지만, 입력 사진 순서가 바뀌어도 결과가 똑같이 따라 바뀌는 **뷰 순열 등변성(view permutation equivariance)**(예: latexmath:[\pi^3])을 원한다면 뷰 순서를 구분하는 위치 임베딩을 제거하고 모든 뷰에 동일한 가중치를 적용해야 합니다.
 
+[NOTE]
+====
+[[ex-l3d-9-1]]
+**연습문제 9.1.** 배치 크기 latexmath:[B = 2], 뷰 개수 latexmath:[N = 4], 해상도 latexmath:[H \times W = 64 \times 64]인 RGB 이미지를 패치 크기 latexmath:[p = 8], 임베딩 차원 latexmath:[D = 128]으로 패치화한다고 합시다.
+
+1. 뷰당 패치 수 latexmath:[P]와 패치화 후 토큰 텐서 ``[B, N, P, D]``의 정확한 형상(shape)을 구해 보십시오.
+2. 패치 축(latexmath:[P])에서 2D 위치 인코딩(PE/RoPE)을 완전히 제거한 뒤 이미지의 왼쪽 위 패치와 오른쪽 아래 패치의 위치를 서로 바꾸면, 셀프 어텐션의 출력은 어떻게 변하며 이것이 3D 기하 추론에 왜 치명적인지 설명해 보십시오.
+====
+
 [source,python]
 ----
 import torch
@@ -182,6 +191,15 @@ image::fig_l3dv_ch09_multiview_transformer.png["다중 시점 토큰 텐서에�
 
 이 됩니다. 즉, 평행 스테레오 카메라에서는 왼쪽 픽셀의 대응점이 오른쪽 이미지의 **정확히 같은 수평선(latexmath:[v_2 = v_1])** 위에 놓인다는 직관이 수식으로 깔끔히 검증됩니다!
 
+[NOTE]
+====
+[[ex-l3d-9-2]]
+**연습문제 9.2.** 본질 행렬 latexmath:[E = \lbrack\mathbf{t}\rbrack_\times R]의 경계·퇴화 조건과 특수한 카메라 움직임을 직접 손으로 확인해 보십시오.
+
+1. 카메라가 제자리에서 평행이동 없이 순수 회전만 수행하면(latexmath:[\mathbf{t} = \mathbf{0}], latexmath:[R \neq I]) 본질 행렬 latexmath:[E]는 어떤 행렬이 되며, 이때 삼각측량으로 3D 깊이를 복원할 수 없는 기하학적 이유는 무엇일까요?
+2. 반대로 회전 없이 광축 방향으로만 전진할 때(latexmath:[R = I], latexmath:[\mathbf{t} = (0, 0, 1)^T]) 본질 행렬 latexmath:[E]를 구하고, 첫 번째 이미지의 정규화 좌표 latexmath:[\hat{\mathbf{x}}_1 = (1, 2, 1)^T]에 대응하는 에피폴라 직선 latexmath:[\mathbf{l}_2 = E \hat{\mathbf{x}}_1]을 계산해 보십시오. 이 직선이 이미지 원점(에피폴) latexmath:[(0, 0, 1)^T]을 지나는지도 확인해 보십시오.
+====
+
 이제 이 원리를 **평면 스위핑 Cost Volume(MVSNet (Yao et al. 2018))**으로 확장해 봅시다. 기준 카메라 latexmath:[C_0]를 원점(latexmath:[R_0 = I, \mathbf{t}_0 = \mathbf{0}])에 두고, 법선 벡터가 latexmath:[\mathbf{n} = (0, 0, 1)^T]이며 카메라 앞쪽 깊이 latexmath:[d > 0]에 놓인 정면 평행(fronto-parallel) 평면을 가정합니다. 이 평면 위의 3D 점 latexmath:[\mathbf{X}_0]는 latexmath:[\mathbf{n}^T \mathbf{X}_0 = d], 즉 latexmath:[\frac{\mathbf{n}^T \mathbf{X}_0}{d} = 1]을 만족합니다. 따라서 소스 카메라 latexmath:[C_i]의 3D 좌표 latexmath:[\mathbf{X}_i]는 평행이동 항에 latexmath:[1 = \frac{\mathbf{n}^T \mathbf{X}_0}{d}]를 곱해 latexmath:[3 \times 3] 행렬 곱으로 묶어 낼 수 있습니다.
 [stem]
 ++++
@@ -223,6 +241,15 @@ image::fig_l3dv_ch09_multiview_transformer.png["다중 시점 토큰 텐서에�
 * latexmath:[d = 3.0]일 때: 평균 latexmath:[\bar{V} = (2.0 + 1.0)/2 = 1.5], 분산 latexmath:[\mathcal{C}(d=3.0) = \frac{1}{2}\{(2.0-1.5)^2 + (1.0-1.5)^2\} = 0.25].
 
 이처럼 진짜 물체 표면이 놓인 깊이 latexmath:[d = 2.0]에서 분산이 latexmath:[0.0]으로 최소화됩니다. 분산 연산은 입력 뷰의 개수 latexmath:[V]가 달라져도 적용할 수 있고 순서에 불변(permutation-invariant)이라는 장점이 있습니다. 이후 3D CNN 정규화와 깊이 축 Softmax를 거치면 픽셀별 연속 깊이 기댓값 latexmath:[\hat{d}(u,v) = \sum_k d_k P(d_k \mid u,v)]를 미분 가능하게 얻을 수 있습니다.
+
+[NOTE]
+====
+[[ex-l3d-9-3]]
+**연습문제 9.3.** 분산 기반 Cost Volume의 가림(occlusion)과 무텍스처(textureless) 실패 케이스를 확인해 보십시오.
+
+1. 기준 뷰(latexmath:[i = 0])와 두 소스 뷰(latexmath:[i = 1, 2], 즉 latexmath:[V = 2])가 있을 때, 정답 깊이 latexmath:[d^*]에서 워핑된 1차원 특징 값이 각각 latexmath:[V_0 = 2.0], latexmath:[V_1 = 2.0]이지만, 두 번째 소스 뷰에서는 다른 물체에 가려져 latexmath:[V_2 = 5.0]이 관측되었다고 합시다. 이때 평균 latexmath:[\bar{V}]와 분산 비용 latexmath:[\mathcal{C}(d^*)]을 계산해 보십시오.
+2. 반대로 모든 픽셀이 똑같은 흰색 벽면이라 모든 뷰와 모든 깊이 latexmath:[d]에서 latexmath:[V_i(u,v,d) = c](상수)라면, 깊이 축에 따른 Cost Volume latexmath:[\mathcal{C}(u,v,d)]는 어떤 값을 가지며 왜 깊이 추정이 실패할까요?
+====
 
 [[fig-ch09_epipolar_plane_sweep]]
 .개념 흐름 요약: 에피폴라 기하학과 평면 스위핑
@@ -418,6 +445,15 @@ Plücker 좌표가 카메라 원점 latexmath:[(\mathbf{o}, \mathbf{d})]을 그�
 
 또한 두 광선 latexmath:[\mathbf{r}_1 = (\mathbf{d}_1, \mathbf{m}_1)]과 latexmath:[\mathbf{r}_2 = (\mathbf{d}_2, \mathbf{m}_2)]가 3D 공간에서 교차(또는 평행)할 필요충분조건은 latexmath:[\mathbf{d}_1^T \mathbf{m}_2 + \mathbf{d}_2^T \mathbf{m}_1 = 0]이라는 쌍선형 내적 형태로 떨어집니다. 따라서 Plücker 좌표의 쌍선형 관계는 LVSM 같은 멀티뷰 트랜스포머에서 학습된 query/key 선형 사영이 광선 간 에피폴라 기하 관계를 표현하기 좋은 입력 구조를 제공합니다.
 
+[NOTE]
+====
+[[ex-l3d-9-4]]
+**연습문제 9.4.** 두 3D 광선의 Plücker 좌표와 교차 조건을 직접 계산해 보십시오.
+
+1. 원점 latexmath:[\mathbf{o}_1 = (0, 0, 0)^T], 방향 latexmath:[\mathbf{d}_1 = (1, 0, 0)^T]인 광선 latexmath:[\mathbf{r}_1]과, 원점 latexmath:[\mathbf{o}_2 = (2, 1, 0)^T], 방향 latexmath:[\mathbf{d}_2 = (0, 1, 0)^T]인 광선 latexmath:[\mathbf{r}_2]의 모멘트 벡터 latexmath:[\mathbf{m}_1, \mathbf{m}_2]를 구하고, 교차 조건 latexmath:[\mathbf{d}_1^T \mathbf{m}_2 + \mathbf{d}_2^T \mathbf{m}_1 = 0]이 성립하는지 확인해 보십시오.
+2. 이제 latexmath:[\mathbf{r}_2]의 방향은 유지한 채 원점을 광선에 수직인 latexmath:[z]축으로 옮겨 latexmath:[\mathbf{o}_2' = (2, 1, 1)^T]로 바꾸었을 때 새 모멘트 latexmath:[\mathbf{m}_2']와 latexmath:[\mathbf{d}_1^T \mathbf{m}_2' + \mathbf{d}_2^T \mathbf{m}_1] 값을 계산하고, 두 광선의 기하학적 관계가 어떻게 달라졌는지 설명해 보십시오.
+====
+
 셋째, 왜 SRT 같은 결정론적 모델은 보이지 않는 영역을 흐리게 만들까요? 입력 이미지 latexmath:[I_{\mathrm{src}}]로부터 타깃 이미지 latexmath:[I_{\mathrm{tgt}}]를 L2(MSE) 손실로 학습하면, 베이즈 최적 예측기는 조건부 분포의 평균이 됩니다.
 [stem]
 ++++
@@ -438,6 +474,15 @@ Plücker 좌표가 카메라 원점 latexmath:[(\mathbf{o}, \mathbf{d})]을 그�
 ++++
 
 으로 배치함으로써, 단일 순전파 생성과 실시간 3DGS 렌더링의 장점을 결합합니다.
+
+[NOTE]
+====
+[[ex-l3d-9-5]]
+**연습문제 9.5.** 결정론적 회귀의 흐림 현상과 피드포워드 3DGS의 외삽 한계를 구체적인 수치로 점검해 보십시오.
+
+1. 입력 사진에서 보이지 않는 머그컵 뒷면의 한 픽셀 색상이 확률 latexmath:[0.5]로 순수 빨강 latexmath:[(1, 0, 0)], 확률 latexmath:[0.5]로 순수 파랑 latexmath:[(0, 0, 1)]인 조건부 분포를 따른다고 합시다. L2(MSE) 손실의 베이즈 최적 예측 latexmath:[\hat{I}_{\mathrm{MSE}} = \mathbb{E}\lbrack I_{\mathrm{tgt}} \mid I_{\mathrm{src}} \rbrack]은 어떤 RGB 값이며, 왜 부자연스러운 결과가 될까요?
+2. 픽셀 정렬 피드포워드 3DGS 모델이 해상도 latexmath:[256 \times 256]인 입력 이미지 latexmath:[V = 2]장에서 픽셀당 가우시안 latexmath:[1]개씩 예측한다면 총 몇 개의 3D 가우시안이 생성될까요? 또한 두 입력 뷰 중 어느 쪽에서도 보이지 않았던 뒷면을 정면으로 바라보는 새 시점을 렌더링하면 어떤 한계가 드러날까요?
+====
 
 ==== Plücker 광선 인코딩과 멀티뷰 토큰 생성
 
@@ -604,6 +649,15 @@ DUSt3R (Wang et al. 2024)는 두 이미지 쌍의 포인트맵 latexmath:[X_i]�
 
 이처럼 모델은 오차가 작은 픽셀에는 높은 신뢰도를, 정말로 어려운 픽셀에만 낮은 신뢰도(latexmath:[c \approx 1])를 부여하도록 자연스럽게 학습됩니다.
 
+[NOTE]
+====
+[[ex-l3d-9-6]]
+**연습문제 9.6.** 단일 픽셀에 대한 신뢰도 인식 손실 latexmath:[\ell(c) = c e - \alpha \ln c] (단, latexmath:[c \ge 1], latexmath:[\alpha = 0.2])를 미분하여 최적 신뢰도 latexmath:[c^*]의 거동을 분석해 보십시오.
+
+1. latexmath:[d\ell / dc = 0]에서 내부 극솟점을 구하고, 제약 latexmath:[c \ge 1]을 반영하여 latexmath:[e = 0.05]일 때와 latexmath:[e = 0.80]일 때의 최적 신뢰도 latexmath:[c^*]를 각각 계산해 보십시오.
+2. 만약 정규화 3D 오차가 latexmath:[e = 0]이 되고 latexmath:[c]에 상한이 없다면 latexmath:[\ell(c)]는 어떤 방향으로 발산할까요? 실전 학습에서 상한 클리핑이나 별도 정규화가 필요한 이유를 한 문장으로 설명해 보십시오.
+====
+
 **3. 순열 등변성(latexmath:[\pi^3])과 교차 어텐션의 복잡도**. 첫 번째 뷰를 기준 좌표계로 삼는 모델 latexmath:[f_{\mathrm{ref}}]는 입력 순열 latexmath:[\sigma \in S_N]에 대해 등변적이지 않습니다. 반면 latexmath:[\pi^3] (Wang et al. 2026)는 기준 뷰 토큰을 없애고 학습 시 예측된 전체 3D 점군 latexmath:[\hat{X}]를 정답 latexmath:[X^*]에 가장 잘 맞추는 최적 전역 유사 변환 latexmath:[(s^*, R^*, \mathbf{t}^*) \in \mathbb{R}_{>0} \times SE(3)]으로 정렬한 뒤 손실을 계산합니다.
 [stem]
 ++++
@@ -616,6 +670,15 @@ DUSt3R (Wang et al. 2024)는 두 이미지 쌍의 포인트맵 latexmath:[X_i]�
 ++++
 
 정렬 손실은 좌표계 자유도를 해결해 주며, 여기에 **뷰별 공유 가중치, 뷰 순서에 의존하지 않는 토큰화(순서 전용 위치 임베딩 제거), 대칭적인 어텐션·집계 구조, 그리고 출력도 입력 뷰 순서대로 재배열되는 구조**가 함께 결합되어 모델 latexmath:[f]가 임의의 입력 순열 latexmath:[\sigma]에 대해 **순열 등변성** latexmath:[f(I_{\sigma(1)}, \dots, I_{\sigma(N)}) = (\hat{Y}_{\sigma(1)}, \dots, \hat{Y}_{\sigma(N)})]을 만족하게 됩니다. 마지막으로 뷰당 패치 수가 latexmath:[P], 임베딩 차원이 latexmath:[D]일 때 프레임 내 어텐션의 연산량은 latexmath:[O(N P^2 D)], 전역 다중 시점 어텐션의 연산량은 latexmath:[O(N^2 P^2 D)]입니다. 두 층을 교차 배치하면 모든 층에 전역 어텐션을 쓰는 것보다 메모리와 연산량을 절반 가까이 아끼면서도 모든 뷰 쌍의 기하 정보를 충분히 교환할 수 있습니다.
+
+[NOTE]
+====
+[[ex-l3d-9-7]]
+**연습문제 9.7.** 다중 시점 복원 트랜스포머의 순열 등변성과 교차 어텐션 연산 절감 효과를 직접 확인해 보십시오.
+
+1. 세 입력 이미지 latexmath:[(I_1, I_2, I_3)]의 순서를 latexmath:[(I_2, I_1, I_3)]로 바꾸었을 때, 첫 번째 뷰를 월드 원점으로 고정하는 DUSt3R/VGGT는 왜 순열 등변성을 만족하지 못하며, latexmath:[\pi^3]는 어떤 설계로 이를 해결할까요?
+2. 총 latexmath:[L = 24]개 층, 뷰 개수 latexmath:[N = 10], 뷰당 패치 수 latexmath:[P = 256]일 때, 어텐션 점수 행렬의 총 원소 수(차원 latexmath:[D] 제외)를 (a) 24개 층 모두 전역(Global) 어텐션만 쓰는 경우와 (b) 프레임 내(Frame-wise) 12개 층 + 전역 12개 층을 교차 배치하는 경우로 나누어 계산하고 절감 비율을 구해 보십시오.
+====
 
 ==== 교차 다중 시점 어텐션 기반 미니 기하 트랜스포머
 
@@ -735,6 +798,15 @@ DUSt3R·VGGT·DA3·latexmath:[\pi^3]가 대규모 3D 라벨 데이터에 강점�
 . **좌표계 규약 혼동과 Plücker 광선 정규화 누락**: OpenCV(latexmath:[+z] 전방, latexmath:[+y] 하방)와 OpenGL(latexmath:[-z] 전방, latexmath:[+y] 상방) 좌표계를 섞어 쓰면 에피폴라 직선이 뒤집히거나 3D 포인트가 카메라 뒤쪽에 생성됩니다. 또한 Plücker 좌표 계산 전 latexmath:[\mathbf{d}]를 단위 벡터(latexmath:[\|\mathbf{d}\|_2 = 1])로 정규화하지 않으면 latexmath:[\mathbf{o} \times \mathbf{d}]의 크기가 픽셀 위치에 따라 왜곡됩니다.
 
 . **다수 뷰 입력 시 전역 어텐션 OOM 및 스케일 표류**: 전역 다중 시점 어텐션은 토큰 수가 latexmath:[N \cdot P]로 늘어나므로 뷰 수 latexmath:[N]이 커지면 메모리가 latexmath:[N^2]에 비례해 폭증합니다. 메모리 초과 시 FlashAttention을 활성화하고, 긴 영상 시퀀스는 겹치는 창(sliding window) 단위로 추론한 뒤 겹치는 프레임의 유사 변환(latexmath:[s, R, \mathbf{t}])을 정렬해 전역 스케일 표류를 방지하세요.
+====
+
+[NOTE]
+====
+[[ex-l3d-9-8]]
+**연습문제 9.8.** 원본 해상도 latexmath:[512 \times 512] 이미지의 카메라 내부 행렬 latexmath:[K]가 latexmath:[f_x = f_y = 400], latexmath:[c_x = c_y = 256]으로 주어졌고, 카메라 좌표계 3D 점 latexmath:[\mathbf{X} = (1, 0, 2)^T]를 투영한다고 합시다.
+
+1. 원본 이미지에서의 픽셀 좌표 latexmath:[(u, v)]와, latexmath:[1/4] 크기로 다운샘플된 latexmath:[128 \times 128] CNN 특징 맵에 맞춰 스케일링한 내부 행렬 latexmath:[K_{1/4}] 및 올바른 특징 맵 좌표 latexmath:[(u_{1/4}, v_{1/4})]를 구해 보십시오.
+2. 실수로 latexmath:[K]를 스케일링하지 않은 채 latexmath:[128 \times 128] 특징 맵에서 워핑하면 어느 좌표가 샘플링되며, ``grid_sample``(``padding_mode="zeros"``) 결과에 어떤 문제가 생길까요?
 ====
 
 .누적 프로젝트 체크포인트 3: 고전 기하와 피드포워드 복원 비교

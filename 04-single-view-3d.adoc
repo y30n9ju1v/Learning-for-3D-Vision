@@ -49,6 +49,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 **본 장의 규약:** 별도 언급이 없으면 이 장의 깊이 맵 latexmath:[D(u,v)]는 카메라 좌표계의 **z-depth(latexmath:[Z_c])**를 뜻합니다.
 ****
 
+[NOTE]
+====
+[[ex-l3d-4-1]]
+**연습문제 4.1.** 카메라 좌표계에서 한 3D 표면점의 위치가 latexmath:[\mathbf{X}_c = (3, 0, 4)] (단위: m)라고 합시다.
+
+1. 이 점의 z-depth(latexmath:[Z_c])와 range depth(latexmath:[\|\mathbf{X}_c\|_2])는 각각 얼마일까요?
+2. 이 점이 카메라 광축 바로 위인 latexmath:[\mathbf{X}_c' = (0, 0, 4)]에 놓여 있었다면 두 값의 차이는 어떻게 달라질까요? 이를 바탕으로 광각 카메라의 이미지 가장자리에서 두 깊이 정의를 혼용하면 안 되는 이유를 한 문장으로 설명해 보십시오.
+====
+
 2.5D 표현은 우리가 2D 세그멘테이션에서 익숙한 인코더–디코더 CNN이나 DPT(Dense Prediction Transformer) (Ranftl et al. 2021), 최근의 Depth Anything 계열 (Lin et al. 2025)처럼 픽셀 정렬(Pixel-aligned) 아키텍처를 그대로 활용할 수 있어 학습이 안정적입니다. 다만 카메라에 보이는 앞면만 복원할 뿐, 의자의 가려진 뒷면까지는 알 수 없다는 한계가 있습니다.
 
 ==== 스케일 불변 로그 깊이 손실과 표면 법선 손실 유도
@@ -115,6 +124,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 여기서 latexmath:[\lambda = 0]이면 일반 로그 L2 손실이 되고, latexmath:[\lambda = 1]이면 완전한 스케일 불변 손실이 됩니다. Eigen 등 (Eigen and Fergus 2015)은 NYU Depth v2(실내 RGB-D)와 KITTI(실외 자율주행 LiDAR) 데이터셋에서 latexmath:[\lambda = 0.5]를 사용하여 상대적 구조와 절대적 스케일 예측 사이의 균형을 잡았습니다.
 
 **작은 수치 검산:** 두 픽셀의 정답 깊이가 latexmath:[d^* = [1.0, 2.0\]]이고 예측이 정확히 2배인 latexmath:[\hat{d} = [2.0, 4.0\]]라고 합시다. 그러면 latexmath:[g_1 = \log 2], latexmath:[g_2 = \log 2]가 됩니다. 이때 latexmath:[\lambda = 1]을 **스케일 불변 로그 손실 식**에 대입하면 latexmath:[\frac{1}{2}((\log 2)^2 + (\log 2)^2) - \frac{1}{4}(2\log 2)^2 = (\log 2)^2 - (\log 2)^2 = 0]이 되어, 상수 배율 변화에 손실이 완벽히 불변함을 확인할 수 있습니다.
+
+[NOTE]
+====
+[[ex-l3d-4-2]]
+**연습문제 4.2.** 두 픽셀의 정답 깊이가 latexmath:[d^* = \lbrack 1, 2\rbrack]일 때, 다음 두 예측을 스케일 불변 로그 손실 latexmath:[\mathcal{L}_{\mathrm{SI}}]로 점검해 보십시오.
+
+1. 배율 오차 예측 latexmath:[\hat{d}^{(1)} = \lbrack 2, 4\rbrack]에 대해 latexmath:[\lambda = 0.5]일 때의 손실 값 latexmath:[\mathcal{L}_{\mathrm{SI}}(\hat{d}^{(1)}, d^*; 0.5)]를 계산해 보십시오(latexmath:[\log 2 \approx 0.693] 사용).
+2. 덧셈 이동 예측 latexmath:[\hat{d}^{(2)} = \lbrack 2, 3\rbrack](모든 픽셀에 1씩 더함)에 대해 latexmath:[\lambda = 1]일 때 손실이 0이 될까요? 로그 오차 latexmath:[g_1, g_2]를 직접 구해 확인해 보십시오.
+====
 
 한편 표면 법선 추정에서는 예측 벡터 latexmath:[\hat{\mathbf{n}}_i \in \mathbb{R}^3]를 먼저 단위 벡터로 정규화(latexmath:[\bar{\mathbf{n}}_i = \hat{\mathbf{n}}_i / (\|\hat{\mathbf{n}}_i\|_2 + \epsilon)])한 뒤, 정답 단위 법선 latexmath:[\mathbf{n}_i^* \in \mathbb{S}^2]과의 코사인 유사도 손실을 최소화합니다.
 [stem]
@@ -264,6 +282,12 @@ image::fig_l3dv_ch04_depth_normal.png["단일 2D RGB 이미지와 대응하는 2
 
 위 오차 분해 식이 주는 교훈은 명확합니다. 의자 형상을 완벽하게 복원해 latexmath:[\mathcal{L}_{\mathrm{view}} = 0]이 되더라도, 단안 깊이 모호성 때문에 평행이동 오차 latexmath:[\|\Delta\mathbf{t}\|_2 = 0.2\text{ m}]만 생겨도 latexmath:[\mathcal{L}_{\mathrm{cam}}]에는 latexmath:[0.04\text{ m}^2]의 거대한 손실이 그대로 얹힙니다. 반면 시점 정렬 좌표계나 정규 좌표계를 쓰면 형상 학습 브랜치와 위치/자세 추정 브랜치를 분리해 각자의 손실 함수로 안정적으로 최적화할 수 있습니다. 아래 표(<<tab-ch04_coord_frames>>)에 세 좌표계의 핵심 트레이드오프를 정리했습니다.
 
+[NOTE]
+====
+[[ex-l3d-4-3]]
+**연습문제 4.3.** 형상–위치 오차 분해 식 latexmath:[\mathcal{L}_{\mathrm{cam}} = \mathcal{L}_{\mathrm{view}} + \|\Delta\mathbf{t}\|_2^2]는 형상 오차의 평균이 0(latexmath:[\frac{1}{N}\sum_{i=1}^N \mathbf{e}_i = \mathbf{0}])이라는 가정에 기대고 있습니다. 만약 latexmath:[N = 2]인 점군에서 이 가정이 깨져 latexmath:[\mathbf{e}_1 = \mathbf{e}_2 = (0, 0, 0.2)]이고 위치 오차가 latexmath:[\Delta\mathbf{t} = (0, 0, -0.2)]라면, latexmath:[\mathcal{L}_{\mathrm{view}}], latexmath:[\|\Delta\mathbf{t}\|_2^2], 그리고 latexmath:[\mathcal{L}_{\mathrm{cam}}]은 각각 얼마가 될까요? 이 결과가 카메라 중심 손실의 어떤 맹점을 보여 주는지 생각해 보십시오.
+====
+
 [[tab-ch04_coord_frames]]
 
 .단일 시점 3D 객체 복원에서 세 가지 예측 좌표계의 트레이드오프 비교
@@ -346,6 +370,15 @@ Check decomp (view + ||dt||^2): 0.0637xx
 
 * **정상 기준:** ``Camera-centric MSE``와 ``Check decomp (view + ||dt||^2)``가 소수점 여섯째 자리까지 정확히 일치해야 하며, latexmath:[\|\Delta\mathbf{t}\|_2^2 = 0.25^2 = 0.0625]가 순수 형상 오차(약 ``0.0012``)보다 50배 이상 크게 작용해 전체 오차를 지배함을 확인할 수 있습니다.
 
+[NOTE]
+====
+[[ex-l3d-4-4]]
+**연습문제 4.4.** 정규 좌표계에 놓인 한 의자 점 latexmath:[\mathbf{x}^{\mathrm{can}} = (1, 0, 0)]이 위 코드의 Y축 기준 latexmath:[90^\circ] 회전 행렬 latexmath:[R_y(90^\circ)]와 평행이동 latexmath:[\mathbf{t} = (0, 0, 3)]으로 카메라 앞에 배치되었습니다.
+
+1. 시점 정렬 좌표 latexmath:[\mathbf{x}^{\mathrm{view}}]와 카메라 중심 좌표 latexmath:[\mathbf{x}^{\mathrm{cam}}]을 직접 계산해 보십시오.
+2. 이번에는 손잡이가 없는 매끈한 원통형 컵을 정규 좌표계로 학습한다고 가정할 때, Y축 회전 자세 latexmath:[R]을 단 하나의 정답으로 예측하기 어려운 이유를 설명해 보십시오.
+====
+
 좌표계를 결정했다면 이제 다음 질문으로 넘어가야 합니다. “신경망이 예측한 3D 형상(복셀·포인트·메쉬)과 정답 3D 형상 사이의 차이를 어떤 손실 함수로 측정할 것인가?” <<fig-ch04_sv3d_coordinate_frames_and_losses>>의 개념 흐름 요약은 지금까지 다룬 세 가지 예측 좌표계와, 이어지는 4.3절에서 핵심으로 다룰 두 가지 포인트 집합 거리 손실(Chamfer Distance vs. EMD)의 매칭 원리를 한눈에 비교합니다.
 
 [[fig-ch04_sv3d_coordinate_frames_and_losses]]
@@ -407,6 +440,15 @@ Check decomp (view + ||dt||^2): 0.0637xx
   \label{eq:ch04_3d_iou}
 \end{equation}
 ++++
+
+[NOTE]
+====
+[[ex-l3d-4-5]]
+**연습문제 4.5.** 복셀 표현의 메모리 비용과 3D IoU 지표를 작은 숫자로 확인해 보십시오.
+
+1. 복셀 격자의 해상도를 latexmath:[32^3]에서 latexmath:[128^3]으로 각 축마다 4배 높이면 전체 복셀 수(메모리 사용량)는 몇 배로 증가할까요?
+2. 어떤 latexmath:[2 \times 2 \times 2] 미니 복셀 격자에서 정답 점유 복셀이 4개, 예측 점유 복셀이 3개이며 그중 2개가 겹쳤다면 3D IoU는 얼마일까요?
+====
 
 ===== Chamfer Distance와 Earth Mover’s Distance (EMD)
 
@@ -507,6 +549,15 @@ Chamfer Distance는 제곱 거리를 평균 내므로 단 몇 개의 극단적�
 ++++
 
 여기서 latexmath:[\mathbb{I}[\cdot\]]는 지시 함수(조건이 참이면 1, 거짓이면 0)이며, latexmath:[P(\tau)]는 정밀도(예측 점 중 정답에서 latexmath:[\tau] 이내에 있는 비율), latexmath:[R(\tau)]는 재현율(정답 점 중 예측으로 latexmath:[\tau] 이내에 덮인 비율)입니다. 예를 들어 4개 예측 점 중 3개가 정답에서 latexmath:[\tau=0.2] 이내에 들어 latexmath:[P(0.2)=3/4=0.75]이고, 4개 정답 점 중 2개만 latexmath:[0.2] 이내로 덮여 latexmath:[R(0.2)=2/4=0.50]이라면 latexmath:[F(0.2) = \frac{2 \times 0.75 \times 0.50}{0.75 + 0.50} = 0.60](60%)이 됩니다. F-Score는 이상치에 비교적 둔감하고 백분율(0–100%)로 직관적이라는 장점이 있지만, 단일 지표로 맹신해서는 안 됩니다. 점수가 임계값 latexmath:[\tau] 선택과 점 샘플링 밀도에 민감하고, 객체 스케일 정규화 기준을 통일해야 비교가 가능하며, 임계값 밖 오차가 얼마나 큰지는 구분하지 못하기 때문입니다. 따라서 실전 평가에서는 **여러 임계값의 F-Score, Chamfer Distance, 그리고 표면 법선 일관성(Normal Consistency)**을 상호보완적으로 함께 보고하는 것이 정석입니다. 아래 표(<<tab-ch04_repr_comparison>>)에 세 가지 3D 예측 패러다임을 종합 비교했습니다.
+
+[NOTE]
+====
+[[ex-l3d-4-6]]
+**연습문제 4.6.** 1차원 직선 위의 정답 점 집합 latexmath:[S_2 = \{0, 1\}]에 대해 예측 점 집합이 latexmath:[S_1 = \{0, 10\}]이라고 합시다(한 점은 정확히 일치하고, 다른 한 점은 멀리 튄 이상치).
+
+1. 양방향 Chamfer Distance latexmath:[\mathcal{L}_{\mathrm{CD}}(S_1, S_2)]를 손으로 계산해 보십시오.
+2. 임계값 latexmath:[\tau = 0.5]일 때 정밀도 latexmath:[P(0.5)], 재현율 latexmath:[R(0.5)], 그리고 latexmath:[F(0.5)]는 각각 얼마일까요? 만약 이상치 점 latexmath:[10]이 latexmath:[100]으로 더 멀어지면 두 지표는 각각 어떻게 변할까요?
+====
 
 [[tab-ch04_repr_comparison]]
 
@@ -629,6 +680,15 @@ Laplacian (spiky) : 2.2324
 ****
 새로운 아키텍처를 전체 데이터셋에 돌리기 전에, 반드시 (1) 단 하나의 의자 이미지–3D 쌍에 과적합(Overfit)시켜 손실이 0에 수렴하는지 확인하고, (2) 예측 3D 형상을 카메라 파라미터 latexmath:[K, [R\mid\mathbf{t}\]]로 2D 이미지에 재투영해 실루엣 정합을 눈으로 검증한 뒤, (3) Chamfer Distance와 F-Score@latexmath:[\tau]를 함께 로깅하여 이상치 점 발생 여부를 추적하십시오.
 ****
+
+[NOTE]
+====
+[[ex-l3d-4-7]]
+**연습문제 4.7.** 단일 시점 3D 복원 모델을 학습하는 중 다음과 같은 두 가지 이상 현상이 관찰되었습니다. 각 상황에서 가장 먼저 의심해야 할 원인과 구체적인 수정 조치는 무엇일까요?
+
+1. 학습 첫 에폭(Epoch) 만에 ``scale_invariant_log_loss``가 ``NaN``으로 발산했고, 데이터셋의 배경 픽셀 깊이는 ``0.0``으로 기록되어 있습니다.
+2. 메쉬 복원 결과에 뾰족한 가시(Spike)는 전혀 없지만, 의자의 네 다리가 사라지고 전체 형상이 매끈한 작은 공 모양으로 쪼그라들었습니다.
+====
 
 === 핵심 요약 및 연습문제
 

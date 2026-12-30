@@ -94,6 +94,15 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 둘째는 **주파수(합성곱) 모호성(Frequency / Convolution Ambiguity)**입니다. 회전 대칭인 조널(zonal) 커널이나 제한된 BRDF·조명 조건 아래에서 반구 적분은 구면 위 합성곱으로 근사되며, 구면 조화(SH) 영역에서 주파수별 곱셈 latexmath:[\hat{L}_o(\ell) = \hat{L}_i(\ell) \cdot \hat{K}(\ell)]처럼 작동합니다(일반적인 공간 변화·비등방 BRDF에서는 단순한 스칼라 계수 곱으로 줄어들지 않습니다). 이 경우에도 높은 주파수의 조명 latexmath:[\times] 낮은 주파수(거친) BRDF와 낮은 주파수의 조명 latexmath:[\times] 높은 주파수(매끈한) BRDF가 비슷한 출력 스펙트럼을 만들 수 있어, 단일 조명 환경에서는 재질과 조명의 분리가 불량 설정 문제가 됩니다.
 
+[NOTE]
+====
+[[ex-l3d-8-1]]
+**연습문제 8.1.** 완전 난반사(Lambertian) 표면의 BRDF는 상수 latexmath:[f_r = a / \pi]로 주어지며, 모든 방향에서 균일한 입사 복사휘도 latexmath:[L_i(\boldsymbol{\omega}_i) = L_0]가 비출 때 반구 적분 latexmath:[\int_{\Omega(\mathbf{n})} (\boldsymbol{\omega}_i \cdot \mathbf{n}) \, d\boldsymbol{\omega}_i = \pi]입니다.
+
+1. 관측 복사휘도가 latexmath:[L_o = 0.4]일 때, latexmath:[(a, L_0) = (0.4, 1.0)]과 latexmath:[(0.8, 0.5)]가 모두 같은 latexmath:[L_o]를 만드는지 확인해 보십시오.
+2. 스케일 모호성 식에 따라 latexmath:[\gamma = 0.25]를 적용해 latexmath:[(\tilde{a}, \tilde{L}_0) = (\gamma^{-1} a, \gamma L_0)]을 만들면 latexmath:[(0.4, 1.0)]은 어떤 쌍이 되며, 이것이 BRDF 에너지 보존 조건(latexmath:[a \le 1])을 왜 위반하는지 설명해 보십시오.
+====
+
 ===== 해결 전략 1: PhySG의 구면 가우시안(Spherical Gaussians, SG) 기반 닫힌 형태 적분
 
 위 식을 역렌더링 학습 루프 안에서 매 스텝 몬테카를로(Monte Carlo) 샘플링으로 적분하면 노이즈가 크고 연산량이 폭증합니다. PhySG (Zhang et al. 2021)는 **구면 가우시안(Spherical Gaussian, SG)**이라는 저차원 파라메트릭 함수를 도입해 (1) 조명과 BRDF에 매끄러운 제약을 걸어 모호성을 완화하고, (2) 반구 적분을 노이즈 없는 **닫힌 형태(closed-form)**로 계산합니다.
@@ -175,6 +184,15 @@ E(\mathbf{n}) \approx \frac{2\pi \cdot 1.170}{6.133}\left(1 - e^{-12.266}\right)
 
 이 됩니다. 만약 조명이 latexmath:[90^\circ] 옆으로 이동해 latexmath:[\boldsymbol{\xi}_L = [1, 0, 0\]^T]가 되면, latexmath:[\lambda_m = \sqrt{4.0^2 + 2.133^2} \approx 4.533], latexmath:[\boldsymbol{\mu}_m = 1.170 \cdot e^{4.533 - 6.133} \approx 0.236]으로 급감해 latexmath:[E(\mathbf{n}) \approx 0.327]로 자연스럽게 어두워집니다.
 
+[NOTE]
+====
+[[ex-l3d-8-2]]
+**연습문제 8.2.** 구면 가우시안(SG) 곱셈 공식과 구면 적분 공식의 퇴화(극한) 조건을 직접 점검해 보십시오.
+
+1. 두 SG가 서로 정반대 방향(latexmath:[\boldsymbol{\xi}_1 = \lbrack 0, 0, 1 \rbrack^T], latexmath:[\boldsymbol{\xi}_2 = \lbrack 0, 0, -1 \rbrack^T])을 향하고 같은 첨도 latexmath:[\lambda_1 = \lambda_2 = 2.0]과 진폭 latexmath:[\mu_1 = \mu_2 = 1.0]을 가질 때, 곱의 파라미터 latexmath:[\lambda_m]과 latexmath:[\mu_m]은 각각 얼마일까요?
+2. 위 결과처럼 latexmath:[\lambda_m \to 0]인 극한에서 구면 적분 공식 latexmath:[\frac{2\pi \mu_m}{\lambda_m}(1 - e^{-2\lambda_m})]의 극한값을 구하고, 이 값이 상수 함수 latexmath:[G_1(\boldsymbol{\omega}) G_2(\boldsymbol{\omega}) = e^{-4}]를 단위 구면 전체(면적 latexmath:[4\pi])에 적분한 결과와 일치하는지 확인해 보십시오.
+====
+
 ===== 해결 전략 2: 3DGS 기반 재조명(IRGS 등)과 가시성·상호반사 처리
 
 PhySG는 SDF(암시적 곡면) 기반이라 렌더링 속도가 느립니다. 최근에는 이를 3DGS (Kerbl et al. 2023)로 확장한 **재조명 가능한 3D 가우시안(Relightable 3DGS, IRGS 등)** 기법들이 주목받고 있습니다. 핵심 아이디어는 각 3D 가우시안 latexmath:[k]에 구워진 SH 색상 대신 물리적 재질 속성인 **알베도 latexmath:[\mathbf{a}_k], 거칠기 latexmath:[\rho_k], 금속성 latexmath:[m_k], 법선 latexmath:[\mathbf{n}_k]**을 저장하는 것입니다.
@@ -186,6 +204,15 @@ PhySG는 SDF(암시적 곡면) 기반이라 렌더링 속도가 느립니다. �
 * **지연 셰이딩(Deferred Shading):** 알베도, 거칠기, 법선 등의 G-버퍼(G-buffer) 속성을 먼저 2D 픽셀로 알파 블렌딩해 모은 뒤, 픽셀 단위로 렌더링 방정식을 한 번만 계산합니다. 날카로운 정반사 하이라이트와 그림자를 표현하는 데 훨씬 유리합니다.
 
 더 나아가 IRGS(Inter-Reflective Gaussian Splatting)와 같은 최신 기법은 원거리 환경 맵만 가정하면 생기는 그림자 누락과 상호반사(예: 빨간 머그컵 옆에 놓인 하얀 종이에 붉은 빛이 은은히 번지는 현상)를 해결하기 위해, 2D 광선 추적(ray tracing)이나 가시성 항 latexmath:[V(\mathbf{x}, \boldsymbol{\omega}_i)] 및 간접 조명(indirect illumination) 항을 가우시안 프리미티브 위에서 미분 가능하게 추정합니다.
+
+[NOTE]
+====
+[[ex-l3d-8-3]]
+**연습문제 8.3.** 한 픽셀에 두 개의 3D 가우시안이 같은 가중치(각각 latexmath:[0.5])로 블렌딩된다고 가정해 봅시다. 두 가우시안의 법선은 각각 latexmath:[\mathbf{n}_1 = \lbrack 1, 0, 0 \rbrack^T], latexmath:[\mathbf{n}_2 = \lbrack 0, 1, 0 \rbrack^T]이고, 하프벡터가 latexmath:[\mathbf{h} = \lbrack 1/\sqrt{2}, 1/\sqrt{2}, 0 \rbrack^T]이며, 정반사 강도가 latexmath:[S(\mathbf{n}) = (\mathbf{n} \cdot \mathbf{h})^{16}]으로 주어집니다.
+
+1. **전방 셰이딩**(각 가우시안의 정반사 강도를 먼저 계산한 뒤 latexmath:[0.5]씩 평균)의 결과값은 얼마일까요?
+2. **지연 셰이딩**(법선을 먼저 latexmath:[0.5]씩 블렌딩하고 단위 벡터로 정규화한 뒤 정반사 강도를 계산)의 결과값은 얼마이며, 두 방식 사이에 왜 이렇게 큰 차이가 생길까요?
+====
 
 ==== PyTorch 구면 가우시안 실시간 재조명 모듈
 
@@ -390,6 +417,15 @@ NSFF (Li et al. 2021)는 시각 latexmath:[t]의 3D 점 latexmath:[\mathbf{x} \i
 
 여기서 latexmath:[v_k = v(\mathbf{x}_k, t)]는 점 latexmath:[\mathbf{x}_k]가 동적 영역에 속할 확률을 뜻하며, latexmath:[T_k^{\mathrm{comb}}]는 정적·동적 불투명도를 합산한 누적 투과율(transmittance)입니다. 이 분리를 통해 정적 배경은 모든 프레임의 멀티뷰 기하로 선명하게 복원되고, 동적 영역만 자유롭게 움직이게 됩니다.
 
+[NOTE]
+====
+[[ex-l3d-8-4]]
+**연습문제 8.4.** NSFF의 순환 일관성 손실과 정적/동적 블렌딩 식의 성질을 점검해 보십시오.
+
+1. 모든 3D 점 latexmath:[\mathbf{x}]에 대해 전방 흐름이 latexmath:[\mathbf{f}_{t \to t + 1}(\mathbf{x}) = \mathbf{0}]이고 후방 흐름도 latexmath:[\mathbf{f}_{t + 1 \to t}(\mathbf{x}) = \mathbf{0}]이라면 순환 일관성 손실 latexmath:[\mathcal{L}_{\mathrm{cyc}}]은 얼마일까요? 이 반례가 왜 latexmath:[\mathcal{L}_{\mathrm{cyc}}]만 단독으로 최소화해서는 올바른 3D Scene Flow를 배울 수 없음을 보여 주는지 설명해 보십시오.
+2. 정적/동적 블렌딩 식에서 샘플 점 latexmath:[\mathbf{x}_k]가 완전히 정적인 책상 표면 위에 있어 latexmath:[v_k = 0]일 때, 동적 분기의 출력 latexmath:[\alpha_k^{\mathrm{dy}}, \mathbf{c}_k^{\mathrm{dy}}]는 해당 샘플 항에 얼마나 기여할까요?
+====
+
 ===== 접근 2: D-NeRF의 정규 공간과 역방향 변형 필드
 
 D-NeRF (Pumarola et al. 2021)는 신경망을 두 개로 나눕니다. 첫째는 시간 latexmath:[t]에 관측된 3D 점 latexmath:[\mathbf{x}_t]를 정규 공간(Canonical Space, latexmath:[t=0])의 점 latexmath:[\mathbf{x}_c]로 되돌리는 **변형 네트워크(Deformation Network)** latexmath:[\Psi_t]이고, 둘째는 정규 공간에서만 정의되는 표준 NeRF인 **정규 네트워크(Canonical Network)** latexmath:[F_\Theta]입니다.
@@ -418,6 +454,15 @@ D-NeRF (Pumarola et al. 2021)는 신경망을 두 개로 나눕니다. 첫째는
 
 볼륨 렌더링의 레이 마칭(ray marching) 과정을 떠올려 보면 답이 명확합니다. 시각 latexmath:[t]의 카메라 광선 latexmath:[\mathbf{r}(s) = \mathbf{o} + s\mathbf{d}] 위에서 샘플 점 latexmath:[\mathbf{x}_t = \mathbf{r}(s_k)]를 뽑았을 때, 우리가 알고 싶은 것은 바로 이 점 latexmath:[\mathbf{x}_t]의 밀도와 색상입니다. 역방향 워핑 latexmath:[\Psi(\mathbf{x}_t, t)]가 있으면 곧장 latexmath:[\mathbf{x}_c]를 계산해 latexmath:[F_\Theta(\mathbf{x}_c, \mathbf{d})]를 한 번 호출하면 끝입니다. 반면 정방향 워핑 latexmath:[\Phi(\mathbf{x}_c, t) = \mathbf{x}_t]만 있다면, 주어진 latexmath:[\mathbf{x}_t]에 대응하는 latexmath:[\mathbf{x}_c = \Phi^{-1}(\mathbf{x}_t, t)]를 찾기 위해 매 광선 샘플마다 비선형 역함수를 수치적으로 풀어야 하므로 엄청나게 느리고 불안정해집니다.
 
+[NOTE]
+====
+[[ex-l3d-8-5]]
+**연습문제 8.5.** 정규 공간(latexmath:[t = 0])의 고무공이 시각 latexmath:[t = 1]에 원점을 중심으로 모든 방향에서 2배 커졌다고 합시다(정방향 운동: latexmath:[\mathbf{x}_1 = 2\mathbf{x}_c]).
+
+1. 시각 latexmath:[t = 1]의 관측 광선 위 점 latexmath:[\mathbf{x}_1 = \lbrack 0.6, -0.4, 0.2 \rbrack^T]에 대해, D-NeRF의 역방향 변형 필드 latexmath:[\Delta\mathbf{x}(\mathbf{x}_1, 1)]은 어떤 벡터를 출력해야 정규 공간 좌표 latexmath:[\mathbf{x}_c]로 정확히 되돌아갈까요?
+2. 만약 시각 latexmath:[t = 1]에 물방울 하나가 완전히 떨어져 나와 두 개로 분리된다면, 연속적인 역방향 변형 함수 latexmath:[\Psi(\cdot, 1)]가 이 위상 변화를 표현하기 어려운 이유는 무엇일까요?
+====
+
 ===== 접근 3: 4D Gaussian Splatting (4DGS)의 정방향 프리미티브 변형
 
 흥미롭게도 3DGS 기반의 동적 모델인 **4DGS** (G. Wu et al. 2024)에서는 정반대로 **정방향 워핑(latexmath:[c \to t], Forward Warping)**이 훨씬 자연스럽습니다! 3DGS는 광선을 쏘아 공간을 질의(query)하는 방식이 아니라, 명시적인 3D 가우시안 프리미티브 집합 latexmath:[\mathcal{G}_c = \{(\boldsymbol{\mu}_i, \mathbf{q}_i, \mathbf{s}_i, \alpha_i, \mathbf{c}_i)\}_{i=1}^{N}]을 카메라 화면에 직접 투영(splatting)하는 방식이기 때문입니다.
@@ -443,6 +488,15 @@ D-NeRF (Pumarola et al. 2021)는 신경망을 두 개로 나눕니다. 첫째는
 ++++
 
 여기서 latexmath:[\mathcal{H}(\boldsymbol{\mu}_i, t)]는 4D 시공간 좌표를 latexmath:[(x,y), (x,z), (y,z), (x,t), (y,t), (z,t)]의 6개 2D 평면 격자로 분해해 빠르게 특징을 조회하는 **HexPlane** 인코더이고, latexmath:[\mathcal{D}_\phi]는 경량 디코더 MLP입니다. 4D 시공간을 그대로 격자로 저장하면 메모리와 연산량이 latexmath:[O(R^4)]로 폭증하지만(예: 해상도 latexmath:[R=64]일 때 latexmath:[64^4 \approx 1{,}678\text{만}] 셀), HexPlane은 이를 6장의 2D 평면(latexmath:[O(6R^2)], latexmath:[6 \times 64^2 \approx 2.46\text{만}] 셀, 약 **680배 절감**)으로 분해해 각 평면에서 이중선형 보간한 특징을 곱하거나 이어 붙입니다. 변형된 가우시안 latexmath:[\mathcal{G}(t)]는 표준 3DGS 래스터라이저로 그대로 그려지므로, 동적 4D 장면도 실시간(30–80+ FPS)으로 렌더링할 수 있습니다.
+
+[NOTE]
+====
+[[ex-l3d-8-6]]
+**연습문제 8.6.** 4DGS의 HexPlane 격자 효율과 정방향 가우시안 업데이트 식을 직접 계산해 보십시오.
+
+1. 해상도가 latexmath:[R = 32]일 때, 단순 4D 격자(latexmath:[R^4])와 HexPlane(latexmath:[6R^2])의 총 셀 개수는 각각 얼마이며 약 몇 배 차이가 날까요?
+2. 정규 공간의 한 가우시안이 latexmath:[\mathbf{s}_i = \lbrack 1, 1, 1 \rbrack^T], latexmath:[\mathbf{q}_i = \lbrack 1, 0, 0, 0 \rbrack^T]이고, 디코더가 latexmath:[\Delta\tilde{\mathbf{s}}_i = \lbrack 0, \ln 2, -\ln 2 \rbrack^T], latexmath:[\Delta\mathbf{q}_i = \lbrack 0, 1, 0, 0 \rbrack^T]를 출력했을 때, 시각 latexmath:[t]의 스케일 latexmath:[\mathbf{s}_i(t)]와 단위 쿼터니언 latexmath:[\mathbf{q}_i(t)]를 구하고, 스케일을 로그 공간이 아닌 원래 공간에서 직접 더하면(latexmath:[\mathbf{s}_i + \Delta\mathbf{s}_i]) 어떤 문제가 생길 수 있는지 설명해 보십시오.
+====
 
 ===== 작은 수치 예제: 역방향 워핑과 순환 일관성 검증
 
@@ -662,6 +716,15 @@ if __name__ == "__main__":
 
 * **동적 4D:** 처음 수천 스텝 동안은 변형 필드를 끄거나(latexmath:[\Delta\mathbf{x}=0]) 학습률을 매우 작게 두어 정적 정규 형상을 먼저 잡은 뒤(warm-up), 점진적으로 변형 필드를 여는 2단계 학습 전략이 수렴 안정성을 극적으로 높여 줍니다.
 ****
+
+[NOTE]
+====
+[[ex-l3d-8-7]]
+**연습문제 8.7.** 재조명 모델과 단안 4D 모델을 각각 학습한 뒤 아래 두 가지 현상을 발견했습니다. 각 현상에 해당하는 실패 모드를 진단하고 가장 우선적인 해결 조치를 제시해 보십시오.
+
+1. 재조명 모델의 학습 뷰 PSNR은 latexmath:[34\,\text{dB}]로 매우 높지만, 환경 맵을 latexmath:[90^\circ] 회전시켰더니 머그컵 옆면의 그림자가 그대로 남아 있고 분해된 알베도 맵에도 어두운 그림자 얼룩이 그려져 있습니다.
+2. 카메라 포즈 없이 단안 영상으로 동적 4D 장면을 최적화했더니, 원래 정지해 있던 책상과 벽 전체가 매 프레임 오른쪽으로 latexmath:[5\,\text{cm}]씩 이동하고 카메라는 제자리에 머문 해로 수렴했습니다.
+====
 
 === 핵심 요약 및 연습문제
 

@@ -12,13 +12,13 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 === 이 책의 원전과 비제휴 고지
 
-이 책의 전체 커리큘럼과 문제의식은 카네기 멜런 대학교(Carnegie Mellon University, CMU) 로보틱스 연구소의 Shubham Tulsiani 교수가 강의하는 대학원 과목 **CMU 16-825: Learning for 3D Vision**의 22개 강의 슬라이드 덱(``L01_Overview.pdf`` – ``L23_Conclusion.pdf``)을 체계적으로 재구성하고 해설한 것입니다. 강의 슬라이드에는 핵심 아이디어와 논문 인용이 압축되어 있지만, 혼자 공부하는 독자 입장에서는 슬라이드 한 장을 넘길 때마다 생략된 미분 유도나 텐서 차원 변화 때문에 막히기 쉽습니다. 이 책은 그 압축된 지식들을 한국어로 친절하게 풀어내고, 각 장의 학습 목표에 필수적인 핵심 방정식을 단계별로 유도하며, PyTorch 코드로 직접 검증할 수 있도록 설계했습니다.
+이 책은 PyTorch와 2D 딥러닝을 아는 독자가 3D 비전으로 넘어가기 위한 비공식 독학 가이드입니다. Shubham Tulsiani 교수의 CMU 16-825: Learning for 3D Vision 공개 강의를 바탕으로 3D 표현, 미분 가능 렌더링, 다중 시점 복원과 3D 생성을 살펴봅니다. 주요 수식과 텐서 차원 변화를 단계별로 설명하고, 순수 PyTorch 예제와 일부 PyTorch3D 렌더링 실습으로 확인합니다.
 
 [NOTE]
 .원전 출처, 판본 범위, 라이선스 및 비제휴 고지
 ====
 * **비제휴 고지:** 본서는 CMU 16-825 __Learning for 3D Vision__ 공개 강의 커리큘럼에서 영감을 받아 독자적으로 집필된 한국어 학습 해설서이며, 카네기 멜런 대학교(CMU)나 해당 강좌의 공식 출판물 또는 제휴 교재가 아닙니다.
-* **강의·과제 판본 기준 (중요):** 이론 본문은 **2025–2026 강의 커리큘럼**(LVSM, VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습은 준비 단계인 **Assignment 0(환경 구축 및 웹페이지 제출, <<ch-00b-setup-warmup, 환경 구축·워밍업 장>>)**과 **PyTorch3D 기반 5개 본과제(실습 1–5)**를 중심으로 구성했습니다. 특히 **Assignment 3**은 Fall 2026 트랙(**NeRF + 3DGS**)과 Spring 2025 트랙(**NeRF + VolSDF**)을 함께 안내하며, **Assignment 4**는 Spring 2025 트랙(**3DGS & SDS**) 구현과 Fall 2026 트랙(**Multi-View Transformers: mini-LVSM / mini-VGGT**)의 **CPU 스모크 구현**을 구분해 <<lab-04-3dgs-and-sds, 실습 4>>에 수록했습니다.
+* **강의·과제 판본 기준 (중요):** 이론 본문은 **2025–2026 강의 커리큘럼**(LVSM, VGGT, Depth Anything 3 등 최신 피드포워드 다중 시점 기하 포함)을 반영하며, 실습은 준비 단계인 **Assignment 0(환경 구축 및 웹페이지 제출, <<ch-00b-setup-warmup, 환경 구축·워밍업 장>>)**과 **공개 과제 주제에 맞춘 5개 실습(실습 1–5)**를 중심으로 구성했습니다. 특히 **Assignment 3**은 Fall 2026 트랙(**NeRF + 3DGS**)과 Spring 2025 트랙(**NeRF + VolSDF**)을 함께 안내하며, **Assignment 4**는 Spring 2025 트랙(**3DGS & SDS**) 구현과 Fall 2026 트랙(**Multi-View Transformers: mini-LVSM / mini-VGGT**)의 **CPU 스모크 구현**을 구분해 <<lab-04-3dgs-and-sds, 실습 4>>에 수록했습니다.
 * **권리 및 라이선스:** 본문과 자체 제작 도표는 **CC BY-NC-SA 4.0**, 본문 내 Python 코드 및 ``examples/`` 스크립트는 **MIT 라이선스**를 따릅니다(루트 ``LICENSE`` 참조). 원전 강의 자료와 인용 논문의 저작권은 각 권리자에게 있습니다.
 * **코드 검증 및 정오표:** 본문의 모든 AsciiDoc Python 코드 블록(60개)은 ``python examples/test_book_listings.py``로 정적 구문(AST) 검사를 수행할 수 있으며, PyTorch 실행 환경에서는 ``--run`` 옵션으로 순수 PyTorch/NumPy 리스팅을 독립 실행할 수 있습니다(PyTorch3D 의존 리스팅은 ``--with-pytorch3d``로 별도 검증; CI 기준 환경은 ``.github/workflows/ci.yml`` 참조). 오탈자나 기술 오류 제보는 https://github.com/y30n9ju1v/Learning-for-3D-Vision/issues[GitHub Issues]를 이용해 주십시오.
 ====
@@ -71,7 +71,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 * **4부: 생성형 3D와 3D 기하 딥러닝 (10–12장)** — Score Distillation Sampling(SDS), Zero-1-to-3, 구조화 잠재 3D 확산 모델(TRELLIS) 등 생성형 3D의 원리를 파악하고(10장), PointNet/PointNet++·DGCNN·Point Transformer와 3D 객체 탐지(11장), 그리고 라플라스-벨트라미 연산자·MeshCNN·DiffusionNet 기반의 메쉬 딥러닝과 3D 파운데이션 모델의 미래로 여정을 마무리합니다(12장).
 
-* **부록 A:** CMU 16-825 원전 22개 강의 덱과 본서 장·절의 매핑표 및 공통 PyTorch 3D 비전 실험 규약을 수록했습니다.
+* **부록 A:** CMU 16-825 Fall 2026 강의 일정과 본서 장·절의 대응표 및 공통 PyTorch 3D 비전 실험 규약을 수록했습니다.
 
 * **부록 B:** 1–12장과 부록 A의 대표 연습문제 풀이·중간 전개와 장별 자가점검표를 정리했습니다.
 
@@ -83,7 +83,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 === 울트라 러닝(Ultralearning)으로 3D 비전 완주하기
 
-이 책은 단순히 눈으로 읽고 덮는 수동적 교과서가 아니라, 스콧 영(Scott H. Young 2019)의 **울트라 러닝(Ultralearning) 9대 원칙**을 이론과 PyTorch3D 실습의 짧은 순환 루프로 구현한 학습 시스템입니다. CMU 16-825의 방대한 22개 강의와 5개 실습 과제를 끝까지 완주하려면, 다음 아홉 가지 원칙을 매 장과 매 주마다 실천하십시오.
+이 책은 단순히 눈으로 읽고 덮는 수동적 교과서가 아니라, 스콧 영(Scott H. Young 2019)의 **울트라 러닝(Ultralearning) 9대 원칙**을 이론과 코드 실습의 짧은 순환으로 구현한 학습 시스템입니다. 본문의 이론과 실습을 함께 공부하려면, 다음 아홉 가지 원칙을 매 장과 매 주마다 실천하십시오.
 
 . **메타학습(Metalearning) — 개인 학습 프로젝트 먼저 설계하기:** 00b장의 **개인 울트라러닝 프로젝트 설계표**와 선수 수학 6문항 진단으로 자신의 목표·가용 시간·트랙(6주/12주/16주)을 정하고, 강의 대응표(<<app-a-lectures, 부록 A>>)로 전체 지도를 잡습니다.
 . **집중(Focus) — 방해 요소를 차단한 90분(또는 25분) 세션 운영:** 세션 시작 전 알림을 끄고 파일 하나·질문 하나만 열며, 막혀도 최소 15분은 해답을 보지 않고 시도합니다. 세부 운영 규칙은 <<app-c-ultralearning, 부록 C>>에 수록했습니다.

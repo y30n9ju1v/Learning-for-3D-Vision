@@ -8,7 +8,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 .이 장에서 다루는 내용
 ****
-* CMU 16-825 __Learning for 3D Vision__ 원전 강의 22개 슬라이드 덱(``L01_Overview.pdf``–``L23_Conclusion.pdf``, L20 미포함)과 본서 1–12장의 다대일 대응 교차표를 한눈에 조회할 수 있습니다.
+* CMU 16-825 __Learning for 3D Vision__ Fall 2026 공개 일정과 본서 1–12장의 대응을 확인합니다.
 
 * 본서 전체의 통합 실습 여정(회전하는 의자 latexmath:[\cdot]머그컵 객체와 실내 장면)이 공유하는 PyTorch 텐서 차원(shape) 기호 규약(latexmath:[B, N, R, S, V, F, M])을 표준 레퍼런스로 활용할 수 있습니다.
 
@@ -25,9 +25,9 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 * **[코드 구현]** 트랙: 본서 모든 장의 실습 코드에 그대로 복사해 쓸 수 있는 텐서 shape 검증기, 좌표계 변환 헬퍼, 청크 단위 광선 실행 래퍼를 실행 가능한 PyTorch 코드로 제공합니다.
 
-=== CMU 16-825 원전 강의 덱 → 본서 장 ·절 대응표
+=== CMU 16-825 Fall 2026 강의와 본서 장·절 대응표
 
-==== 22개 강의가 하나의 3D 파이프라인으로 맞물리는 구조
+==== 강의가 하나의 3D 파이프라인으로 맞물리는 구조
 
 3D 비전은 얼핏 보면 복셀(Voxel), 포인트 클라우드(Point Cloud), 메쉬(Mesh), NeRF, 3DGS, 확산 모델(Diffusion), 기하 딥러닝 등 서로 다른 기술들의 백화점처럼 보입니다. 하지만 CMU 16-825 강의 전체를 관통하는 중심 질문은 크게 단순합니다. 바로 __“3차원 세계를 어떤 데이터 구조로 표현하고, 2차원 이미지와의 관계를 어떻게 미분 가능하게 연결하며, 그 위에서 어떻게 복원 latexmath:[\cdot]생성 latexmath:[\cdot]이해할 것인가?”__입니다.
 
@@ -35,7 +35,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 .설계 노트
 ****
-**원전 강의 핵심 커리큘럼 다대일 추적 교차표 안내.** CMU 16-825 원전 커리큘럼의 22개 강의 슬라이드 덱(``L01_Overview.pdf``부터 ``L23_Conclusion.pdf``까지, 원전 일정상 ``L20``은 별도 슬라이드 덱 미포함)의 모든 핵심 학습 목표와 주요 기술 주제가 본서 1장부터 12장까지 다대일(22개 덱 latexmath:[\to] 12개 장) 교차 구조로 반영되어 있습니다. 아래 <<tab-appendix_a_lecture_map>>과 <<tab-appendix_a_lecture_map_2>>를 이용하면 원전 슬라이드를 보다가 막히는 개념의 본서 해당 장과 핵심 수식 latexmath:[\cdot]구현을 즉시 찾아갈 수 있습니다.
+강의 번호와 제목은 link:https://learning3d.github.io/schedule.html[CMU 16-825 Fall 2026 공개 일정]을 따릅니다. 표는 강의 주제와 책의 관련 절을 연결합니다. 초청 강의(L20·L24)의 관련 절과 별도 해설 여부도 표시했습니다. 프로젝트 포스터 발표(L25·L26)는 발표 일정입니다.
 ****
 
 ==== 본서 전체를 관통하는 통합 최적화 관점
@@ -75,42 +75,44 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 [[tab-appendix_a_lecture_map]]
 
-.CMU 16-825 원전 강의 덱(1/2: L01–L11)과 본서 1–7장의 핵심 커리큘럼 교차표
+.Fall 2026 강의 L01–L11과 본서 1–7장
 [cols="4*", options="header"]
 |===
-| **강의** | **원전 파일명 (콘텐츠 슬라이드 수)** | **대응 장·절** | **핵심 주제, 수식 및 PyTorch 구현**
+| **강의** | **공개 강의 주제** | **대응 장·절** | **핵심 주제, 수식 및 PyTorch 구현**
 
-| L01 | ``L01_Overview.pdf`` (콘텐츠 66장) | 1장 | 3D 비전의 목표·역사; 2D 투영 모호성 및 전체 로드맵
-| L02 | ``L02_3D_Representations.pdf`` (콘텐츠 69장) | 2장 (2.1) | 복셀·포인트 클라우드·메쉬; Chamfer 및 표현 변환
-| L03 | ``L03_3D_Representations_II.pdf`` (콘텐츠 59장) | 2장 (2.2–2.4) | Occupancy·SDF·Marching Cubes·회전(latexmath:[SO(3)], 6D) (Zhou et al. 2019)
-| L04 | ``L04_Image_Formation.pdf`` (콘텐츠 68장) | 3장 | 핀홀 카메라 latexmath:[K[R \mid \mathbf{t}\]] (Hartley and Zisserman 2004), 렌더링 방정식, 소프트 래스터화
-| L05 | ``L05_Sv3D.pdf`` (콘텐츠 71장) | 4장 (4.1) | 단일 이미지 깊이·법선 추정; Scale-Invariant 손실 및 역투영
-| L06 | ``L06_Sv3D_Objects.pdf`` (콘텐츠 91장) | 4장 (4.2–4.3) | 단일 시점 복셀·포인트·메쉬 예측; Chamfer/EMD·라플라시안
-| L07b | ``L07b_Sv3D_Objects_II.pdf`` (콘텐츠 47장) | 4장(4.3), 5장(5.1) | 메쉬 예측·라플라시안(4.3절), DeepSDF·Occupancy·PIFu·약지도 광선 일관성(5.1절)
-| L08 | ``L08_Articulated_3D.pdf`` (콘텐츠 71장) | 5장 (5.2–5.3) | 파라메트릭 인체 SMPL(latexmath:[\boldsymbol{\beta}, \boldsymbol{\theta}]) (Loper et al. 2015), LBS 스키닝 및 비강체 복원
-| L09 | ``L09_Volume_Rendering.pdf`` (콘텐츠 68장) | 6장 (6.1) | 흡수-방출 광학 모델, 투과율 latexmath:[T(t)]와 이산 구적법(quadrature)
-| L10 | ``L10_Neural_Radiance_Fields.pdf`` (콘텐츠 49장) | 6장 (6.2–6.3) | NeRF (Mildenhall et al. 2020), 푸리에 위치 인코딩, 계층적 샘플링, Instant-NGP
-| L11 | ``L11_Neural_Implicit_Rendering.pdf`` (콘텐츠 55장) | 7장 (7.1–7.2) | IDR·VolSDF·NeuS (Wang et al. 2021), SDF latexmath:[\to]밀도 변환, Eikonal 정규화
+| L01 | Introduction | 1장 | 3D 비전의 목표·역사; 2D 투영 모호성 및 전체 로드맵
+| L02 | 3D Representations I | 2장 (2.1) | 복셀·포인트 클라우드·메쉬; Chamfer 및 표현 변환
+| L03 | 3D Representations II | 2장 (2.2–2.4) | Occupancy·SDF·Marching Cubes·회전(latexmath:[SO(3)], 6D) (Zhou et al. 2019)
+| L04 | Image Formation | 3장 | 핀홀 카메라 latexmath:[K[R \mid \mathbf{t}\]] (Hartley and Zisserman 2004), 렌더링 방정식, 소프트 래스터화
+| L05 | Single-view 3D: Depth | 4장 (4.1) | 단일 이미지 깊이·법선 추정; Scale-Invariant 손실 및 역투영
+| L06 | Single-view 3D: Objects | 4장 (4.2–4.3) | 단일 시점 복셀·포인트·메쉬 예측; Chamfer/EMD·라플라시안
+| L07 | Single-view 3D: Objects + Scenes | 4장(4.3), 5장(5.1) | 메쉬 예측·라플라시안(4.3절), DeepSDF·Occupancy·PIFu·약지도 광선 일관성(5.1절)
+| L08 | Single-view 3D: Humans and Animals | 5장 (5.2–5.3) | 파라메트릭 인체 SMPL(latexmath:[\boldsymbol{\beta}, \boldsymbol{\theta}]) (Loper et al. 2015), LBS 스키닝 및 비강체 복원
+| L09 | Volume Rendering | 6장 (6.1) | 흡수-방출 광학 모델, 투과율 latexmath:[T(t)]와 이산 구적법(quadrature)
+| L10 | Neural Radiance Fields | 6장 (6.2–6.3) | NeRF (Mildenhall et al. 2020), 푸리에 위치 인코딩, 계층적 샘플링, Instant-NGP
+| L11 | Neural Implicit Rendering | 7장 (7.1–7.2) | IDR·VolSDF·NeuS (Wang et al. 2021), SDF latexmath:[\to]밀도 변환, Eikonal 정규화
 |===
 
 [[tab-appendix_a_lecture_map_2]]
 
-.CMU 16-825 원전 강의 덱(2/2: L12–L23, L20 미포함)과 본서 7–12장의 핵심 커리큘럼 교차표
+.Fall 2026 강의 L12–L24와 본서 7–12장
 [cols="4*", options="header"]
 |===
-| **강의** | **원전 파일명 (콘텐츠 슬라이드 수)** | **대응 장·절** | **핵심 주제, 수식 및 PyTorch 구현**
+| **강의** | **공개 강의 주제** | **대응 장·절** | **핵심 주제, 수식 및 PyTorch 구현**
 
-| L12 | ``L12_Primitive_Rendering.pdf`` (콘텐츠 37장) | 7장 (7.3) | 3DGS (Kerbl et al. 2023), 공분산 분해, EWA 야코비안 투영, 2DGS
-| L13 | ``L13_Relightable_3D.pdf`` (콘텐츠 52장) | 8장 (8.1) | 미세면 BRDF, 환경 조명 분리, 구면 가우시안(PhySG) 역렌더링
-| L14 | ``L14_Temporal_3D.pdf`` (콘텐츠 56장) | 8장 (8.2) | 변형장(D-NeRF), 씬 플로우(NSFF), 4D Gaussian Splatting 동적 복원
-| L15 | ``L15_MV_Synthesis.pdf`` (콘텐츠 50장) | 9장 (9.2) | 일반화 가능 시점 합성(pixelNeRF, SRT, LVSM, 생성형 NVS)
-| L16 | ``L16_MV_Reconstruction.pdf`` (콘텐츠 55장) | 9장 (9.1, 9.3) | 에피폴라·MVSNet 비용 볼륨, 포즈 프리 복원(DUSt3R, VGGT, latexmath:[\pi^3])
-| L17 | ``L17_Generative_3D.pdf`` (콘텐츠 55장) | 10장 (10.1–10.2) | 3D 확산 모델, DreamFusion SDS/VSD 기울기 유도, 구조화 잠재공간
-| L18 | ``L18_SV3D_Generative.pdf`` (콘텐츠 71장) | 10장 (10.3) | Zero-1-to-3, MVDream, SyncDreamer, TRELLIS(SLAT)
-| L19 | ``L19_Point_Cloud_Processing_I.pdf`` (콘텐츠 65장) | 11장 (11.1–11.2) | 순열 불변/등변성, PointNet (Qi, Su, et al. 2017), PointNet++(FPS), DGCNN, Vector Neurons
-| L21 | ``L21_Point_Processing_II.pdf`` (콘텐츠 67장) | 11장 (11.3) | 3D 객체 탐지(Frustum PointNets, VoteNet, PointPillars)
-| L22 | ``L22_Mesh_Processing.pdf`` (콘텐츠 66장) | 12장 (12.1–12.2) | Half-edge, MeshCNN, 코탄젠트 LBO, DiffusionNet (Sharp et al. 2022)
-| L23 | ``L23_Conclusion.pdf`` (콘텐츠 58장) | 12장 (12.3) | 신경망의 이중 역할 총정리, 3D 파운데이션 모델과 향후 연구 전망
+| L12 | Differentiable Primitive Rendering (Meshes, Gaussians) | 7장 (7.3) | 3DGS (Kerbl et al. 2023), 공분산 분해, EWA 야코비안 투영, 2DGS
+| L13 | Relightable 3D Representations | 8장 (8.1) | 미세면 BRDF, 환경 조명 분리, 구면 가우시안(PhySG) 역렌더링
+| L14 | Dynamic 3D Representations | 8장 (8.2) | 변형장(D-NeRF), 씬 플로우(NSFF), 4D Gaussian Splatting 동적 복원
+| L15 | Multi-view Transformers: View Synthesis | 9장 (9.2) | 일반화 가능 시점 합성(pixelNeRF, SRT, LVSM, 생성형 NVS)
+| L16 | Multi-view Transformers: Reconstruction | 9장 (9.1, 9.3) | 에피폴라·MVSNet 비용 볼륨, 포즈 프리 복원(DUSt3R, VGGT, latexmath:[\pi^3])
+| L17 | Generative 3D Modeling | 10장 (10.1–10.2) | 3D 확산 모델, DreamFusion SDS/VSD 기울기 유도, 구조화 잠재공간
+| L18 | Single-view 3D: A generative approach | 10장 (10.3) | Zero-1-to-3, MVDream, SyncDreamer, TRELLIS(SLAT)
+| L19 | Processing Point Clouds I: Classification and Segmentation | 11장 (11.1–11.2) | 순열 불변/등변성, PointNet (Qi, Su, et al. 2017), PointNet++(FPS), DGCNN, Vector Neurons
+| L20 | Guest Lecture I: 3D Tracking | 8장 (관련 배경) | 동적 3D와 장면 흐름을 다루며, 초청 강의의 추적 방법은 별도 해설하지 않습니다.
+| L21 | Processing Point Clouds II: Detection | 11장 (11.3) | 3D 객체 탐지(Frustum PointNets, VoteNet, PointPillars)
+| L22 | Processing Meshes | 12장 (12.1–12.2) | Half-edge, MeshCNN, 코탄젠트 LBO, DiffusionNet (Sharp et al. 2022)
+| L23 | Conclusion | 12장 (12.3) | 신경망의 이중 역할 총정리, 3D 파운데이션 모델과 향후 연구 전망
+| L24 | Guest Lecture II: Game-ready 3D Generation | 10장 (관련 배경) | 생성형 3D를 다루며, 게임 에셋 제작을 다룬 초청 강의는 별도 해설하지 않습니다.
 |===
 
 ==== 통합 사례 연구용 3D 텐서 shape 검증기

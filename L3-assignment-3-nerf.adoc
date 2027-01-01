@@ -34,7 +34,7 @@ ifndef::xrefstyle[:xrefstyle: short]
 
 === 과제 3-1 & 3-2: 광선 샘플링과 미분 가능한 볼륨 렌더러
 
-볼륨 렌더링의 이산 레이 마칭 핵심 수식을 다시 확인합시다. 각 광선 위 latexmath:[N]개의 샘플 구간 간격 latexmath:[\delta_i = t_{i+1} - t_i]에 대해:
+광선의 유한 범위를 latexmath:[N]개 구간으로 나눕니다. 불투명도를 구할 때는 경계 latexmath:[b_i, b_{i+1}] 사이의 폭 latexmath:[\delta_i = b_{i+1} - b_i]을 사용합니다. 밀도와 색은 각 구간의 가운데 또는 구간 안에서 뽑은 표본 latexmath:[t_i]에서 평가합니다.
 
 [stem]
 ++++
@@ -55,9 +55,11 @@ import torch
 import torch.nn as nn
 
 class StratifiedRaySampler(nn.Module):
-    """광선 위 [near, far] 구간을 N개 균등(학습 시 지터링) 샘플링합니다."""
+    """[near, far]를 N개 구간으로 나누고 각 구간에서 한 점을 뽑습니다."""
     def __init__(self, n_pts_per_ray: int = 64, min_depth: float = 2.0, max_depth: float = 6.0):
         super().__init__()
+        if n_pts_per_ray < 1 or not min_depth < max_depth:
+            raise ValueError("Expected at least one sample and min_depth < max_depth.")
         self.n_pts_per_ray = n_pts_per_ray
         self.min_depth = min_depth
         self.max_depth = max_depth
@@ -65,47 +67,44 @@ class StratifiedRaySampler(nn.Module):
     def forward(self, ray_origins: torch.Tensor, ray_dirs: torch.Tensor, stratified: bool = True):
         """
         ray_origins: [R, 3], ray_dirs: [R, 3] (단위 벡터)
-        returns: pts [R, N, 3], z_vals [R, N, 1]
+        returns: pts [R, N, 3], z_vals [R, N, 1], interval_widths [R, N, 1]
         """
         R = ray_origins.shape[0]
-        device = ray_origins.device
-        t_vals = torch.linspace(
-            self.min_depth, self.max_depth, self.n_pts_per_ray,
-            device=device, dtype=ray_origins.dtype,
+        edges = torch.linspace(
+            self.min_depth, self.max_depth, self.n_pts_per_ray + 1,
+            device=ray_origins.device, dtype=ray_origins.dtype,
         )
-        z_vals = t_vals.unsqueeze(0).expand(R, -1).clone()  # [R, N]
-
-        if stratified:
-            mids = 0.5 * (z_vals[:, :-1] + z_vals[:, 1:])
-            upper = torch.cat([mids, z_vals[:, -1:]], dim=-1)
-            lower = torch.cat([z_vals[:, :1], mids], dim=-1)
-            z_vals = lower + (upper - lower) * torch.rand_like(z_vals)
-
-        z_vals = z_vals.unsqueeze(-1)  # [R, N, 1]
-        pts = ray_origins.unsqueeze(1) + ray_dirs.unsqueeze(1) * z_vals  # [R, N, 3]
-        return pts, z_vals
+        lower = edges[:-1].view(1, -1, 1)
+        interval_widths = torch.diff(edges).view(1, -1, 1).expand(R, -1, -1)
+        fractions = torch.rand_like(interval_widths) if stratified else 0.5
+        z_vals = lower + interval_widths * fractions
+        pts = ray_origins.unsqueeze(1) + ray_dirs.unsqueeze(1) * z_vals
+        return pts, z_vals, interval_widths
 
 def volume_render(
     densities: torch.Tensor,
     colors: torch.Tensor,
     z_vals: torch.Tensor,
     infinite_last_delta: bool = False,
+    interval_widths: torch.Tensor | None = None,
 ):
     """
     미분 가능한 이산 볼륨 렌더링.
     densities: [R, N, 1] (>= 0), colors: [R, N, 3] in [0, 1], z_vals: [R, N, 1]
     infinite_last_delta:
-      - False (기본값): 유한 구간 해석 적분(마지막 구간에 직전 간격 deltas[:, -1:] 사용)
+      - False (기본값): 샘플러가 반환한 interval_widths로 유한 구간 적분
       - True: 불투명 배경 NeRF 학습용(마지막 구간을 1e10으로 두어 잔여 투과율 흡수)
     """
-    deltas = z_vals[:, 1:, :] - z_vals[:, :-1, :]  # [R, N-1, 1]
     if infinite_last_delta:
-        last_delta = torch.full_like(deltas[:, :1, :], 1e10)
+        dists = z_vals[:, 1:, :] - z_vals[:, :-1, :]
+        last_delta = torch.full_like(z_vals[:, :1, :], 1e10)
+        deltas = torch.cat([dists, last_delta], dim=1)
     else:
-        last_delta = deltas[:, -1:, :]
-    deltas = torch.cat([deltas, last_delta], dim=1)  # [R, N, 1]
+        if interval_widths is None or interval_widths.shape != z_vals.shape:
+            raise ValueError("Finite rendering requires one interval width per sample.")
+        deltas = interval_widths
 
-    alpha = 1.0 - torch.exp(-densities * deltas)     # [R, N, 1]
+    alpha = -torch.expm1(-densities * deltas)
     # Exclusive cumprod: T_0 = 1.0, T_i = prod_{j < i} (1 - alpha_j)
     one_minus_alpha = torch.clamp(1.0 - alpha, min=1e-10)
     ones = torch.ones_like(one_minus_alpha[:, :1, :])
@@ -120,15 +119,21 @@ def volume_render(
 if __name__ == "__main__":
     import math
     # 균일 매질(sigma=0.5, t in [0, 2], 색상=1.0) 해석 적분 검증: 이론값 1 - exp(-1) = 0.63212
-    sampler = StratifiedRaySampler(n_pts_per_ray=256, min_depth=0.0, max_depth=2.0)
     ro = torch.zeros(4, 3)
     rd = torch.tensor([[0.0, 0.0, 1.0]]).expand(4, 3)
-    pts, z_vals = sampler(ro, rd, stratified=False)
-    densities = torch.full_like(z_vals, 0.5)
-    colors = torch.ones(4, 256, 3)
-    rgb_finite, depth, weights = volume_render(densities, colors, z_vals, infinite_last_delta=False)
-    rgb_inf, _, _ = volume_render(densities, colors, z_vals, infinite_last_delta=True)
     exact = 1.0 - math.exp(-1.0)
+    for N in (1, 2, 256):
+        sampler = StratifiedRaySampler(n_pts_per_ray=N, min_depth=0.0, max_depth=2.0)
+        for stratified in (True, False):
+            pts, z_vals, widths = sampler(ro, rd, stratified=stratified)
+            densities = torch.full_like(z_vals, 0.5)
+            colors = torch.ones(4, N, 3)
+            rgb_finite, _, weights = volume_render(
+                densities, colors, z_vals, interval_widths=widths
+            )
+            assert weights.shape == (4, N, 1)
+            torch.testing.assert_close(rgb_finite, torch.full_like(rgb_finite, exact))
+    rgb_inf, _, _ = volume_render(densities, colors, z_vals, infinite_last_delta=True)
     print(f"pts shape: {tuple(pts.shape)}, rgb_finite: {rgb_finite[0, 0].item():.5f} (exact={exact:.5f})")
     print(f"rgb_infinite_last: {rgb_inf[0, 0].item():.5f}, max_weight_sum: {weights.sum(dim=1).max().item():.5f}")
 ----
@@ -137,11 +142,11 @@ if __name__ == "__main__":
 
 [source,text]
 ----
-pts shape: (4, 256, 3), rgb_finite: 0.63356 (exact=0.63212)
-rgb_infinite_last: 1.00000, max_weight_sum: 0.63356
+pts shape: (4, 256, 3), rgb_finite: 0.63212 (exact=0.63212)
+rgb_infinite_last: 1.00000, max_weight_sum: 0.63212
 ----
 
-유한 구간 적분(``infinite_last_delta=False``)에서 이론값 ``0.63212``와 오차 ``0.002`` 이내로 일치하고, 불투명 배경 모드(``infinite_last_delta=True``)에서는 마지막 구간이 잔여 투과율 ``e^{-1}``을 흡수해 ``1.00000``이 출력되는 차이를 확인하면 정상입니다.
+균일 매질에서는 샘플이 1개든 256개든 유한 구간 적분값이 해석값 ``0.63212``와 부동소수점 오차 범위에서 일치합니다. 마지막 구간을 ``1e10``으로 늘리면 마지막 샘플의 양의 밀도가 그 구간에 들어오는 빛을 거의 모두 흡수하므로 이 예제에서는 ``1.00000``이 출력됩니다.
 
 === 과제 3-3: 푸리에 위치 인코딩과 NeRF MLP 구현
 
@@ -373,7 +378,7 @@ step 120 | L1=0.000. | mu=(9.00, 7.00) | sigma=2.50
 
 ``examples/assignments/verify_all_drills.py --lab 3``을 실행해 다음 핵심 불변량을 검증하십시오.
 
-. **해석적 볼륨 적분 일치 검증:** 균일 매질(latexmath:[\sigma=0.5, t\in[0, 2\]])에서 작성한 ``volume_render(..., infinite_last_delta=False)`` 출력이 이론값 latexmath:[1 - e^{-1} \approx 0.63212]와 오차 ``1e-2`` 이내로 일치하는지 확인합니다(``infinite_last_delta=True``는 마지막 샘플이 잔여 투과율을 전부 흡수하므로 불투명 배경 NeRF 학습에만 사용합니다).
+. **해석적 볼륨 적분 일치 검증:** 균일 매질(latexmath:[\sigma=0.5, t\in[0, 2\]])에서 ``volume_render(..., interval_widths=widths)``가 샘플 수와 지터링 여부에 관계없이 이론값 latexmath:[1 - e^{-1} \approx 0.63212]와 일치하는지 확인합니다.
 . **가중치 합 불변량:** 모든 광선에서 latexmath:[\sum_i w_i \le 1.0]이며, 불투명 표면 통과 시 latexmath:[\sum_i w_i \approx 1.0]인지 확인합니다.
 . **VolSDF 경계 검증:** 표면(``s = 0``)에서 ``sdf_to_density(0, alpha, beta) == 0.5 * alpha``이고, 깊은 내부(``s << 0``)에서 ``alpha``, 먼 외부(``s >> 0``)에서 ``0``으로 수렴하는지 확인합니다.
 

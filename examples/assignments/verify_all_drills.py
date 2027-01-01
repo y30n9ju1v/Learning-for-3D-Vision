@@ -252,30 +252,27 @@ def verify_lab3() -> tuple[int, int]:
     """Lab 3 (Assignment 3): 유한/무한 delta 볼륨 렌더링 & 안전한 VolSDF NaN 방지 검증."""
     print("[Lab 3] 볼륨 렌더링 & NeRF/VolSDF 드릴 검증...")
 
-    def volume_render_np(sigma: np.ndarray, rgb: np.ndarray, t_vals: np.ndarray, infinite_last_delta: bool = False):
-        if infinite_last_delta:
-            last_delta = 1e10
-        else:
-            last_delta = float(t_vals[1] - t_vals[0])
-        deltas = np.diff(t_vals, append=t_vals[-1] + last_delta)
-        alpha = 1.0 - np.exp(-sigma * deltas)
+    def volume_render_np(sigma: np.ndarray, rgb: np.ndarray, widths: np.ndarray):
+        alpha = -np.expm1(-sigma * widths)
         T = np.cumprod(np.concatenate([[1.0], 1.0 - alpha[:-1]]))
         weights = T * alpha
         return float(np.sum(weights * rgb)), float(np.sum(weights))
 
     # 1. 균일 매질: sigma = 0.5, t in [0, 2], c = 1.0
-    N = 256
-    t_vals = np.linspace(0.0, 2.0, N)
-    sigma = np.full(N, 0.5)
-    rgb = np.ones(N)
     rgb_exact = 1.0 - math.exp(-1.0)
-
-    rgb_finite, w_sum_finite = volume_render_np(sigma, rgb, t_vals, infinite_last_delta=False)
-    assert abs(rgb_finite - rgb_exact) < 5e-3, f"Finite volume integral mismatch: {rgb_finite} vs {rgb_exact}"
-    assert w_sum_finite <= 1.0 + 1e-6, "Weights sum exceeded 1.0!"
+    for edges in ([0.0, 2.0], [0.0, 0.25, 2.0], np.linspace(0.0, 2.0, 257)):
+        widths = np.diff(edges)
+        sigma = np.full(widths.size, 0.5)
+        rgb = np.ones(widths.size)
+        rgb_finite, w_sum_finite = volume_render_np(sigma, rgb, widths)
+        assert abs(rgb_finite - rgb_exact) < 1e-10, (
+            f"Finite volume integral mismatch: {rgb_finite} vs {rgb_exact}"
+        )
+        assert w_sum_finite <= 1.0 + 1e-6, "Weights sum exceeded 1.0!"
 
     # 무한 마지막 간격(불투명 배경 NeRF 규약)일 때 잔여 투과율 전량 흡수 검증
-    rgb_inf, w_sum_inf = volume_render_np(sigma, rgb, t_vals, infinite_last_delta=True)
+    widths[-1] = 1e10
+    rgb_inf, w_sum_inf = volume_render_np(sigma, rgb, widths)
     assert abs(rgb_inf - 1.0) < 1e-6 and abs(w_sum_inf - 1.0) < 1e-6, (
         f"Infinite last_delta must absorb residual transmittance: rgb={rgb_inf}, w_sum={w_sum_inf}"
     )

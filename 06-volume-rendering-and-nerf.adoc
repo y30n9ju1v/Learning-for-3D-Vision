@@ -325,7 +325,7 @@ PyTorch에서 투과율 latexmath:[T_i = \prod_{j=1}^{i-1}(1 - \alpha_j)]를 구
 
 ==== 미분 가능한 PyTorch ``volume_render`` 함수
 
-이산 볼륨 렌더링 공식(투과율·불투명도·배경 합성·기대 깊이)을 그대로 옮긴 PyTorch 레이 마칭 구현입니다. 배치 단위 광선 latexmath:[R]개와 광선당 샘플 latexmath:[N]개를 한 번의 벡터화 연산으로 처리합니다. 마지막 구간 길이 처리에 주목하세요: 일반 NeRF 장면에서는 마지막 샘플 이후를 무한대(``infinite_last=True``, ``1e10``)로 두어 배경까지 이어지게 하지만, 유한 구간 latexmath:[ [t_n, t_f\]]의 균일 매질 해석해와 비교할 때는 마지막 구간도 유한 폭 ``dt``로 두어야(``infinite_last=False``) 마지막 점이 불투명 벽(``alpha=1``)이 되는 현상을 피할 수 있습니다.
+이 PyTorch 광선 적분 함수는 광선별 투과율, 불투명도, 배경 색상과 누적 깊이를 계산합니다. 유한 구간에서는 샘플러가 정한 각 구간의 폭을 넘깁니다. 샘플이 구간 중앙에 있든 무작위 위치에 있든, 폭의 합은 지정한 적분 구간 길이와 같습니다. 마지막 샘플 뒤에 거리를 길게 이어 붙이는 NeRF 관례는 별도 옵션으로 유지합니다.
 
 [source,python]
 ----
@@ -338,18 +338,20 @@ def volume_render(
     rgb: torch.Tensor,            # [R, N, 3] 시그모이드 통과 색상 [0, 1]
     t_vals: torch.Tensor,         # [R, N] 각 샘플의 광선 위 깊이 t_i
     white_bg: bool = False,       # 흰 배경 합성 여부
-    infinite_last: bool = True,   # True: 일반 NeRF(마지막 구간 1e10), False: 유한 구간 적분
+    infinite_last: bool = True,   # True: 마지막 구간 1e10
+    interval_widths: torch.Tensor | None = None,  # [R, N], 유한 구간의 양의 폭
 ) -> Dict[str, torch.Tensor]:
-    # 1. 구간 길이 delta_i = t_{i+1} - t_i 계산
-    dists = t_vals[:, 1:] - t_vals[:, :-1]                  # [R, N-1]
     if infinite_last:
-        last_dist = torch.full_like(dists[:, :1], 1e10)     # [R, 1]
+        dists = t_vals[:, 1:] - t_vals[:, :-1]
+        last_dist = torch.full_like(t_vals[:, :1], 1e10)
+        deltas = torch.cat([dists, last_dist], dim=-1)
     else:
-        last_dist = dists[:, -1:]                           # [R, 1] 마지막 구간 폭 유지
-    deltas = torch.cat([dists, last_dist], dim=-1)          # [R, N]
+        if interval_widths is None or interval_widths.shape != t_vals.shape:
+            raise ValueError("Finite rendering requires one interval width per sample.")
+        deltas = interval_widths
 
     # 2. 불투명도 alpha_i = 1 - exp(-sigma_i * delta_i)
-    alpha = 1.0 - torch.exp(-sigma * deltas)                # [R, N]
+    alpha = -torch.expm1(-sigma * deltas)
 
     # 3. 배타적 누적곱으로 투과율 T_i = prod_{j<i} (1 - alpha_j) 계산
     ones = torch.ones_like(alpha[:, :1])                    # [R, 1]
@@ -374,33 +376,38 @@ def volume_render(
     }
 
 if __name__ == "__main__":
-    # 1) 유한 균일 매질(sigma=0.5, t in [0, 2], N=256) 해석해 검증
-    N = 256
-    dt = 2.0 / N
-    t_vals = (torch.arange(N, dtype=torch.float32) * dt).unsqueeze(0)   # [1, 256]
-    sigma = torch.full((1, N), 0.5, requires_grad=True)
-    rgb = torch.ones(1, N, 3)
-    out = volume_render(sigma, rgb, t_vals, white_bg=False, infinite_last=False)
+    # 균일 매질의 해석해는 샘플 수와 무관합니다.
     exact = 1.0 - math.exp(-1.0)
-    err = abs(out["rgb"][0, 0].item() - exact)
+    for N in (1, 2, 256):
+        edges = torch.linspace(0.0, 2.0, N + 1)
+        widths = torch.diff(edges).unsqueeze(0)
+        t_vals = edges[:-1].unsqueeze(0) + 0.5 * widths
+        sigma = torch.full((1, N), 0.5, requires_grad=True)
+        rgb = torch.ones(1, N, 3)
+        out = volume_render(
+            sigma, rgb, t_vals, infinite_last=False, interval_widths=widths
+        )
+        err = abs(out["rgb"][0, 0].item() - exact)
+        assert out["weights"].shape == (1, N)
+        assert err < 1e-5 and (0.0 <= out["acc"][0].item() <= 1.0)
     out["rgb"].sum().backward()
+    assert torch.isfinite(sigma.grad).all()
 
-    # 2) 빈 공간(sigma=0) + white_bg=True 검증
+    # 빈 공간(sigma=0) + white_bg=True 검증
     out_bg = volume_render(torch.zeros(1, N), rgb, t_vals, white_bg=True)
     print(f"Uniform RGB: {out['rgb'][0, 0].item():.6f} (exact {exact:.6f}, err {err:.2e})")
     print(f"Acc sum    : {out['acc'][0].item():.6f}, sigma grad norm: {sigma.grad.norm().item():.4f}")
     print(f"Empty+White: {out_bg['rgb'][0].tolist()}")
-    assert err < 1e-5 and (0.0 <= out["acc"][0].item() <= 1.0)
     assert torch.allclose(out_bg["rgb"], torch.ones(1, 3))
 ----
 
 **[예상 출력 및 정상 기준]**
 ----
-Uniform RGB: 0.632121 (exact 0.632121, err 0.00e+00)
-Acc sum    : 0.632121, sigma grad norm: 0.0460
+Uniform RGB: 0.632121 (exact 0.632121, err 7.06e-07)
+Acc sum    : 0.632121, sigma grad norm: 0.1380
 Empty+White: [1.0, 1.0, 1.0]
 ----
-``infinite_last=False``로 유한 구간을 적분하면 이산 레이 마칭 공식이 구간별 상수 매질에 대해 해석해와 부동소수점 정밀도 수준으로 일치하며, ``sigma.grad``가 정상 역전파되고 빈 공간 흰 배경은 정확히 ``[1.0, 1.0, 1.0]``을 반환합니다.
+``infinite_last=False``와 ``interval_widths=widths``로 유한 구간을 적분하면 이산 레이 마칭 공식이 구간별 상수 매질에 대해 해석해와 부동소수점 정밀도 수준으로 일치하며, ``sigma.grad``가 정상 역전파되고 빈 공간 흰 배경은 정확히 ``[1.0, 1.0, 1.0]``을 반환합니다.
 
 [NOTE]
 ====

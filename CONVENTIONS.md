@@ -1,4 +1,4 @@
-# 『입문자를 위한 친절한 3D 비전 딥러닝 (CMU 16-825 울트라 러닝 가이드)』 집필 및 AsciiDoc 규약
+# 『3D 비전 딥러닝: CMU 16-825 기반 비공식 독학 가이드』 집필 및 AsciiDoc 규약
 
 이 문서는 CMU 16-825 *Learning for 3D Vision* 공개 강의 슬라이드(L01–L23)와 PyTorch3D 기반 실습 과제(Assignment 0–5)를 **이론과 실습이 결합된 울트라 러닝(Ultralearning) 기반 한국어 AsciiDoc(`.adoc`) 도서**로 구성·관리하기 위한 표준 지침입니다. 폴더 구조와 AsciiDoc 문법 체계는 본 저장소의 표준 기술서 출판 규약을 따릅니다.
 
